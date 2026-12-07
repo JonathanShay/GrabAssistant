@@ -5,6 +5,8 @@ import { grabScreen, selectArea, cropCanvas, canvasFromBlob } from './capture.js
 import { icon } from './icons.js';
 
 const start = document.querySelector('.start');
+/** Opened over another page by embed.js (index.html?embed=1, in a frame). */
+const embedded = new URLSearchParams(location.search).has('embed') && window.parent !== window;
 const editorRoot = document.querySelector('.editor');
 const toastEl = document.querySelector('.toast');
 
@@ -122,4 +124,33 @@ async function download() {
   toast('Downloaded');
 }
 
-addEventListener('beforeunload', e => { if (!editorRoot.hidden && editor.dirty) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (!embedded && !editorRoot.hidden && editor.dirty) e.preventDefault(); });
+
+// ------------------------------------------------------------------ embedded in another page (embed.js)
+
+// The page took the picture (of itself) and hands it over by message; Close hands control back.
+function closeEmbedded() {
+  if (!editorRoot.hidden && editor.dirty && !confirm('Close Grab Assistant? Your markup hasn’t been copied or downloaded.')) return;
+  window.parent.postMessage({ type: 'grab-assistant:close' }, '*');
+}
+
+if (embedded) {
+  document.body.classList.add('embedded');
+  start.hidden = true;
+  editorRoot.querySelector('[data-act="close"]').addEventListener('click', closeEmbedded);
+  addEventListener('message', async e => {
+    if (e.source !== window.parent || e.data?.type !== 'grab-assistant:picture' || !(e.data.picture instanceof Blob)) return;
+    let shot;
+    try {
+      shot = await canvasFromBlob(e.data.picture);
+    } catch {
+      window.parent.postMessage({ type: 'grab-assistant:close' }, '*');
+      return;
+    }
+    const area = await selectArea(shot);
+    if (!area) { window.parent.postMessage({ type: 'grab-assistant:close' }, '*'); return; }
+    const whole = area.x === 0 && area.y === 0 && area.w === shot.width && area.h === shot.height;
+    show(whole ? shot : cropCanvas(shot, area));
+  });
+  window.parent.postMessage({ type: 'grab-assistant:ready' }, '*');
+}

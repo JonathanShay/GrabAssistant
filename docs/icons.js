@@ -25,6 +25,7 @@ const body = {
   camera: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="3.5"/>',
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>',
   check: '<path d="M5 12.5l5 5 9-10.5"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
 
 /** The icon `name` as an inline SVG, drawn in the current text colour. */

@@ -160,3 +160,9 @@ body.dropping .drop-hint { display: grid; }
   .hint, .brand b { display: none; }
 }
 .start .small.support { margin-top: 8px; }
+
+/* Opened over another page (embed.js): no start page, no New, a Close button; transparent until the picture arrives. */
+.embed-only { display: none !important; }
+body.embedded .embed-only { display: grid !important; }
+body.embedded [data-act="new"] { display: none; }
+html:has(body.embedded), body.embedded { background: transparent; }
