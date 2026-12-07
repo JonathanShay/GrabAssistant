@@ -1,5 +1,5 @@
 // The markup: tools, colours, sizes and the marks themselves, ported from the Windows app (src/Markup.cs,
-// src/Annotations.cs) so a mark looks the same in every SnapMark. Marks are stored in picture pixels.
+// src/Annotations.cs) so a mark looks the same in every Grab Assistant. Marks are stored in picture pixels.
 
 export const Tool = {
   Select: 'select', Arrow: 'arrow', Line: 'line', Box: 'box', Ellipse: 'ellipse', Pen: 'pen',

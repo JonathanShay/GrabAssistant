@@ -1,4 +1,4 @@
-// SnapMark in the browser: capture the screen (or paste or drop a picture), mark it up, copy it.
+// Grab Assistant in the browser: capture the screen (or paste or drop a picture), mark it up, copy it.
 
 import { Editor } from './editor.js';
 import { grabScreen, selectArea, cropCanvas, canvasFromBlob } from './capture.js';
@@ -115,7 +115,7 @@ async function download() {
   const d = new Date(), two = n => String(n).padStart(2, '0');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `SnapMark ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.png`;
+  a.download = `Grab Assistant ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.png`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   editor.dirty = false;

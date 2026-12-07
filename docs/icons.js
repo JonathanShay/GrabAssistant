@@ -1,4 +1,4 @@
-// SnapMark's line icons (src/Icons.cs), on the same 24×24 grid, as SVG.
+// Grab Assistant's line icons (src/Icons.cs), on the same 24×24 grid, as SVG.
 
 const body = {
   select: '<path d="M6 3.5V19l4.3-4 2.9 6 2.6-1.2-2.9-5.9 5.7-.3z"/>',

@@ -11,7 +11,7 @@ export async function grabScreen() {
     stream = await navigator.mediaDevices.getDisplayMedia({
       video: true,
       audio: false,
-      selfBrowserSurface: 'exclude',   // not this tab: it would only show SnapMark
+      selfBrowserSurface: 'exclude',   // not this tab: it would only show Grab Assistant
       ...(controller ? { controller } : {}),
     });
   } catch (e) {

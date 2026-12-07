@@ -1,4 +1,4 @@
-/* SnapMark's colours (src/Theme.cs), light and dark following the system. */
+/* Grab Assistant's colours (src/Theme.cs), light and dark following the system. */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#eceef2, #131418);
