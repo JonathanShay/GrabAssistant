@@ -21,7 +21,8 @@ function toast(text, bad = false) {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), bad ? 5000 : 2200);
 }
 
-const editor = new Editor(editorRoot, { onCopy: copy, onDownload: download, onNew: capture, toast });
+// Opened from another page, Ctrl+S (and Save) hands the picture back to it instead of downloading.
+const editor = new Editor(editorRoot, { onCopy: copy, onDownload: embedded ? saveToPage : download, onNew: capture, toast });
 
 function show(picture) {
   start.hidden = true;
@@ -134,10 +135,25 @@ function closeEmbedded() {
   window.parent.postMessage({ type: 'grab-assistant:close' }, '*');
 }
 
+/** Save: the marked-up picture goes back to the page that opened the editor, which closes it. */
+async function saveToPage() {
+  if (!editor.base) return;
+  const canvas = editor.flatten();
+  const picture = await pngBlob(canvas);
+  editor.dirty = false;
+  window.parent.postMessage({ type: 'grab-assistant:save', picture, width: canvas.width, height: canvas.height }, '*');
+}
+
 if (embedded) {
   document.body.classList.add('embedded');
+  // White label (embed.js data-branding="none"): no name or icon.
+  if (new URLSearchParams(location.search).get('brand') === '0') {
+    document.body.classList.add('unbranded');
+    document.title = 'Picture editor';
+  }
   start.hidden = true;
   editorRoot.querySelector('[data-act="close"]').addEventListener('click', closeEmbedded);
+  editorRoot.querySelector('[data-act="save"]').addEventListener('click', saveToPage);
   addEventListener('message', async e => {
     if (e.source !== window.parent || e.data?.type !== 'grab-assistant:picture' || !(e.data.picture instanceof Blob)) return;
     let shot;
