@@ -146,11 +146,6 @@ async function saveToPage() {
 
 if (embedded) {
   document.body.classList.add('embedded');
-  // White label (embed.js data-branding="none"): no name or icon.
-  if (new URLSearchParams(location.search).get('brand') === '0') {
-    document.body.classList.add('unbranded');
-    document.title = 'Picture editor';
-  }
   start.hidden = true;
   editorRoot.querySelector('[data-act="close"]').addEventListener('click', closeEmbedded);
   editorRoot.querySelector('[data-act="save"]').addEventListener('click', saveToPage);

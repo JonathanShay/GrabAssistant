@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acme Help Desk · Grab Assistant example</title>
+<link rel="icon" href="../grab-assistant-icon.png">
+<style>
+body{margin:0;font:16px/1.5 Georgia,serif;background:#fffdf7;color:#222}
+header{background:#14532d;color:#fff;padding:18px 28px;font-size:24px}
+main{padding:28px;max-width:820px}
+.card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:18px;margin:14px 0}
+button.report{font:inherit;padding:8px 14px;cursor:pointer}
+.how{margin-top:34px;padding:16px 18px;background:#f3f1ea;border-radius:8px;font:14px/1.5 system-ui,sans-serif;color:#333}
+.how pre{background:#1f2937;color:#e5e7eb;padding:12px 14px;border-radius:6px;overflow:auto;font:13px/1.45 Consolas,monospace}
+.how code{font:13px Consolas,monospace}
+</style>
+</head>
+<body>
+<header>Acme Help Desk</header>
+<main>
+  <h2>Ticket 4821: Export button greyed out</h2>
+  <div class="card">The customer reports that the Export button stays disabled after they choose a date range.</div>
+  <div class="card">Steps tried: cleared the cache, signed out and in again, tried another browser.</div>
+  <p><button class="report" data-grab-assistant>Report with a picture</button></p>
+
+  <div class="how">
+    <strong>Grab Assistant, on this page.</strong> Click <em>Report with a picture</em> (or the <em>Grab</em> button in the
+    corner), share this tab, drag out an area, mark it up and click <em>Save</em>: the picture appears next to the button.
+    The page's own code:
+<pre>&lt;button data-grab-assistant&gt;Report with a picture&lt;/button&gt;
+
+&lt;script src="https://jonathanshay.github.io/GrabAssistant-releases/embed.js" defer&gt;&lt;/script&gt;</pre>
+    A <code>grabassistant:save</code> event carries the PNG for uploading, and <code>GrabAssistant.open()</code> starts it from
+    your own code. Chrome and Edge. <a href="whitelabel.html">The same page in white label</a>.
+  </div>
+</main>
+<script src="../embed.js" defer></script>
+</body>
+</html>

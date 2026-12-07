@@ -168,6 +168,8 @@ body.embedded .embed-only.tool-btn { display: grid !important; }
 body.embedded .embed-only.primary { display: inline-flex !important; }
 body.embedded [data-act="new"], body.embedded [data-act="download"] { display: none; }
 body.embedded [data-act="copy"] { color: var(--text); background: var(--surface-hi); border: 1px solid var(--border); box-shadow: none; }
-/* White label: no name or icon. */
-body.unbranded .brand img, body.unbranded .brand b { display: none; }
-body.unbranded .title-size { margin-left: 0; }
+/* White label (?brand=0): no name, logo, or links to Grab Assistant's article and Ko-fi page. */
+html.unbranded .brand img, html.unbranded .brand b { display: none; }
+html.unbranded .title-size { margin-left: 0; }
+html.unbranded .start .logo, html.unbranded .start h1, html.unbranded .start .small { display: none; }
+html.unbranded .start .lede { font-size: 20px; color: var(--text); font-weight: 700; }

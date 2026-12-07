@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acme Help Desk · white-label example</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23555' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'/%3E%3Ccircle cx='12' cy='12' r='3.5'/%3E%3C/svg%3E">
+<style>
+body{margin:0;font:16px/1.5 Georgia,serif;background:#fffdf7;color:#222}
+header{background:#14532d;color:#fff;padding:18px 28px;font-size:24px}
+main{padding:28px;max-width:820px}
+.card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:18px;margin:14px 0}
+button.report{font:inherit;padding:8px 14px;cursor:pointer}
+#pictures{margin-top:18px;padding:12px 14px;border:1px dashed #aaa;border-radius:8px;color:#555}
+.how{margin-top:34px;padding:16px 18px;background:#f3f1ea;border-radius:8px;font:14px/1.5 system-ui,sans-serif;color:#333}
+.how pre{background:#1f2937;color:#e5e7eb;padding:12px 14px;border-radius:6px;overflow:auto;font:13px/1.45 Consolas,monospace}
+.how code{font:13px Consolas,monospace}
+</style>
+</head>
+<body>
+<header>Acme Help Desk</header>
+<main>
+  <h2>Ticket 4821: Export button greyed out</h2>
+  <div class="card">The customer reports that the Export button stays disabled after they choose a date range.</div>
+  <div class="card">Steps tried: cleared the cache, signed out and in again, tried another browser.</div>
+  <p><button class="report" data-grab-assistant>Report with a picture</button></p>
+  <div id="pictures">Pictures from the corner button go here:</div>
+
+  <div class="how">
+    <strong>White label, on this page.</strong> No Grab Assistant name or icon anywhere: the corner button says
+    <em>Capture</em>, and the editor shows neither. Click <em>Report with a picture</em> (or <em>Capture</em>), share this tab,
+    drag out an area, mark it up and click <em>Save</em>. The page's own code:
+<pre>&lt;button data-grab-assistant&gt;Report with a picture&lt;/button&gt;
+&lt;div id="pictures"&gt;…&lt;/div&gt;
+
+&lt;script src="https://jonathanshay.github.io/GrabAssistant-releases/embed.js"
+        data-branding="none" data-target="#pictures" defer&gt;&lt;/script&gt;</pre>
+    Saved pictures appear after the button that started them (the corner button's go after <code>#pictures</code>), and a
+    <code>grabassistant:save</code> event carries the PNG for uploading. Chrome and Edge.
+    <a href="./">The same page with Grab Assistant's branding</a>.
+  </div>
+</main>
+<script src="../embed.js" data-branding="none" data-target="#pictures" defer></script>
+</body>
+</html>
