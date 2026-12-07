@@ -159,3 +159,4 @@ body.dropping .drop-hint { display: grid; }
 @media (max-width: 900px) {
   .hint, .brand b { display: none; }
 }
+.start .small.support { margin-top: 8px; }
