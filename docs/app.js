@@ -1,13 +1,24 @@
 // Grab Assistant in the browser: capture the screen (or paste or drop a picture), mark it up, copy it.
 
 import { Editor } from './editor.js';
-import { grabScreen, selectArea, cropCanvas, canvasFromBlob } from './capture.js';
+import { grabScreen, shareForRecording, selectArea, cropCanvas, canvasFromBlob } from './capture.js';
+import { startRecording, openMicrophone, canRecord } from './recorder.js';
+import { VideoEditor } from './videoeditor.js';
+import { videoToGif } from './videoexport.js';
 import { icon } from './icons.js';
+import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
+import { settings, applyTheme, shortcutFor } from './settings.js';
+import { SettingsDialog } from './settingsdialog.js';
+
+applyTheme();
 
 const start = document.querySelector('.start');
 /** Opened over another page by embed.js (index.html?embed=1, in a frame). */
 const embedded = new URLSearchParams(location.search).has('embed') && window.parent !== window;
 const editorRoot = document.querySelector('.editor');
+const recPanel = document.querySelector('.recording');
+const resultPanel = document.querySelector('.result');
+const veRoot = document.querySelector('.video-editor');
 const toastEl = document.querySelector('.toast');
 
 for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
@@ -22,18 +33,77 @@ function toast(text, bad = false) {
 }
 
 // Opened from another page, Ctrl+S (and Save) hands the picture back to it instead of downloading.
-const editor = new Editor(editorRoot, { onCopy: copy, onDownload: embedded ? saveToPage : download, onNew: capture, toast });
+const editor = new Editor(editorRoot, { onCopy: copy, onDownload: embedded ? saveToPage : download, onNew: capture, toast, onChange: () => refreshPictureThumb() });
+
+/** Shows one of the page's views: the start page, the editor, a recording in progress, or a finished recording. */
+function showView(view) {
+  for (const v of [start, editorRoot, recPanel, resultPanel, veRoot]) v.hidden = v !== view;
+}
+
+// ------------------------------------------------------------------ dragging out
+// A browser's own picture drag (an <img> dragged out of the page) is what Slack's desktop app accepts: a file attached
+// to a drag by the page, or a video, it refuses (checked). So the editor's header shows the marked-up picture as a
+// small picture to drag, kept up to date; and a recording is offered as a GIF to drag.
+
+function refreshPictureThumb() {
+  // (Kept on the function: the editor may report a change before the lines below have run.)
+  const pictureThumb = editorRoot.querySelector('.picture-drag-out img');
+  clearTimeout(refreshPictureThumb.timer);
+  refreshPictureThumb.timer = setTimeout(() => {
+    if (!editor.base) return;
+    editor.render().toBlob(b => {
+      if (!b) return;
+      if (pictureThumb.src.startsWith('blob:')) URL.revokeObjectURL(pictureThumb.src);
+      pictureThumb.src = URL.createObjectURL(b);
+    }, 'image/png');
+  }, 250);
+}
+editorRoot.querySelector('.picture-drag-out img').addEventListener('dragend', e => { if (e.dataTransfer?.dropEffect !== 'none') editor.dirty = false; });
+
+const resultDrag = resultPanel.querySelector('.result-drag-out');
+const resultGifButton = resultPanel.querySelector('[data-act="result-gif"]');
+
+/** The result view's picture to drag: the GIF itself, or (for an MP4) the GIF made from it, if made yet. */
+function showResultDrag() {
+  const gif = result?.type === 'image/gif' ? result.url : result?.slackGifUrl;
+  resultDrag.hidden = !gif;
+  if (gif) resultDrag.querySelector('img').src = gif;
+  resultDrag.querySelector('.drag-label').textContent = result?.type === 'image/gif' ? 'Drag' : 'Drag GIF';
+  resultGifButton.hidden = !result || result.type === 'image/gif' || !!result.slackGifUrl;
+}
+
+resultGifButton.addEventListener('click', async () => {
+  if (!result || result.slackGifUrl) return;
+  const r = result;
+  if (r.durationMs > 2 * 60 * 1000 && !confirm('This recording is over 2 minutes long, so its GIF will be large and slow to make. Make it anyway?')) return;
+  resultGifButton.disabled = true;
+  const label = resultGifButton.lastChild;
+  try {
+    const gif = await videoToGif(r.blob, { onProgress: p => { label.textContent = ` Making GIF… ${Math.round(p * 100)}%`; } });
+    r.slackGif = gif;
+    r.slackGifUrl = URL.createObjectURL(gif);
+    if (result === r) { showResultDrag(); toast(`GIF ready (${fileSize(gif.size)}, no sound): drag it where you want it`); }
+  } catch (e) {
+    toast(`Couldn’t make the GIF: ${e?.message || e}`, true);
+  } finally {
+    resultGifButton.disabled = false;
+    label.textContent = ' Make GIF';
+  }
+});
+resultDrag.querySelector('img').addEventListener('dragend', e => {
+  if (result && e.dataTransfer?.dropEffect !== 'none') { result.downloaded = true; showLast(); }
+});
 
 function show(picture) {
-  start.hidden = true;
-  editorRoot.hidden = false;
+  showView(editorRoot);
   editor.open(picture);
+  refreshPictureThumb();
   editorRoot.querySelector('.stage').focus({ preventScroll: true });
 }
 
 /** Whether it's all right to replace the picture being edited. */
 function mayReplace() {
-  return editorRoot.hidden || !editor.dirty || confirm('Replace this picture? Your markup hasn’t been copied or downloaded.');
+  return editorRoot.hidden || !editor.dirty || confirm(`Replace this picture? Your markup hasn’t been copied or ${savedWord()}.`);
 }
 
 // ------------------------------------------------------------------ getting a picture
@@ -61,6 +131,202 @@ async function capture() {
 }
 
 document.querySelector('.start [data-act="capture"]').addEventListener('click', capture);
+
+/** The Copy to clipboard shortcut: capture, choose the area, and straight onto the clipboard, no editor. */
+async function captureToClipboard() {
+  if (!canCapture) return;
+  let shot;
+  try {
+    shot = await grabScreen();
+  } catch (e) {
+    toast(`Couldn’t capture the screen: ${e.message}`, true);
+    return;
+  }
+  if (!shot) return;
+  const area = await selectArea(shot);
+  if (!area) return;
+  const whole = area.x === 0 && area.y === 0 && area.w === shot.width && area.h === shot.height;
+  const pic = whole ? shot : cropCanvas(shot, area);
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(pic) })]);
+    toast(`Copied ${pic.width} × ${pic.height} · paste it anywhere`);
+  } catch (e) {
+    if (!mayReplace()) return;
+    show(pic);
+    toast(`Couldn’t copy (${e.message}), so here it is in the editor`, true);
+  }
+}
+
+// ------------------------------------------------------------------ recording
+
+const MIC_KEY = 'grab-assistant-mic';
+const two = n => String(n).padStart(2, '0');
+const clock = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${two(s % 60)}`; };
+const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}`; };
+let recording = null, result = null;
+const pageTitle = document.title;
+
+if (!canCapture || !canRecord) {
+  const rb = document.querySelector('.start [data-act="record"]');
+  rb.disabled = true;
+  rb.title = 'This browser can’t record the screen. Grab Assistant records in Chrome and Edge.';
+}
+
+/** Record: share a screen, window or tab, choose the area (and the microphone), and record until Stop. */
+async function record() {
+  if (!canCapture || !canRecord || recording) return;
+  if (!editorRoot.hidden && !mayReplace()) return;
+  // A recording not downloaded yet would be replaced: say so first.
+  if (result && !result.downloaded) {
+    const choice = await ask(`The last recording hasn’t been ${savedWord()}, and a new one replaces it.`, 'Record again');
+    if (choice === 'cancel') return;
+    if (choice === 'download') downloadResult();
+  }
+  let shared;
+  try {
+    shared = await shareForRecording();
+  } catch (e) {
+    toast(`Couldn’t share the screen: ${e.message}`, true);
+    return;
+  }
+  if (!shared) return;
+  const area = await selectArea(shared.still, { record: true, mic: localStorage.getItem(MIC_KEY) === '1' });
+  if (!area) { for (const t of shared.stream.getTracks()) t.stop(); return; }
+  localStorage.setItem(MIC_KEY, area.mic ? '1' : '0');
+  let mic = null;
+  if (area.mic) {
+    const opened = await openMicrophone();
+    if (!opened.stream) toast(`Couldn’t open a microphone (${opened.error}), so this recording is a silent GIF.`, true);
+    mic = opened.stream;
+  }
+  if (shared.stream.getVideoTracks()[0]?.readyState !== 'live') { toast('Sharing stopped before the recording started.', true); return; }
+  document.querySelector('.rec-what').textContent =
+    `${Math.round(area.w)} × ${Math.round(area.h)} · ${mic ? 'MP4 with narration' : 'silent GIF'}`;
+  recPanel.classList.toggle('narrated', !!mic);
+  showView(recPanel);
+  recording = startRecording({ stream: shared.stream, area, mic, onUpdate: showRecording, onEnd: () => stopRecording() });
+}
+
+function showRecording(st) {
+  document.querySelector('.rec-time').textContent = clock(st.elapsedMs);
+  document.querySelector('.rec-limit').textContent = `of ${clock(st.limitMs)}`;
+  document.querySelector('.rec-meter i').style.width = `${Math.round(st.level * 100)}%`;
+  const warn = document.querySelector('.rec-warn');
+  warn.hidden = !(st.muted || st.silent);
+  warn.textContent = st.muted ? 'The microphone is muted' : 'No sound from the microphone';
+  document.querySelector('.rec-markers').textContent = st.markers ? `${st.markers} marker${st.markers === 1 ? '' : 's'}` : '';
+  document.title = `● ${clock(st.elapsedMs)} · Recording`;
+}
+
+async function stopRecording() {
+  if (!recording) return;
+  const rec = recording;
+  recording = null;
+  document.querySelector('[data-act="stop"]').disabled = true;
+  document.querySelector('.rec-time').textContent = 'Saving…';
+  const r = await rec.stop();
+  document.querySelector('[data-act="stop"]').disabled = false;
+  document.title = pageTitle;
+  if (!r.blob || !r.blob.size) { toast('The recording couldn’t be made.', true); showView(start); return; }
+  showResult(r);
+}
+
+/** A file's size as people read it: 840 KB, 3.2 MB (1 MB = 1024 × 1024 bytes, as Windows and the desktop app show it). */
+function fileSize(bytes) {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** A finished recording: play it, then Download it (or, opened from another page, Save it back to the page). */
+function showResult(r) {
+  if (result?.url) URL.revokeObjectURL(result.url);
+  if (result?.slackGifUrl) URL.revokeObjectURL(result.slackGifUrl);
+  result = { ...r, url: URL.createObjectURL(r.blob) };
+  const media = resultPanel.querySelector('.result-media');
+  media.innerHTML = '';
+  const el = r.type === 'image/gif' ? new Image() : document.createElement('video');
+  el.src = result.url;
+  if (el.tagName === 'VIDEO') { el.controls = true; el.playsInline = true; }
+  el.alt = 'The recording';
+  media.append(el);
+  showLast();
+  showResultDrag();
+  resultPanel.querySelector('.result-info').textContent =
+    `${r.edited ? 'Edited · ' : ''}${r.width} × ${r.height} · ${clock(r.durationMs)} · ${r.type === 'image/gif' ? 'GIF' : r.ext.toUpperCase() + (r.edited ? '' : ' with narration')} · ${fileSize(r.blob.size)}` +
+    (r.markers.length ? ` · ${r.markers.length} marker${r.markers.length === 1 ? '' : 's'}` : '');
+  showView(resultPanel);
+}
+
+async function downloadResult() {
+  const r = result;
+  if (!r) return;
+  if (!(await deliver(r.blob, `Grab Assistant ${stamp()}${r.edited ? ' (edited)' : ''}.${r.ext}`, 'Recordings', r.url))) return;
+  r.downloaded = true;
+  showLast();
+}
+
+/** The start page's link back to the last recording (kept until the next one, or until this page is left). */
+function showLast() {
+  const last = document.querySelector('.start .last');
+  last.hidden = !result || embedded;
+  if (!result) return;
+  last.querySelector('.last-info').textContent =
+    `· ${clock(result.durationMs)} ${result.type === 'image/gif' ? 'GIF' : result.ext.toUpperCase()}${result.downloaded ? '' : ` · not ${savedWord()} yet`}`;
+}
+
+/**
+ * Asks about a recording that hasn't been downloaded: `text`, then Cancel, `confirmLabel` and Download. Resolves to
+ * 'cancel', 'confirm' or 'download' (Escape is Cancel).
+ */
+function ask(text, confirmLabel) {
+  const dlg = document.querySelector('dialog.ask');
+  dlg.querySelector('.ask-text').textContent = text;
+  dlg.querySelector('[data-role="confirm"]').textContent = confirmLabel;
+  dlg.returnValue = 'cancel';
+  dlg.showModal();
+  dlg.querySelector('[value="download"]').focus();
+  return new Promise(resolve => dlg.addEventListener('close', () => resolve(dlg.returnValue || 'cancel'), { once: true }));
+}
+
+/** Close: back to the start page. The recording stays under Last recording, but if it hasn't been downloaded, say so. */
+async function closeResult() {
+  if (result && !result.downloaded) {
+    const choice = await ask(`You haven’t ${savedWord()} this recording. It stays under Last recording on the start page until you record again or leave this page.`, 'Close');
+    if (choice === 'cancel') return;
+    if (choice === 'download') downloadResult();
+  }
+  showView(start);
+}
+
+// Edit: the recording in the edit window; Save comes back here with the edited copy (the recording is kept as it was).
+const videoEditor = new VideoEditor(veRoot, {
+  toast,
+  onSave: r => showResult(r),
+  onCancel: () => showView(resultPanel),
+});
+resultPanel.querySelector('[data-act="result-edit"]').addEventListener('click', async () => {
+  if (!result) return;
+  const keep = result;
+  showView(veRoot);
+  try {
+    await videoEditor.open({ ...keep, name: keep.edited ? 'edited recording' : `${keep.width} × ${keep.height}` });
+  } catch (e) {
+    toast(`Couldn’t open the recording to edit: ${e?.message || e}`, true);
+    showView(resultPanel);
+  }
+});
+
+document.querySelector('.start [data-act="record"]').addEventListener('click', record);
+document.querySelector('[data-act="stop"]').addEventListener('click', stopRecording);
+document.querySelector('[data-act="marker"]').addEventListener('click', () => recording?.marker());
+resultPanel.querySelector('[data-act="result-download"]').addEventListener('click', downloadResult);
+resultPanel.querySelector('[data-act="record-again"]').addEventListener('click', record);
+resultPanel.querySelector('[data-act="result-done"]').addEventListener('click', closeResult);
+document.querySelector('[data-act="last-recording"]').addEventListener('click', e => { e.preventDefault(); if (result) showView(resultPanel); });
+addEventListener('keydown', e => {
+  if (recording && !recPanel.hidden && (e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); recording.marker(); }
+});
 
 async function openBlob(blob) {
   if (!mayReplace()) return;
@@ -115,17 +381,156 @@ async function copy() {
 async function download() {
   if (!editor.base) return;
   const blob = await pngBlob(editor.flatten());
-  const d = new Date(), two = n => String(n).padStart(2, '0');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `Grab Assistant ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.png`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  editor.dirty = false;
-  toast('Downloaded');
+  if (await deliver(blob, `Grab Assistant ${stamp()}.png`)) editor.dirty = false;
 }
 
-addEventListener('beforeunload', e => { if (!embedded && !editorRoot.hidden && editor.dirty) e.preventDefault(); });
+// ------------------------------------------------------------------ the save folder
+// Chosen on the start page: Download (then called Save) writes straight into it, pictures in it and recordings in its
+// Recordings folder, as the desktop app does. Until one is chosen, or where the browser can't, it downloads as before.
+
+let folderName = null;
+const folderLine = start.querySelector('.save-folder');
+const savedWord = () => (folderName ? 'saved' : 'downloaded');
+
+/**
+ * Saves `blob` in the save folder (in its `sub` folder), or downloads it as `name` (from `url` if it already has
+ * one). Says which in a toast. Resolves to false if it couldn't.
+ */
+async function deliver(blob, name, sub = '', url = null) {
+  let note = '';
+  if (folderName && !embedded) {
+    try {
+      const path = await saveToFolder(blob, name, sub);
+      if (path) {
+        toast(`Saved to ${path}`);
+        if (settings.deleteAfterDays) cleanUp(settings.deleteAfterDays).catch(() => {});
+        return true;
+      }
+      note = ` (the browser didn’t allow saving to ${folderName})`;
+    } catch (e) {
+      toast(`Couldn’t save to ${folderName}: ${e?.message || e}`, true);
+      return false;
+    }
+  }
+  const a = document.createElement('a');
+  a.href = url ?? URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  if (!url) setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast(`Downloaded${note}`);
+  return true;
+}
+
+/** Shows the save folder (or downloads) on the start page, and names the buttons Save or Download to match. */
+async function refreshFolder() {
+  folderName = embedded ? null : (await saveFolder())?.name ?? null;
+  folderLine.hidden = embedded || !canChooseFolder;
+  folderLine.querySelector('.folder-where').textContent = folderName ?? 'your downloads';
+  folderLine.querySelector('.folder-where').classList.toggle('chosen', !!folderName);
+  folderLine.querySelector('[data-act="choose-folder"]').textContent = folderName ? 'Change' : 'Choose a folder';
+  folderLine.querySelector('.folder-forget').hidden = !folderName;
+  const label = folderName ? 'Save' : 'Download';
+  for (const b of document.querySelectorAll('.editor [data-act="download"], [data-act="result-download"], dialog.ask [value="download"]'))
+    b.lastChild.nodeValue = label;
+  editorRoot.querySelector('[data-act="download"]').title = folderName ? `Save as PNG in ${folderName} (Ctrl+S)` : 'Download as PNG (Ctrl+S)';
+  resultPanel.querySelector('[data-act="result-download"]').title = folderName ? `Save in ${folderName}/Recordings` : '';
+  showLast();
+}
+
+folderLine.querySelector('[data-act="choose-folder"]').addEventListener('click', async e => {
+  e.preventDefault();
+  try {
+    if (await chooseSaveFolder()) { await refreshFolder(); toast(`Saving to ${folderName}`); }
+  } catch (err) {
+    toast(`Couldn’t use that folder: ${err?.message || err}`, true);
+  }
+});
+folderLine.querySelector('[data-act="forget-folder"]').addEventListener('click', async e => {
+  e.preventDefault();
+  await forgetSaveFolder();
+  await refreshFolder();
+  toast('Downloading again');
+});
+refreshFolder();
+
+// Settings keeps files only so long: tidy up as the page opens (only if the browser already lets it look).
+if (!embedded && settings.deleteAfterDays) {
+  cleanUp(settings.deleteAfterDays).then(r => { if (r?.count) toast(`Tidied up: ${r.count} file${r.count === 1 ? '' : 's'} older than ${settings.deleteAfterDays} days deleted`); }).catch(() => {});
+}
+
+// ------------------------------------------------------------------ settings and shortcuts
+
+const settingsDialog = new SettingsDialog({ toast, fileSize, onFolderChange: refreshFolder });
+for (const b of document.querySelectorAll('[data-act="settings"]')) b.addEventListener('click', () => settingsDialog.open());
+
+// The keyboard shortcuts (Settings), ahead of the editors' own keys. They work while this page is in front.
+addEventListener('keydown', e => {
+  if (embedded || e.repeat) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === ',') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!document.querySelector('dialog[open]')) settingsDialog.open();
+    return;
+  }
+  if (document.querySelector('dialog[open], .select-overlay')) return;
+  if (e.target.closest?.('input, textarea, [contenteditable], .text-box')) return;
+  const which = shortcutFor(e);
+  if (!which) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (which === 'marker') { recording?.marker(); return; }
+  if (which === 'record' && recording) { stopRecording(); return; }
+  if (recording) return;
+  if (!veRoot.hidden) { toast('Save or cancel the edit first'); return; }
+  if (which === 'record') record();
+  else if (which === 'capture') capture();
+  else captureToClipboard();
+}, true);
+
+// ------------------------------------------------------------------ the start page's quip
+
+const QUIPS = [
+  'Don’t get caught with your pants down.',
+  'Less fumbling around. More pointing at things.',
+  'Cover your assets.',
+  'It’s not the size of your screenshot. It’s how you mark it up.',
+  'Grab whatever catches your eye.',
+  'Quick in, quick out. Everybody’s satisfied.',
+  'Get a firm, professional grip on your screen.',
+  'Show a little. Blur the rest.',
+  'No strings attached. Just arrows.',
+  'Go on, get a little handsy.',
+  'Your screen, minus the wardrobe malfunctions.',
+  'Box it in. Point it out. Pass it around.',
+  'Size it up, then show it off.',
+];
+{
+  const box = start.querySelector('.quip');
+  let n = 0, paused = false;
+  box.addEventListener('pointerenter', () => { paused = true; });
+  box.addEventListener('pointerleave', () => { paused = false; });
+  // With motion reduced (Windows' Animation effects off, say), the quips still change: they just don't slide.
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  setInterval(() => {
+    if (paused || document.hidden || start.hidden) return;
+    n = (n + 1) % QUIPS.length;
+    const old = box.querySelector('span:not(.out)');
+    if (still.matches) { old.textContent = QUIPS[n]; return; }
+    {
+      const next = document.createElement('span');
+      next.className = 'in';
+      next.textContent = QUIPS[n];
+      box.append(next);
+      requestAnimationFrame(() => requestAnimationFrame(() => { next.className = ''; old.className = 'out'; }));
+      setTimeout(() => old.remove(), 700);
+    }
+  }, 4200);
+}
+
+addEventListener('beforeunload', e => {
+  if (recording || (!veRoot.hidden && videoEditor.changed)
+      || (!embedded && ((!editorRoot.hidden && editor.dirty) || (result && !result.downloaded)))) e.preventDefault();
+});
 
 // ------------------------------------------------------------------ embedded in another page (embed.js)
 
@@ -149,8 +554,28 @@ if (embedded) {
   start.hidden = true;
   editorRoot.querySelector('[data-act="close"]').addEventListener('click', closeEmbedded);
   editorRoot.querySelector('[data-act="save"]').addEventListener('click', saveToPage);
+  resultPanel.querySelector('[data-act="result-save"]').addEventListener('click', () => {
+    if (!result) return;
+    window.parent.postMessage({ type: 'grab-assistant:save', picture: result.blob, kind: result.type === 'image/gif' ? 'gif' : 'video',
+      width: result.width, height: result.height, durationMs: result.durationMs, markers: result.markers }, '*');
+  });
+  resultPanel.querySelector('[data-act="result-close"]').addEventListener('click', () => window.parent.postMessage({ type: 'grab-assistant:close' }, '*'));
   addEventListener('message', async e => {
-    if (e.source !== window.parent || e.data?.type !== 'grab-assistant:picture' || !(e.data.picture instanceof Blob)) return;
+    if (e.source !== window.parent) return;
+    const type = e.data?.type;
+    if (type === 'grab-assistant:choose-area' && e.data.picture instanceof Blob) {
+      // Recording: the page shared itself; the area (and microphone) are chosen here, then the page records.
+      let still;
+      try { still = await canvasFromBlob(e.data.picture); } catch { window.parent.postMessage({ type: 'grab-assistant:close' }, '*'); return; }
+      const area = await selectArea(still, { record: true, mic: !!e.data.mic });
+      window.parent.postMessage(area ? { type: 'grab-assistant:area', area } : { type: 'grab-assistant:close' }, '*');
+      return;
+    }
+    if (type === 'grab-assistant:review' && e.data.recording?.blob instanceof Blob) {
+      showResult(e.data.recording);
+      return;
+    }
+    if (type !== 'grab-assistant:picture' || !(e.data.picture instanceof Blob)) return;
     let shot;
     try {
       shot = await canvasFromBlob(e.data.picture);

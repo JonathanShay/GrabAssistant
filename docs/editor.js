@@ -41,7 +41,8 @@ export class Editor {
   spaceDown = false;
   text = null;            // the text being typed: { box, mark (the one being changed, or null), pos }
 
-  constructor(root, { onCopy, onDownload, onNew, toast }) {
+  constructor(root, { onCopy, onDownload, onNew, toast, onChange = () => {} }) {
+    this.onChange = onChange;
     this.root = root;
     this.onCopy = onCopy;
     this.onDownload = onDownload;
@@ -78,6 +79,11 @@ export class Editor {
   /** The picture with its marks, at full size. */
   flatten() {
     this.#commitText();
+    return this.render();
+  }
+
+  /** The picture with its finished marks, at full size, leaving any text being typed alone (for a live preview). */
+  render() {
     const out = document.createElement('canvas');
     out.width = this.base.width;
     out.height = this.base.height;
@@ -440,6 +446,7 @@ export class Editor {
     }
     this.drag = null;
     this.invalidate();
+    this.onChange();
   }
 
   #updateCursor(p) {
@@ -668,6 +675,7 @@ export class Editor {
     if (this.base) this.title.textContent = `${this.base.width} × ${this.base.height}`;
     this.root.querySelector('[data-act="undo"]').disabled = !this.undoStack.length;
     this.root.querySelector('[data-act="redo"]').disabled = !this.redoStack.length;
+    this.onChange();
   }
 
   #wire() {

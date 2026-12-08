@@ -200,6 +200,9 @@ export class RectMark extends Mark {
 
   get bounds() { return inflate(this.r, this.width + 3); }
 
+  /** Forgets the pixelated copy, for a picture that changes under the same canvas (a video's frames). */
+  dropCache() { this.#cache = null; }
+
   hit(p, tol) {
     if (!contains(inflate(this.r, tol + this.width / 2), p)) return false;
     if (this.kind === RectKind.Highlight || this.kind === RectKind.Blur) return true;

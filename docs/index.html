@@ -17,19 +17,30 @@ if (new URLSearchParams(location.search).get('brand') === '0') {
     '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="3.5"/></svg>'.replace('%23', '#'));
 }
 </script>
+<script>
+// The theme chosen in Settings, before anything is drawn (no flash of the other one).
+try { const t = JSON.parse(localStorage.getItem('grab-assistant-settings') || '{}').theme; if (t === 'light' || t === 'dark') document.documentElement.style.colorScheme = t; } catch { }
+</script>
 <link rel="stylesheet" href="app.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 
 <main class="start">
+  <button type="button" class="gear" data-act="settings" data-icon="settings" title="Settings (Ctrl+,)" aria-label="Settings"></button>
   <img class="logo" src="grab-assistant-icon.png" alt="" width="88" height="88">
   <h1>Grab Assistant</h1>
   <p class="lede">Capture any part of your screen, mark it up and copy it.</p>
-  <button type="button" class="primary big" data-act="capture" data-icon="camera">Capture</button>
+  <p class="quip" aria-hidden="true"><span>Don’t get caught with your pants down.</span></p>
+  <div class="start-actions">
+    <button type="button" class="primary big" data-act="capture" data-icon="camera">Capture</button>
+    <button type="button" class="secondary big" data-act="record" data-icon="record">Record</button>
+  </div>
+  <p class="last" hidden><a href="#" data-act="last-recording">Last recording</a> <span class="last-info"></span></p>
   <p class="why">Your browser asks which screen, window or tab to share each time.</p>
+  <p class="save-folder" hidden>Saves go to <b class="folder-where">your downloads</b> · <a href="#" data-act="choose-folder">Choose a folder</a><span class="folder-forget" hidden> · <a href="#" data-act="forget-folder">Download instead</a></span></p>
   <p class="or">or paste a picture (<kbd>Ctrl</kbd>+<kbd>V</kbd>), drop one here, or <label class="link">choose a file<input type="file" accept="image/*" hidden></label></p>
-  <p class="small">Everything stays on your computer. Want global shortcuts, recording and more? <a href="https://jkshay.com/capture-mark-up-and-share-screenshots-with-grab-assistant/">Get Grab Assistant for Windows or Mac</a>.</p>
+  <p class="small">Everything stays on your computer. Want shortcuts that work everywhere, even when this tab isn’t looking? <a href="https://jkshay.com/capture-mark-up-and-share-screenshots-with-grab-assistant/">Get Grab Assistant for Windows or Mac</a>.</p>
   <p class="small support">Free to use. If it saves you time, <a href="https://ko-fi.com/jonathanshay">pay what you think it’s worth</a>.</p>
 </main>
 
@@ -45,8 +56,10 @@ if (new URLSearchParams(location.search).get('brand') === '0') {
       <span class="zoom-label">100%</span>
       <button type="button" class="tool-btn" data-act="zoom-in" data-icon="plus" title="Zoom in (Ctrl++)" aria-label="Zoom in"></button>
       <button type="button" class="tool-btn" data-act="fit" data-icon="fit" title="Fit (Ctrl+0)" aria-label="Fit"></button>
+      <button type="button" class="tool-btn" data-act="settings" data-icon="settings" title="Settings (Ctrl+,)" aria-label="Settings"></button>
       <span class="sep"></span>
       <button type="button" class="secondary" data-act="new" data-icon="camera" title="Capture again">New</button>
+      <span class="drag-out picture-drag-out" title="Drag this picture out: into a chat message, for example"><img class="drag-thumb" alt="The marked-up picture: drag it out" draggable="true"><span class="drag-label">Drag</span></span>
       <button type="button" class="secondary" data-act="download" data-icon="save" title="Download as PNG (Ctrl+S)">Download</button>
       <button type="button" class="primary" data-act="copy" data-icon="copy" title="Copy to the clipboard (Ctrl+C)">Copy</button>
       <button type="button" class="primary embed-only" data-act="save" data-icon="check" title="Save the picture to the page (Ctrl+S)">Save</button>
@@ -61,6 +74,84 @@ if (new URLSearchParams(location.search).get('brand') === '0') {
     <div class="sizes" role="group" aria-label="Size"></div>
   </footer>
 </section>
+
+<section class="recording" hidden>
+  <div class="rec-card">
+    <div class="rec-top"><span class="rec-dot" aria-hidden="true"></span><span class="rec-time">0:00</span><span class="rec-limit"></span></div>
+    <div class="rec-what"></div>
+    <div class="rec-meter" aria-hidden="true"><i></i></div>
+    <div class="rec-warn" role="status" hidden></div>
+    <div class="rec-actions">
+      <button type="button" class="secondary" data-act="marker" data-icon="flag" title="Drop a marker (M)">Marker <kbd>M</kbd></button>
+      <span class="rec-markers"></span>
+      <button type="button" class="primary stop" data-act="stop" data-icon="stop">Stop</button>
+    </div>
+    <p class="rec-note">Go ahead and switch to what you’re recording: this tab keeps recording in the background.
+      Stop here, or with your browser’s <em>Stop sharing</em> button.</p>
+  </div>
+</section>
+
+<section class="result" hidden>
+  <div class="result-card">
+    <div class="result-media"></div>
+    <div class="result-bar">
+      <span class="result-info"></span>
+      <span class="drag-out result-drag-out" hidden title="Drag this GIF out: into a chat message, for example"><img class="drag-thumb" alt="The recording as a GIF: drag it out" draggable="true"><span class="drag-label">Drag</span></span>
+      <button type="button" class="secondary" data-act="result-gif" data-icon="image" hidden title="Make a GIF of this recording (without sound) that you can drag into a chat: apps that won’t take a video from a browser take a GIF">Make GIF</button>
+      <span class="result-actions">
+        <button type="button" class="secondary" data-act="result-edit" data-icon="pen">Edit</button>
+        <button type="button" class="secondary page-only" data-act="record-again" data-icon="record">Record again</button>
+        <button type="button" class="secondary page-only" data-act="result-done">Close</button>
+        <button type="button" class="primary page-only" data-act="result-download" data-icon="download">Download</button>
+        <button type="button" class="primary embed-only" data-act="result-save" data-icon="check">Save</button>
+        <button type="button" class="tool-btn embed-only" data-act="result-close" data-icon="close" title="Close without saving" aria-label="Close"></button>
+      </span>
+    </div>
+  </div>
+</section>
+
+<section class="video-editor" hidden>
+  <header>
+    <div class="brand"><img src="grab-assistant-icon.png" alt="" width="22" height="22"><b>Edit recording</b><span class="ve-name title-size"></span></div>
+    <div class="hint ve-hint" aria-live="polite"></div>
+    <div class="actions">
+      <button type="button" class="tool-btn" data-act="ve-undo" data-icon="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled></button>
+      <button type="button" class="tool-btn" data-act="ve-redo" data-icon="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled></button>
+      <span class="sep"></span>
+      <label class="ve-half" title="Save at half the width and height: about a quarter of the file size"><input type="checkbox"> Half size</label>
+      <span class="sep"></span>
+      <button type="button" class="secondary" data-act="ve-cancel">Cancel</button>
+      <button type="button" class="primary" data-act="ve-save" data-icon="check" title="Save an edited copy (Ctrl+S)">Save</button>
+    </div>
+  </header>
+  <nav class="rail ve-rail" aria-label="Tools"></nav>
+  <div class="ve-stage" tabindex="-1"><canvas></canvas></div>
+  <div class="ve-palette"><div class="swatches" role="group" aria-label="Colour"></div><span class="sep"></span><div class="sizes" role="group" aria-label="Size"></div></div>
+  <div class="ve-timeline"><canvas></canvas></div>
+  <footer class="ve-bar">
+    <button type="button" class="ve-play" data-act="ve-play" aria-label="Play" title="Play or pause (Space)"></button>
+    <span class="ve-time">0:00.0 / 0:00.0</span>
+    <span class="ve-info"></span>
+    <span class="ve-buttons">
+      <button type="button" class="secondary" data-act="ve-marker" data-icon="flag" title="A marker at the playhead (M); , and . jump between them">Marker</button>
+      <button type="button" class="secondary" data-act="ve-cut" title="Cut out the selected stretch (Delete). Drag across the timeline to select; double-click selects between markers" disabled>Cut</button>
+      <button type="button" class="secondary" data-act="ve-restore" title="Bring back the cut stretch that's selected (click a cut to select it)" disabled>Restore</button>
+      <button type="button" class="secondary" data-act="ve-mute" data-icon="mute" title="Mute the selected stretch, or bring its sound back (U). Click a muted stretch to select it" disabled>Mute</button>
+      <span class="ve-sound" role="group" aria-label="Sound" hidden><button type="button" data-sound="original">Original</button><button type="button" data-sound="narration">Narration</button></span>
+      <button type="button" class="secondary" data-act="ve-narrate" data-icon="mic" title="Talk over the recording as it plays: your narration becomes its sound">Narrate…</button>
+    </span>
+  </footer>
+  <div class="ve-saving" hidden><div><b>Saving the edited copy…</b><progress max="1" value="0"></progress></div></div>
+</section>
+
+<dialog class="ask">
+  <p class="ask-text"></p>
+  <form method="dialog" class="ask-actions">
+    <button type="submit" class="secondary" value="cancel">Cancel</button>
+    <button type="submit" class="secondary" value="confirm" data-role="confirm"></button>
+    <button type="submit" class="primary" value="download" data-icon="download">Download</button>
+  </form>
+</dialog>
 
 <div class="toast" role="status"></div>
 <div class="drop-hint">Drop the picture to mark it up</div>

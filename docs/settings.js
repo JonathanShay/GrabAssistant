@@ -1,0 +1,139 @@
+// The web version's settings, kept in this browser (localStorage): keyboard shortcuts, the theme and how long saved
+// files are kept. The microphone and Half size switches keep the keys they always had, so nothing already chosen is
+// lost. The save folder itself lives in savefolder.js (a folder can't be kept in localStorage).
+
+const KEY = 'grab-assistant-settings';
+export const MIC_KEY = 'grab-assistant-mic';
+export const HALF_KEY = 'grab-assistant-half-size';
+
+export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** The shortcuts, in the desktop app's order and words (its Alternate, Print Screen, is the system's in a browser). */
+export const SHORTCUTS = [
+  { id: 'capture', name: 'Capture', ready: 'Ready', def: { ctrl: true, alt: true, code: 'KeyS' } },
+  { id: 'copy', name: 'Copy to clipboard', ready: 'Ready – copies straight to the clipboard, no editor', def: { ctrl: true, alt: true, shift: true, code: 'KeyS' } },
+  { id: 'record', name: 'Record screen', ready: 'Ready – records a GIF, or an MP4 with narration', def: { ctrl: true, alt: true, code: 'KeyR' } },
+  { id: 'marker', name: 'Marker while recording', ready: 'Ready – tags the moment while a recording runs', def: { ctrl: true, alt: true, code: 'KeyM' } },
+];
+
+export const DELETE_CHOICES = [0, 30, 7];   // days; 0 = never (the desktop app's choices)
+export const THEMES = ['system', 'light', 'dark'];
+
+function defaults() {
+  return { shortcuts: Object.fromEntries(SHORTCUTS.map(s => [s.id, { ...s.def }])), theme: 'system', deleteAfterDays: 0 };
+}
+
+function read() {
+  const d = defaults();
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+    for (const sc of SHORTCUTS) if (sc.id in (s.shortcuts ?? {})) d.shortcuts[sc.id] = s.shortcuts[sc.id];   // null = off
+    if (THEMES.includes(s.theme)) d.theme = s.theme;
+    if (DELETE_CHOICES.includes(s.deleteAfterDays)) d.deleteAfterDays = s.deleteAfterDays;
+  } catch { /* unreadable: the defaults */ }
+  return d;
+}
+
+const listeners = new Set();
+export const settings = read();
+
+/** Changes settings (a partial object) and keeps them; everyone listening hears about it. */
+export function update(change) {
+  Object.assign(settings, change);
+  localStorage.setItem(KEY, JSON.stringify({ shortcuts: settings.shortcuts, theme: settings.theme, deleteAfterDays: settings.deleteAfterDays }));
+  for (const f of listeners) f(settings);
+}
+export function onChange(f) { listeners.add(f); }
+
+export const mic = () => localStorage.getItem(MIC_KEY) === '1';
+export const setMic = on => { localStorage.setItem(MIC_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+export const half = () => localStorage.getItem(HALF_KEY) === '1';
+export const setHalf = on => { localStorage.setItem(HALF_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+
+/** Back to how it came: shortcuts, theme, keeping files forever, microphone off, full size. The save folder stays. */
+export function resetToDefaults() {
+  localStorage.setItem(MIC_KEY, '0');
+  localStorage.setItem(HALF_KEY, '0');
+  update(defaults());
+}
+
+// ------------------------------------------------------------------ the theme
+
+/** Shows the page in `theme` (system follows the computer). */
+export function applyTheme(theme = settings.theme) {
+  document.documentElement.style.colorScheme = theme === 'system' ? '' : theme;
+  document.documentElement.dataset.theme = theme;
+}
+
+// ------------------------------------------------------------------ shortcuts
+
+const MODS = ['Control', 'Alt', 'Shift', 'Meta', 'AltGraph', 'OS'];
+export const isModifier = e => MODS.includes(e.key);
+
+/** The chord a key press makes ({ ctrl, alt, shift, meta, code }), by key position, so Option-letters on a Mac still read as letters. */
+export function chordOf(e) {
+  return { ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey, code: e.code };
+}
+
+export const sameChord = (a, b) => !!a && !!b && !!a.ctrl === !!b.ctrl && !!a.alt === !!b.alt && !!a.shift === !!b.shift && !!a.meta === !!b.meta && a.code === b.code;
+
+const NAMED = {
+  Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: '\'', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+  Minus: '-', Equal: '=', Backquote: '`', Space: 'Space', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
+  Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn', Insert: 'Ins', Pause: 'Pause',
+};
+
+/** The key a code names ("S", "5", "F7", ","), or null for one a shortcut can't use. */
+export function keyName(code) {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (/^Numpad\d$/.test(code)) return `Num ${code.slice(6)}`;
+  if (/^F([1-9]|1\d|2[0-4])$/.test(code)) return code;
+  return NAMED[code] ?? null;
+}
+
+/** The keycaps for a chord, as the system writes them ("Ctrl", "Alt"… here; ⌃ ⌥ ⇧ ⌘ on a Mac). */
+export function chordParts(c, mods = c) {
+  const parts = [];
+  if (mods.ctrl) parts.push(isMac ? '⌃ Control' : 'Ctrl');
+  if (mods.alt) parts.push(isMac ? '⌥ Option' : 'Alt');
+  if (mods.shift) parts.push(isMac ? '⇧ Shift' : 'Shift');
+  if (mods.meta) parts.push(isMac ? '⌘ Cmd' : 'Win');
+  if (c?.code) parts.push(keyName(c.code));
+  return parts;
+}
+
+export const chordText = c => (c ? chordParts(c).map(p => p.replace(/^[⌃⌥⇧⌘] /, '')).join('+') : 'Off');
+
+// Chords the browser or the system answers before a page sees them: a page can't use these.
+const TAKEN = isMac
+  ? ['meta+KeyQ', 'meta+KeyW', 'meta+KeyT', 'meta+KeyN', 'meta+KeyH', 'meta+KeyM', 'meta+Tab', 'meta+Space', 'meta+shift+KeyT', 'meta+shift+KeyN', 'meta+alt+Escape', 'meta+shift+Digit3', 'meta+shift+Digit4', 'meta+shift+Digit5']
+  : ['ctrl+KeyT', 'ctrl+KeyN', 'ctrl+KeyW', 'ctrl+Tab', 'ctrl+PageUp', 'ctrl+PageDown', 'ctrl+shift+KeyT', 'ctrl+shift+KeyN', 'ctrl+shift+KeyW', 'ctrl+shift+Tab', 'alt+F4', 'alt+Tab', 'ctrl+alt+Delete', 'F11', 'meta+KeyL', 'meta+KeyD', 'meta+KeyE', 'meta+KeyR', 'meta+shift+KeyS'];
+// The editors' own chords (Undo, Redo, Copy, Save, Paste, zoom).
+const EDITOR = [['KeyZ', 'Undo'], ['KeyY', 'Redo'], ['KeyC', 'Copy'], ['KeyS', 'Save'], ['KeyV', 'Paste'], ['Digit0', 'Fit'], ['Equal', 'Zoom in'], ['Minus', 'Zoom out']];
+
+const id = c => [c.meta && 'meta', c.ctrl && 'ctrl', c.alt && 'alt', c.shift && 'shift', c.code].filter(Boolean).join('+');
+
+/**
+ * How shortcut `i` stands: [kind, text], kind 'off' | 'ok' | 'warn' | 'bad'. 'bad' won't work at all; 'warn' works
+ * but takes something else's place.
+ */
+export function shortcutStatus(i, all = settings.shortcuts) {
+  const sc = SHORTCUTS[i], c = all[sc.id];
+  if (!c) return ['off', 'Off'];
+  const dup = SHORTCUTS.findIndex((o, j) => j !== i && sameChord(all[o.id], c));
+  if (dup >= 0) return ['bad', `Same as the ${SHORTCUTS[dup].name} shortcut`];
+  if (!c.ctrl && !c.alt && !c.meta) return ['bad', `Add ${isMac ? 'Control, Option or Command' : 'Ctrl or Alt'}: a single key draws in the editor`];
+  if (TAKEN.includes(id(c))) return ['bad', 'Taken by your browser or system'];
+  const ed = (c.ctrl || c.meta) && !c.alt && EDITOR.find(([code]) => code === c.code);
+  if (ed && !c.shift) return ['warn', `Ready – instead of the editor’s ${ed[1]}`];
+  return ['ok', sc.ready];
+}
+
+/** The shortcut a key press is, if any (only working ones). */
+export function shortcutFor(e) {
+  if (isModifier(e)) return null;
+  const c = chordOf(e);
+  const i = SHORTCUTS.findIndex(sc => sameChord(settings.shortcuts[sc.id], c));
+  return i >= 0 && shortcutStatus(i)[0] !== 'bad' ? SHORTCUTS[i].id : null;
+}

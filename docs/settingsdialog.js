@@ -1,0 +1,538 @@
+// Settings: the desktop app's Settings and Storage windows (src/SettingsForm.cs, src/StorageForm.cs), as one dialog
+// of folding sections: Keyboard shortcuts, Storage, Recording, Appearance. Every change applies at once and is kept
+// in this browser; Done just closes.
+
+import { icon } from './icons.js';
+import { canRecord } from './recorder.js';
+import {
+  settings, update, onChange, SHORTCUTS, DELETE_CHOICES, THEMES, shortcutStatus, chordOf, chordParts, keyName, isModifier,
+  mic, setMic, half, setHalf, resetToDefaults, applyTheme, isMac,
+} from './settings.js';
+import {
+  canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, folderAllowed, allowFolder, folderUsage, oldFiles, allOwnFiles, deleteFiles,
+} from './savefolder.js';
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const STATUS_ICON = { ok: 'check', warn: 'warn', bad: 'bad', off: 'minus' };
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const SECTIONS = [
+  { id: 'shortcuts', icon: 'keyboard', title: 'Keyboard shortcuts',
+    lede: 'Choose the key chords that start a capture. Click a shortcut, then press the keys.' },
+  { id: 'storage', icon: 'folder', title: 'Storage',
+    lede: 'Where Grab Assistant keeps your captures and recordings, and for how long.' },
+  { id: 'recording', icon: 'record', title: 'Recording',
+    lede: 'How your screen recordings are made and saved.' },
+  { id: 'appearance', icon: 'theme', title: 'Appearance',
+    lede: 'Light, dark, or whatever your computer is wearing today.' },
+  { id: 'about', icon: 'info', title: 'About',
+    lede: 'Grab Assistant: what it is, how to use it, and where it lives.' },
+];
+
+// The desktop app's About (src/AboutForm.cs): the same places.
+const ARTICLE_URL = 'https://jkshay.com/capture-mark-up-and-share-screenshots-with-grab-assistant/';
+const RELEASES_URL = 'https://github.com/JonathanShay/GrabAssistant-releases/releases';
+const SUPPORT_URL = 'https://ko-fi.com/jonathanshay';
+
+/** "Microsoft Edge 143 on Windows", as well as the browser says. */
+function browserName() {
+  const ua = navigator.userAgentData;
+  if (ua?.brands) {
+    const b = ua.brands.find(x => !/Not.?A.?Brand|Chromium/i.test(x.brand)) ?? ua.brands.find(x => /Chromium/i.test(x.brand));
+    if (b) return `${b.brand} ${b.version}${ua.platform ? ` on ${ua.platform}` : ''}`;
+  }
+  const m = navigator.userAgent.match(/(Firefox|Edg|Chrome|Version)\/(\d+)/);
+  const name = m ? ({ Edg: 'Microsoft Edge', Version: 'Safari' }[m[1]] ?? m[1]) + ' ' + m[2] : 'this browser';
+  return name;
+}
+
+function themePreview(kind) {
+  // a tiny Grab Assistant window: header, tool rail, a picture with a red box on it
+  const win = t => `<span class="mini mini-${t}"><i class="mini-bar"><b></b><b></b><b></b></i><i class="mini-rail"></i><i class="mini-pic"><i class="mini-mark"></i><i class="mini-arrow"></i></i></span>`;
+  return kind === 'system' ? `<span class="mini-split">${win('light')}${win('dark')}</span>` : win(kind);
+}
+
+export class SettingsDialog {
+  constructor({ toast, fileSize, onFolderChange }) {
+    this.toast = toast;
+    this.fileSize = fileSize;
+    this.onFolderChange = onFolderChange;
+    this.listening = -1;
+    this.dlg = this.#build();
+    document.body.append(this.dlg);
+    this.#wire();
+    onChange(() => this.#refresh());
+  }
+
+  get isOpen() { return this.dlg.open; }
+
+  /** Opens the dialog, with `section` unfolded (and the others as they were). */
+  async open(section) {
+    if (section) this.#fold(section, true);
+    else if (!this.dlg.querySelector('.st-sec.open')) this.#fold('shortcuts', true);
+    await this.#refreshStorage();
+    this.#refresh();
+    this.dlg.showModal();
+    this.dlg.classList.remove('closing');
+    if (section) {
+      const sec = this.dlg.querySelector(`[data-sec="${section}"]`);
+      requestAnimationFrame(() => sec.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }));
+      sec.classList.remove('flash'); void sec.offsetWidth; sec.classList.add('flash');
+    }
+  }
+
+  close() {
+    this.#stopListening();
+    this.#cancelInline();
+    if (reducedMotion() || !this.dlg.open) { this.dlg.close(); return; }
+    this.dlg.classList.add('closing');
+    setTimeout(() => { this.dlg.close(); this.dlg.classList.remove('closing'); }, 160);
+  }
+
+  // ================================================================== building
+
+  #build() {
+    const d = document.createElement('dialog');
+    d.className = 'settings';
+    d.setAttribute('aria-labelledby', 'st-title');
+    d.innerHTML = `
+      <header class="st-titlebar">
+        <img class="st-logo" src="grab-assistant-icon.png" alt="" width="20" height="20">
+        <span id="st-title"><span class="st-brand">Grab Assistant </span>Settings</span>
+        <button type="button" class="st-x" data-st="close" aria-label="Close">${icon('close')}</button>
+      </header>
+      <div class="st-scroll">
+        ${SECTIONS.map(s => `
+        <section class="st-sec" data-sec="${s.id}">
+          <h2 class="st-h"><button type="button" class="st-head" aria-expanded="false" aria-controls="st-${s.id}">
+            <span class="st-tile">${icon(s.icon)}</span>
+            <span class="st-titles"><span class="st-name">${s.title}</span><span class="st-sum"></span><span class="st-desc">${s.lede}</span></span>
+            <span class="st-peek" aria-hidden="true"></span>
+            <span class="st-chev">${icon('chevron')}</span>
+          </button></h2>
+          <div class="st-body" id="st-${s.id}" role="region" aria-label="${s.title}"><div class="st-inner">
+            ${this.#sectionBody(s.id)}
+          </div></div>
+        </section>`).join('')}
+      </div>
+      <footer class="st-foot">
+        <span class="st-reset">
+          <button type="button" class="st-link" data-st="reset" title="Shortcuts, storage time, recording and theme back to how they came. Your save folder stays.">Reset to defaults</button>
+          <span class="st-reset-ask" hidden>Reset everything? <button type="button" class="st-link danger" data-st="reset-yes">Reset</button> <button type="button" class="st-link" data-st="reset-no">Keep</button></span>
+        </span>
+        <button type="button" class="primary" data-st="done">Done</button>
+      </footer>`;
+    return d;
+  }
+
+  #sectionBody(id) {
+    if (id === 'shortcuts') {
+      return SHORTCUTS.map((sc, i) => `
+        <div class="st-row st-shortcut" data-i="${i}">
+          <div class="st-label"><b>${sc.name}</b><span class="st-status"></span></div>
+          <button type="button" class="st-keys" aria-label="${sc.name} shortcut: click, then press the keys"></button>
+          <button type="button" class="st-clear" aria-label="Turn the ${sc.name} shortcut off" title="Turn off">${icon('close')}</button>
+        </div>`).join('') + `
+        <p class="st-note">${isMac ? 'Control, Option, Shift and Command' : 'Ctrl, Alt and Shift'} all count. These work while this page is in front;
+          the desktop app’s work everywhere, even while your browser is off doing browser things.</p>`;
+    }
+    if (id === 'storage') {
+      if (!canChooseFolder) {
+        return `<div class="st-row"><div class="st-label"><b>Save folder</b><span class="st-dim">Your downloads</span>
+          <span class="st-fine">This browser saves to its downloads folder. Chrome and Edge can save straight into a folder you choose, and tidy it up for you.</span></div></div>`;
+      }
+      return `
+        <div class="st-row st-usage" hidden>
+          <div class="st-label"><b>Space used</b><span class="st-dim st-usage-text"></span>
+            <span class="st-bar" aria-hidden="true"><i class="st-bar-pic"></i><i class="st-bar-rec"></i></span>
+            <span class="st-legend"><span><i class="dot pic"></i><span class="st-leg-pic"></span></span><span><i class="dot rec"></i><span class="st-leg-rec"></span></span></span>
+          </div>
+          <div class="st-actions"><button type="button" class="st-link" data-st="refresh">Refresh</button>
+            <button type="button" class="secondary" data-st="clean">Clean up now…</button>
+            <button type="button" class="secondary" data-st="allow" hidden>Let it look</button></div>
+          <div class="st-cleanup" hidden>
+            <b class="st-cleanup-h">Delete captures and recordings for good</b>
+            <span class="st-fine st-cleanup-where"></span>
+            <button type="button" class="st-choice" data-st="clean-old"><b class="st-clean-old-title"></b><span class="st-clean-old-sub"></span></button>
+            <button type="button" class="st-choice danger" data-st="clean-all"><b>Everything, whatever its age</b><span class="st-clean-all-sub"></span></button>
+            <div class="st-cleanup-foot"><button type="button" class="secondary" data-st="clean-no">Cancel</button></div>
+          </div>
+        </div>
+        <div class="st-row st-folder">
+          <div class="st-label"><b>Save folder</b><span class="st-dim st-folder-name"></span>
+            <span class="st-fine st-folder-fine"></span></div>
+          <div class="st-actions"><button type="button" class="st-link" data-st="forget" hidden>Download instead</button>
+            <button type="button" class="secondary" data-st="choose">Choose…</button></div>
+        </div>
+        <div class="st-row st-delete">
+          <div class="st-label"><b>Delete automatically after</b></div>
+          <div class="st-seg" role="radiogroup" aria-label="Delete automatically after">
+            <i class="st-pill" aria-hidden="true"></i>
+            ${DELETE_CHOICES.map(d => `<button type="button" role="radio" data-days="${d}">${d ? `${d} days` : 'Never'}</button>`).join('')}
+          </div>
+          <span class="st-fine st-delete-fine"></span>
+        </div>`;
+    }
+    if (id === 'recording') {
+      return (canRecord ? '' : `<div class="st-row"><div class="st-label"><b>Not in this browser</b>
+          <span class="st-fine">This browser can’t record the screen. Chrome and Edge can, and these choices wait here for you.</span></div></div>`) + `
+        <div class="st-row">
+          <div class="st-label"><b>Narrate with the microphone</b><span class="st-fine st-mic-fine"></span></div>
+          <button type="button" class="st-switch" role="switch" data-st="mic" aria-label="Narrate with the microphone"><i></i></button>
+        </div>
+        <div class="st-row">
+          <div class="st-label"><b>Save edited copies at half size</b><span class="st-fine st-half-fine"></span></div>
+          <button type="button" class="st-switch" role="switch" data-st="half" aria-label="Save edited copies at half size"><i></i></button>
+        </div>`;
+    }
+    if (id === 'about') {
+      const card = (href, ico, title, detail, action) => `<a class="st-row st-card" href="${href}" target="_blank" rel="noopener">
+          <span class="st-card-ico">${icon(ico)}</span>
+          <span class="st-label"><b>${title}</b><span class="st-fine">${detail}</span></span>
+          <span class="st-card-go">${action}${icon('external', 2)}</span></a>`;
+      return `
+        <div class="st-about">
+          <img class="st-about-logo" src="grab-assistant-icon.png" alt="" width="84" height="84">
+          <b class="st-about-name">Grab Assistant</b>
+          <span class="st-about-where">For the web · <span class="st-about-browser"></span></span>
+          <span class="st-about-what">Capture, mark up, record and share your screen, right in your browser.<br>Also on Windows and the Mac, with shortcuts that work everywhere.</span>
+        </div>
+        ${card(ARTICLE_URL, 'book', 'How to use Grab Assistant', 'jkshay.com: features, shortcuts and what’s new', 'Read')}
+        ${card(RELEASES_URL, 'download', 'Get it for Windows or Mac', 'github.com/JonathanShay/GrabAssistant-releases', 'Download')}
+        ${card(SUPPORT_URL, 'heart', 'Pay what you think it’s worth', 'Free to use. If it saves you time, chip in on Ko-fi.', 'Chip in')}
+        <p class="st-note st-about-foot"><button type="button" class="st-link" data-st="copy-version">Copy version info</button></p>`;
+    }
+    return `
+      <div class="st-themes" role="radiogroup" aria-label="Theme">
+        ${THEMES.map(t => `<button type="button" class="st-theme" role="radio" data-theme="${t}">${themePreview(t)}
+          <span class="st-theme-name">${icon('check', 2.4)}${t === 'system' ? 'Match my computer' : t[0].toUpperCase() + t.slice(1)}</span></button>`).join('')}
+      </div>`;
+  }
+
+  // ================================================================== behaviour
+
+  #wire() {
+    const d = this.dlg;
+    // Keys pressed in here are the dialog's: the editors and the shortcuts behind it never see them.
+    for (const type of ['keydown', 'keyup']) d.addEventListener(type, e => e.stopPropagation());
+    d.addEventListener('keydown', e => this.#keyDown(e));
+    d.addEventListener('cancel', e => { e.preventDefault(); if (this.listening < 0) this.close(); });
+    d.addEventListener('click', e => { if (e.target === d) this.close(); });   // the backdrop
+
+    for (const h of d.querySelectorAll('.st-head')) {
+      h.addEventListener('click', () => this.#fold(h.closest('.st-sec').dataset.sec, h.getAttribute('aria-expanded') !== 'true'));
+    }
+    const on = (name, fn) => d.querySelector(`[data-st="${name}"]`)?.addEventListener('click', fn);
+    on('close', () => this.close());
+    on('done', () => this.close());
+    on('reset', () => { d.querySelector('.st-reset-ask').hidden = false; d.querySelector('[data-st="reset"]').hidden = true; d.querySelector('[data-st="reset-no"]').focus(); });
+    on('reset-no', () => this.#cancelInline());
+    on('reset-yes', () => { resetToDefaults(); applyTheme(); this.#cancelInline(); this.#refreshStorage(); this.toast('Settings are back to how they came'); });
+
+    // shortcuts
+    d.querySelectorAll('.st-shortcut').forEach(row => {
+      const i = +row.dataset.i;
+      const keys = row.querySelector('.st-keys');
+      keys.addEventListener('click', () => (this.listening === i ? this.#stopListening() : this.#listen(i)));
+      keys.addEventListener('blur', () => { if (this.listening === i) this.#stopListening(); });
+      row.querySelector('.st-clear').addEventListener('click', () => { this.#stopListening(); this.#setShortcut(i, null); });
+    });
+
+    // storage
+    on('choose', async () => {
+      try {
+        if (await chooseSaveFolder()) { await this.onFolderChange(); await this.#refreshStorage(); this.toast(`Saving to ${(await saveFolder()).name}`); }
+      } catch (err) { this.toast(`Couldn’t use that folder: ${err?.message || err}`, true); }
+    });
+    on('forget', async () => { await forgetSaveFolder(); await this.onFolderChange(); await this.#refreshStorage(); this.toast('Downloading again'); });
+    on('refresh', () => this.#refreshStorage(true));
+    on('allow', async () => { if (await allowFolder()) await this.#refreshStorage(true); });
+    d.querySelectorAll('.st-seg [data-days]').forEach(b => b.addEventListener('click', () => {
+      update({ deleteAfterDays: +b.dataset.days });
+      this.#refreshStorage();
+    }));
+    // Clean up now (src/StorageForm.cs): what's older than the chosen period (30 days when it's Never), or everything,
+    // whatever its age. Cancel is where the focus starts, so Enter deletes nothing; Everything takes a second click.
+    on('clean', async () => {
+      const all = await allOwnFiles();
+      if (!all) { this.toast('Your browser needs your OK to look in the folder first', true); return; }
+      if (!all.files.length) { this.toast('Grab Assistant hasn’t saved any captures or recordings there. Squeaky clean.'); return; }
+      const days = settings.deleteAfterDays || 30;
+      const old = await oldFiles(days);
+      const describe = x => `${x.files.length} file${x.files.length === 1 ? '' : 's'} · ${this.fileSize(x.bytes)}`;
+      this.cleanup = { old: old.files, all: all.files };
+      d.querySelector('.st-cleanup-where').textContent =
+        `From ${this.folderName} and its Recordings folder. Nothing else in them is touched. A browser can’t use the Recycle Bin, so there’s no getting them back.`;
+      const oldBtn = d.querySelector('[data-st="clean-old"]');
+      d.querySelector('.st-clean-old-title').textContent = `Older than ${days} days`;
+      d.querySelector('.st-clean-old-sub').textContent = old.files.length ? describe(old) : `Nothing Grab Assistant saved is older than ${days} days`;
+      oldBtn.disabled = !old.files.length;
+      this.#disarm();
+      d.querySelector('.st-clean-all-sub').textContent = describe(all);
+      d.querySelector('.st-cleanup').hidden = false;
+      d.querySelector('[data-st="clean-no"]').focus();
+    });
+    on('clean-no', () => this.#cancelInline());
+    on('clean-old', () => this.#deleteNow(this.cleanup?.old, 'old '));
+    on('clean-all', () => {
+      const b = d.querySelector('[data-st="clean-all"]');
+      if (!b.classList.contains('armed')) {
+        b.classList.add('armed');
+        d.querySelector('.st-clean-all-sub').textContent = `Click again to delete all ${this.cleanup.all.length} for good`;
+        this.armTimer = setTimeout(() => this.#disarm(), 4000);
+        return;
+      }
+      this.#deleteNow(this.cleanup?.all, '');
+    });
+
+    // about
+    on('copy-version', async () => {
+      const text = `Grab Assistant for the web (${location.origin}${location.pathname}), ${browserName()}`;
+      const b = d.querySelector('[data-st="copy-version"]');
+      try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy version info'; }, 1600); }
+      catch (e) { this.toast(`Couldn’t copy: ${e?.message || e}`, true); }
+    });
+
+    // recording
+    on('mic', () => setMic(!mic()));
+    on('half', () => setHalf(!half()));
+
+    // appearance: the new theme sweeps across from the card that was clicked
+    d.querySelectorAll('.st-theme').forEach(b => b.addEventListener('click', e => {
+      const theme = b.dataset.theme;
+      if (theme === settings.theme) return;
+      const go = () => { update({ theme }); applyTheme(); };
+      if (!document.startViewTransition || reducedMotion()) { go(); return; }
+      const x = e.clientX || innerWidth / 2, y = e.clientY || innerHeight / 2;
+      const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      document.startViewTransition(go).ready.then(() => document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+        { duration: 620, easing: 'cubic-bezier(.2,.8,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+    }));
+  }
+
+  #fold(id, open) {
+    const sec = this.dlg.querySelector(`[data-sec="${id}"]`);
+    sec.classList.toggle('open', open);
+    sec.querySelector('.st-head').setAttribute('aria-expanded', String(open));
+    if (!open && this.listening >= 0 && id === 'shortcuts') this.#stopListening();
+  }
+
+  #cancelInline() {
+    const d = this.dlg;
+    d.querySelector('.st-reset-ask').hidden = true;
+    d.querySelector('[data-st="reset"]').hidden = false;
+    const panel = d.querySelector('.st-cleanup');
+    if (panel) panel.hidden = true;
+    this.#disarm();
+  }
+
+  #disarm() {
+    clearTimeout(this.armTimer);
+    const b = this.dlg.querySelector('[data-st="clean-all"]');
+    if (!b?.classList.contains('armed')) return;
+    b.classList.remove('armed');
+    const all = this.cleanup?.all ?? [];
+    this.dlg.querySelector('.st-clean-all-sub').textContent = `${all.length} file${all.length === 1 ? '' : 's'} · ${this.fileSize(all.reduce((a, f) => a + f.size, 0))}`;
+  }
+
+  async #deleteNow(files, what) {
+    if (!files?.length) return;
+    this.#cancelInline();
+    const r = await deleteFiles(files);
+    this.toast(`Deleted ${r.count} ${what}file${r.count === 1 ? '' : 's'} · ${this.fileSize(r.bytes)} back` +
+      (r.failed ? ` · ${r.failed} couldn’t be deleted (open somewhere?)` : ''), !!r.failed);
+    this.#refreshStorage(true);
+  }
+
+  // ------------------------------------------------------------------ recording a shortcut
+
+  #listen(i) {
+    this.#stopListening();
+    this.listening = i;
+    this.held = null;
+    const row = this.dlg.querySelector(`.st-shortcut[data-i="${i}"]`);
+    row.classList.add('listening');
+    row.querySelector('.st-keys').focus();
+    this.#refreshShortcuts();
+  }
+
+  #stopListening() {
+    if (this.listening < 0) return;
+    this.dlg.querySelector(`.st-shortcut[data-i="${this.listening}"]`)?.classList.remove('listening');
+    this.listening = -1;
+    this.held = null;
+    this.#refreshShortcuts();
+  }
+
+  #setShortcut(i, chord) {
+    update({ shortcuts: { ...settings.shortcuts, [SHORTCUTS[i].id]: chord } });
+    const row = this.dlg.querySelector(`.st-shortcut[data-i="${i}"]`);
+    row.classList.remove('landed'); void row.offsetWidth; row.classList.add('landed');
+  }
+
+  #keyDown(e) {
+    if (this.listening < 0) return;
+    const i = this.listening;
+    if (e.key === 'Tab') { this.#stopListening(); return; }
+    e.preventDefault();
+    if (e.key === 'Escape') { this.#stopListening(); return; }
+    if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+      this.#stopListening(); this.#setShortcut(i, null); return;
+    }
+    if (isModifier(e)) { this.held = chordOf(e); this.#refreshShortcuts(); return; }
+    if (!keyName(e.code)) {
+      const row = this.dlg.querySelector(`.st-shortcut[data-i="${i}"]`);
+      row.classList.remove('nope'); void row.offsetWidth; row.classList.add('nope');
+      return;
+    }
+    this.#stopListening();
+    this.#setShortcut(i, chordOf(e));
+  }
+
+  // ================================================================== showing the settings
+
+  #refresh() {
+    const about = this.dlg.querySelector('[data-sec="about"]');
+    about.querySelector('.st-sum').textContent = 'Grab Assistant for the web';
+    about.querySelector('.st-about-browser').textContent = browserName();
+    about.querySelector('.st-peek').innerHTML = '<img class="st-peek-logo" src="grab-assistant-icon.png" alt="" width="24" height="24">';
+    this.#refreshShortcuts();
+    this.#refreshRecording();
+    this.#refreshTheme();
+    this.#refreshStorageChrome();
+  }
+
+  #keycaps(parts, cls = 'cap') { return parts.map(p => `<kbd class="${cls}">${esc(p)}</kbd>`).join(''); }
+
+  #refreshShortcuts() {
+    const d = this.dlg;
+    let problems = 0;
+    SHORTCUTS.forEach((sc, i) => {
+      const row = d.querySelector(`.st-shortcut[data-i="${i}"]`);
+      const c = settings.shortcuts[sc.id];
+      let [kind, text] = shortcutStatus(i);
+      if (kind === 'bad') problems++;
+      const keys = row.querySelector('.st-keys');
+      if (this.listening === i) {
+        kind = 'listen';
+        text = 'Listening… Esc cancels, Backspace turns it off';
+        keys.innerHTML = this.held ? this.#keycaps(chordParts(null, this.held)) + '<span class="st-ph">…</span>' : '<span class="st-ph">Press a shortcut…</span>';
+      } else {
+        keys.innerHTML = c ? this.#keycaps(chordParts(c)) : '<span class="st-ph">Off — click to set</span>';
+      }
+      row.dataset.kind = kind;
+      row.querySelector('.st-status').innerHTML = `${kind === 'listen' ? '<i class="st-pulse"></i>' : icon(STATUS_ICON[kind], 2.2)}<span>${esc(text)}</span>`;
+      row.querySelector('.st-clear').hidden = !c;
+    });
+    const sec = d.querySelector('[data-sec="shortcuts"]');
+    const cap = settings.shortcuts.capture;
+    sec.querySelector('.st-sum').innerHTML = problems
+      ? `<span class="st-attn">${problems} need${problems === 1 ? 's' : ''} a look</span>`
+      : cap ? 'Capture with' : `${SHORTCUTS.filter(s => settings.shortcuts[s.id]).length} of ${SHORTCUTS.length} on`;
+    sec.querySelector('.st-peek').innerHTML = !problems && cap ? this.#keycaps(chordParts(cap).map(p => p.replace(/^([⌃⌥⇧⌘]) .*/, '$1')), 'cap cap-sm') : '';
+  }
+
+  #refreshRecording() {
+    const d = this.dlg;
+    const m = mic(), h = half();
+    const sw = (name, on) => { const b = d.querySelector(`[data-st="${name}"]`); b.setAttribute('aria-checked', String(on)); b.classList.toggle('on', on); };
+    sw('mic', m);
+    sw('half', h);
+    d.querySelector('.st-mic-fine').textContent = m
+      ? 'On: an MP4 with your voice. Talk them through it. (M switches it in the recording overlay, too.)'
+      : 'Off: a silent GIF. Tiny, loops forever, plays anywhere. The strong, silent type.';
+    d.querySelector('.st-half-fine').textContent = h
+      ? 'On: a quarter of the pixels, a much smaller file to share.'
+      : 'Off: edited copies keep the recording’s full size.';
+    d.querySelector('[data-sec="recording"] .st-sum').textContent = `${m ? 'MP4 with narration' : 'Silent GIF'} · ${h ? 'half' : 'full'} size`;
+    d.querySelector('[data-sec="recording"] .st-peek').innerHTML = `<span class="chip ${m ? 'on' : ''}">${icon('mic', 2)}</span>`;
+  }
+
+  #refreshTheme() {
+    const d = this.dlg;
+    for (const b of d.querySelectorAll('.st-theme')) {
+      const on = b.dataset.theme === settings.theme;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    }
+    const names = { system: 'Matches your computer', light: 'Light', dark: 'Dark' };
+    d.querySelector('[data-sec="appearance"] .st-sum').textContent = names[settings.theme];
+    d.querySelector('[data-sec="appearance"] .st-peek').innerHTML = `<span class="st-peek-theme t-${settings.theme}"></span>`;
+  }
+
+  #refreshStorageChrome() {
+    const d = this.dlg, sec = d.querySelector('[data-sec="storage"]');
+    const name = this.folderName;
+    if (!canChooseFolder) {
+      sec.querySelector('.st-sum').textContent = 'Saving to your downloads';
+      return;
+    }
+    d.querySelector('.st-folder-name').textContent = name ?? 'Your downloads';
+    d.querySelector('.st-folder-name').classList.toggle('chosen', !!name);
+    d.querySelector('.st-folder-fine').textContent = name
+      ? `Pictures land in ${name}, recordings in ${name}/Recordings. Ones already saved stay where they are.`
+      : 'Choose a folder and Save puts things straight in it. No download prompts, no rummaging through Downloads.';
+    d.querySelector('[data-st="choose"]').textContent = name ? 'Change…' : 'Choose…';
+    d.querySelector('[data-st="forget"]').hidden = !name;
+
+    const days = settings.deleteAfterDays;
+    const idx = DELETE_CHOICES.indexOf(days);
+    const seg = d.querySelector('.st-seg');
+    seg.style.setProperty('--i', idx);
+    seg.classList.toggle('disabled', !name);
+    for (const b of seg.querySelectorAll('[data-days]')) {
+      const on = +b.dataset.days === days;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+      b.disabled = !name;
+    }
+    const fine = d.querySelector('.st-delete-fine');
+    if (!name) fine.textContent = 'Choose a save folder first: your downloads are your browser’s to look after.';
+    else if (!days) fine.textContent = 'Never: everything is kept until you delete it (or use Clean up now).';
+    else {
+      fine.innerHTML = `Grab Assistant’s own files older than ${days} days are deleted for good (a browser has no Recycle Bin) when you open this page or save.
+        ${this.oldCount ? `<b>${this.oldCount.files} ${this.oldCount.files === 1 ? 'is' : 'are'} that old now (${esc(this.fileSize(this.oldCount.bytes))}).</b>` : ''}`;
+    }
+    sec.querySelector('.st-sum').textContent = name ? `Saving to ${name}${days ? ` · keeps ${days} days` : ''}` : 'Saving to your downloads';
+    sec.querySelector('.st-peek').innerHTML = name && this.usageText ? `<span class="chip">${icon('folder', 2)}${esc(this.usageText)}</span>` : '';
+  }
+
+  /** Looks in the save folder again (`ask`: may ask the browser for access first). */
+  async #refreshStorage(ask = false) {
+    if (!canChooseFolder) { this.folderName = null; return; }
+    const root = await saveFolder();
+    this.folderName = root?.name ?? null;
+    this.oldCount = null;
+    this.usageText = '';
+    const d = this.dlg, row = d.querySelector('.st-usage');
+    row.hidden = !root;
+    if (root) {
+      let ok = await folderAllowed();
+      if (!ok && ask) ok = await allowFolder();
+      d.querySelector('[data-st="allow"]').hidden = ok;
+      d.querySelector('[data-st="refresh"]').hidden = !ok;
+      d.querySelector('[data-st="clean"]').hidden = !ok;
+      if (ok) {
+        const u = await folderUsage();
+        const total = u.pictures.bytes + u.recordings.bytes, files = u.pictures.count + u.recordings.count;
+        this.usageText = files ? this.fileSize(total) : '';
+        d.querySelector('.st-usage-text').textContent = files ? `${this.fileSize(total)} in ${files} file${files === 1 ? '' : 's'}` : 'Nothing yet. A clean slate.';
+        const pct = b => (total ? `${Math.max(b ? 2 : 0, (b / total) * 100)}%` : '0%');
+        d.querySelector('.st-bar-pic').style.width = pct(u.pictures.bytes);
+        d.querySelector('.st-bar-rec').style.width = pct(u.recordings.bytes);
+        d.querySelector('.st-leg-pic').textContent = `Pictures · ${u.pictures.count} · ${this.fileSize(u.pictures.bytes)}`;
+        d.querySelector('.st-leg-rec').textContent = `Recordings · ${u.recordings.count} · ${this.fileSize(u.recordings.bytes)}`;
+        d.querySelector('.st-bar').hidden = d.querySelector('.st-legend').hidden = !files;
+        if (settings.deleteAfterDays) {
+          const old = await oldFiles(settings.deleteAfterDays);
+          if (old?.files.length) this.oldCount = { files: old.files.length, bytes: old.bytes };
+        }
+      } else {
+        d.querySelector('.st-usage-text').textContent = `Your browser wants your OK before Grab Assistant peeks in ${root.name}.`;
+        d.querySelector('.st-bar').hidden = d.querySelector('.st-legend').hidden = true;
+      }
+    }
+    this.#refreshStorageChrome();
+  }
+}

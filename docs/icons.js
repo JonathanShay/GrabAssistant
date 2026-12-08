@@ -26,6 +26,24 @@ const body = {
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>',
   check: '<path d="M5 12.5l5 5 9-10.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  record: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>',
+  stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/>',
+  flag: '<path d="M6 21V4M6 4h10l-2 4 2 4H6"/>',
+  download: '<path d="M12 4v10.5M7.5 10.5 12 15l4.5-4.5M4.5 15v4.5h15V15"/>',
+  // Settings (src/Icons.cs: Keyboard, Folder, Settings, ChevronDown), and the web's own for its sections
+  keyboard: '<rect x="2.5" y="6" width="19" height="12.5" rx="2.5"/><g fill="currentColor" stroke="none"><circle cx="6.5" cy="9.3" r=".9"/><circle cx="10" cy="9.3" r=".9"/><circle cx="13.5" cy="9.3" r=".9"/><circle cx="17" cy="9.3" r=".9"/><circle cx="6.5" cy="12.3" r=".9"/><circle cx="10" cy="12.3" r=".9"/><circle cx="13.5" cy="12.3" r=".9"/><circle cx="17" cy="12.3" r=".9"/></g><path d="M8.5 15.5h7"/>',
+  folder: '<path d="M3.5 6h6l2 2.5h9v10h-17z"/>',
+  settings: '<path d="M4 7h7M15 7h5M4 12h2.5M10.5 12H20M4 17h9M17 17h3"/><circle cx="13" cy="7" r="2"/><circle cx="8.5" cy="12" r="2"/><circle cx="15" cy="17" r="2"/>',
+  chevron: '<path d="M7 10l5 5 5-5"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>',
+  mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+  theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>',
+  warn: '<path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4.5M12 17.2v.1"/>',
+  bad: '<circle cx="12" cy="12" r="8.5"/><path d="M8.8 8.8l6.4 6.4M15.2 8.8l-6.4 6.4"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1"/>',
+  book: '<path d="M4 5.5c3-1 5.5-.5 8 1 2.5-1.5 5-2 8-1v13c-3-1-5.5-.5-8 1-2.5-1.5-5-2-8-1z"/><path d="M12 6.5v13"/>',
+  heart: '<path d="M12 19.5s-7.5-4.4-7.5-10a4.2 4.2 0 0 1 7.5-2.6 4.2 4.2 0 0 1 7.5 2.6c0 5.6-7.5 10-7.5 10z"/>',
+  external: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M10 6H5.5v12.5H18V14"/>',
 };
 
 /** The icon `name` as an inline SVG, drawn in the current text colour. */

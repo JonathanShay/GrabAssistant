@@ -24,13 +24,15 @@ button.report{font:inherit;padding:8px 14px;cursor:pointer}
   <div class="card">The customer reports that the Export button stays disabled after they choose a date range.</div>
   <div class="card">Steps tried: cleared the cache, signed out and in again, tried another browser.</div>
   <p><button class="report" data-grab-assistant>Report with a picture</button></p>
+  <p><button class="report video" data-grab-assistant="video">Report with a video</button></p>
   <div id="pictures">Pictures from the corner button go here:</div>
 
   <div class="how">
     <strong>White label, on this page.</strong> No Grab Assistant name or icon anywhere: the corner button says
-    <em>Capture</em>, and the editor shows neither. Click <em>Report with a picture</em> (or <em>Capture</em>), share this tab,
+    <em>Capture</em>, and the editor shows neither. Click <em>Report with a picture</em> or <em>Report with a video</em> (or <em>Capture</em>), share this tab,
     drag out an area, mark it up and click <em>Save</em>. The page's own code:
 <pre>&lt;button data-grab-assistant&gt;Report with a picture&lt;/button&gt;
+&lt;button data-grab-assistant="video"&gt;Report with a video&lt;/button&gt;
 &lt;div id="pictures"&gt;…&lt;/div&gt;
 
 &lt;script src="https://jonathanshay.github.io/GrabAssistant-releases/embed.js"

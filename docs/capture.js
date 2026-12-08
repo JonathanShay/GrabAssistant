@@ -5,39 +5,65 @@
  * with the frame, or null when the picker was cancelled. Must be called from a click or key press.
  */
 export async function grabScreen() {
+  const stream = await share();
+  if (!stream) return null;
+  try {
+    return await stillFrom(stream);
+  } finally {
+    for (const track of stream.getTracks()) track.stop();
+  }
+}
+
+/**
+ * Asks the browser for a screen, window or tab to record, and keeps sharing it. Resolves to { stream, still } (still: a
+ * canvas with the first frame, to choose the area on), or null when the picker was cancelled. From a click or key press.
+ */
+export async function shareForRecording() {
+  const stream = await share();
+  if (!stream) return null;
+  try {
+    return { stream, still: await stillFrom(stream) };
+  } catch (e) {
+    for (const track of stream.getTracks()) track.stop();
+    throw e;
+  }
+}
+
+/** The browser's picker: a screen, window or tab (not this one: it would only show Grab Assistant). Null if cancelled. */
+async function share() {
   const controller = 'CaptureController' in window ? new CaptureController() : undefined;
   let stream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
       video: true,
       audio: false,
-      selfBrowserSurface: 'exclude',   // not this tab: it would only show Grab Assistant
+      selfBrowserSurface: 'exclude',
       ...(controller ? { controller } : {}),
     });
   } catch (e) {
     if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') return null;   // cancelled
     throw e;
   }
-  // Stay in front after a window or tab is picked, so the picture can be marked up and copied straight away.
+  // Stay in front after a window or tab is picked, to choose the area (and mark the picture up) straight away.
   // (Throws for a whole screen, whose focus never moves.)
   try { controller?.setFocusBehavior('no-focus-change'); } catch { /* a screen, or not supported */ }
+  return stream;
+}
 
-  try {
-    const video = document.createElement('video');
-    video.muted = true;
-    video.playsInline = true;
-    video.srcObject = stream;
-    await video.play();
-    await nextFrame(video);
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext('2d').drawImage(video, 0, 0);
-    video.srcObject = null;
-    return canvas;
-  } finally {
-    for (const track of stream.getTracks()) track.stop();
-  }
+/** The stream's current frame, as a canvas. */
+export async function stillFrom(stream) {
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.srcObject = stream;
+  await video.play();
+  await nextFrame(video);
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  video.srcObject = null;
+  return canvas;
 }
 
 /** Waits until the video has a frame to show (its first one can arrive a moment after it starts playing). */
@@ -63,14 +89,27 @@ export async function canvasFromBlob(blob) {
 /**
  * Shows `picture` over the whole page, frozen, for an area to be dragged out (as the desktop app does over the
  * screen). Resolves to the area in picture pixels ({x, y, w, h}), the whole picture after a click without a drag or
- * Enter, or null after Escape.
+ * Enter, or null after Escape. With { record: true } it's the area to record, and (as on the desktop) a microphone
+ * switch sits in the hint: on, an MP4 with narration; off, a silent GIF. Its choice comes back as the area's `mic`.
  */
-export function selectArea(picture) {
+export function selectArea(picture, { record = false, mic = false } = {}) {
   return new Promise(resolve => {
     const root = document.createElement('div');
     root.className = 'select-overlay';
-    root.innerHTML = `<canvas></canvas><div class="select-hint"><b>Drag</b> the area to keep · <b>Click</b> or <b>Enter</b> keeps all of it · <b>Esc</b> cancels</div>`;
+    root.innerHTML = record
+      ? `<canvas></canvas><div class="select-hint"><b>Drag</b> the area to record · <b>Click</b> or <b>Enter</b> records all of it · <b>Esc</b> cancels
+         <button type="button" class="mic-chip" title="Microphone (M): on records an MP4 with your narration, off a silent GIF"></button></div>`
+      : `<canvas></canvas><div class="select-hint"><b>Drag</b> the area to keep · <b>Click</b> or <b>Enter</b> keeps all of it · <b>Esc</b> cancels</div>`;
     document.body.append(root);
+    const chip = root.querySelector('.mic-chip');
+    const showMic = () => {
+      if (!chip) return;
+      chip.classList.toggle('on', mic);
+      chip.innerHTML = mic ? '● Mic on · MP4 with narration <kbd>M</kbd>' : '○ Mic off · silent GIF <kbd>M</kbd>';
+    };
+    chip?.addEventListener('click', e => { e.stopPropagation(); mic = !mic; showMic(); });
+    chip?.addEventListener('pointerdown', e => e.stopPropagation());
+    showMic();
     const canvas = root.querySelector('canvas');
     const ctx = canvas.getContext('2d');
     let view = { x: 0, y: 0, k: 1 }, down = null, rect = null;
@@ -126,10 +165,11 @@ export function selectArea(picture) {
       root.remove();
       resolve(result);
     };
-    const whole = () => ({ x: 0, y: 0, w: picture.width, h: picture.height });
+    const whole = () => ({ x: 0, y: 0, w: picture.width, h: picture.height, mic });
     const onKey = e => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
       else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(whole()); }
+      else if (record && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); mic = !mic; showMic(); }
     };
 
     canvas.addEventListener('pointerdown', e => {
@@ -147,7 +187,7 @@ export function selectArea(picture) {
     canvas.addEventListener('pointerup', () => {
       if (!down) return;
       down = null;
-      const r = rect && { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h) };
+      const r = rect && { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h), mic };
       finish(r && r.w * view.k >= 4 && r.h * view.k >= 4 ? r : whole());
     });
     canvas.addEventListener('contextmenu', e => { e.preventDefault(); finish(null); });   // right-click backs out
