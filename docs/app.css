@@ -206,7 +206,7 @@ html.unbranded .start .lede { font-size: 20px; color: var(--text); font-weight: 
   width: min(960px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 12px; padding: 16px;
   border-radius: 16px; background: var(--surface); border: 1px solid var(--border);
 }
-.result-media { min-height: 0; flex: 1; display: grid; place-items: center; background: #0b0c10; border-radius: 10px; overflow: hidden; }
+.result-media { min-height: 0; flex: 1 1 auto; display: grid; place-items: center; background: #0b0c10; border-radius: 10px; overflow: hidden; }
 .result-media video, .result-media img { max-width: 100%; max-height: 70vh; display: block; }
 .result-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .result-info { color: var(--dim); flex: 1; min-width: 200px; }
@@ -303,7 +303,7 @@ dialog.settings.closing { animation: st-out .16s ease forwards; }
 .st-x:hover { background: var(--surface-hi); color: var(--text); }
 html.unbranded .st-logo, html.unbranded .st-brand { display: none; }
 
-.st-scroll { flex: 1; overflow: auto; padding: 4px 24px 8px; scrollbar-gutter: stable; }
+.st-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 24px 8px; scrollbar-gutter: stable; }
 .st-sec { margin: 0 0 10px; border-radius: 18px; border: 1px solid transparent; transition: background .3s, border-color .3s; }
 .st-sec.open { background: color-mix(in srgb, var(--surface) 42%, transparent); border-color: var(--divider); }
 .st-sec.flash { animation: st-flash 1.4s ease; }
