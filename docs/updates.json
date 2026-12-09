@@ -1,23 +1,23 @@
 {
   "windows": {
-    "version": "1.2.1",
-    "name": "Tell Me Your Fantasies",
+    "version": "1.2.2",
+    "name": "Bring Your Friends",
     "date": "2026-12-09",
     "notes": [
-      "Make a wish – tell me what Grab Assistant should do next, right from its menu. Big or small, I read every one.",
-      "Report a problem – what happened, with your version and, if you like, your latest capture, in a couple of clicks.",
-      "Only I see it – it goes straight to my private list, never anywhere public, and nothing is sent until you press Send."
+      "One editor window – switch it on (Settings in the tray menu) and every capture joins the window that's already open.",
+      "Thumbnails along the bottom – click one or press Ctrl+Tab to switch; each keeps its own marks and undo, and ✕ closes one.",
+      "A tidier tray menu – the everyday actions up top, with Settings and Help a step away."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.2.1",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.2.2",
     "full": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.1/GrabAssistant.exe",
-      "sha256": "20230831B45CC63350581249B125D4ED72FBE6DA8340C3B06815CF6875BD5209",
-      "size": 72273949
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.2/GrabAssistant.exe",
+      "sha256": "2FB7A94D9BEF4D5C995DBC14BB6F03B4A3BAB6C5E8930980DF0E8F02A353EBC7",
+      "size": 72287203
     },
     "lite": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.1/GrabAssistant-lite.exe",
-      "sha256": "7827184E25752115DD5D80F4E9E821213D76E4CC9B9F8033222A671D2B56D0DC",
-      "size": 1672345
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.2/GrabAssistant-lite.exe",
+      "sha256": "61A55A131FAA0556F276AA70C60BD315D177D4372F269C11C8AC7BF5A6C7CF2E",
+      "size": 1705113
     }
   },
   "mac": {
