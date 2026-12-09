@@ -21,19 +21,19 @@
     }
   },
   "mac": {
-    "version": "1.2.0",
-    "name": "Always Up for It",
+    "version": "1.2.1",
+    "name": "Tell Me Your Fantasies",
     "date": "2026-12-09",
     "notes": [
-      "Updates in one click – once a day Grab Assistant looks for a newer version, and says so when there is one.",
-      "Install update – it downloads the new version, checks it's exactly the one published and puts it in place, then starts again.",
-      "About shows where you stand – whether you're up to date, with Check now and a switch for the daily look."
+      "Make a wish – tell me what Grab Assistant should do next, right from its menu. Big or small, I read every one.",
+      "Report a problem – what happened, with your version and, if you like, your latest capture, in a couple of clicks.",
+      "Only I see it – it goes straight to my private list, never anywhere public, and nothing is sent until you press Send."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.2.0",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.2.1",
     "dmg": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.0/GrabAssistant-1.2.0.dmg",
-      "sha256": "76B699CFAC9731F381B72CDC0EC9295AAB8E87602B64A1ED3A1025F78B00C34D",
-      "size": 2144277
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.1/GrabAssistant-1.2.1.dmg",
+      "sha256": "3C0C383A72D98586E10A1CD5988C1408F678D8D5D6139E8B9B61424BE1C7A0A8",
+      "size": 2217058
     }
   }
 }
