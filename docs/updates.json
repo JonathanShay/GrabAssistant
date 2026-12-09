@@ -1,23 +1,23 @@
 {
   "windows": {
-    "version": "1.2.3",
-    "name": "Remember Your First",
+    "version": "1.2.4",
+    "name": "Smaller Package, Same Delivery",
     "date": "2026-12-09",
     "notes": [
-      "One editor window – switch it on (Settings in the tray menu) and every capture joins the window that's already open.",
-      "Thumbnails along the bottom – click one or press Ctrl+Tab to switch; each keeps its own marks and undo, and ✕ closes one.",
-      "A tidier tray menu – the everyday actions up top, with Settings and Help a step away."
+      "Smaller updates – on a PC that already has .NET 8 or later, updates are a 1.6 MB download instead of 69 MB.",
+      "The Starred count – History's Starred tab counts a capture the moment you star it.",
+      "One editor window – switch it on (Settings in the tray menu) and every capture joins the window that's already open."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.2.3",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.2.4",
     "full": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.3/GrabAssistant.exe",
-      "sha256": "4E5A3E9265A43EEA94579F8DF3EE591340C04BC733B737FD99EA59AD1497A700",
-      "size": 72289821
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.4/GrabAssistant.exe",
+      "sha256": "57B8F93A05C8C17B5A2A725B9D7EC487E596C1E5B5AC05B6CD2FDAB357B42E21",
+      "size": 72291097
     },
     "lite": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.3/GrabAssistant-lite.exe",
-      "sha256": "C1094FADA902F28810F1E6895103D3D1EB1F9B5DD9898CA870A4470FDEE3AE10",
-      "size": 1709209
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.4/GrabAssistant-lite.exe",
+      "sha256": "4F818BFFEAF718A0A73403CB10EF692869B1757D7C82EC0E1A6B96C5605D1209",
+      "size": 1713305
     }
   },
   "mac": {
