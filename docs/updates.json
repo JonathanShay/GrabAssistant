@@ -1,0 +1,23 @@
+{
+  "windows": {
+    "version": "1.2.0",
+    "name": "Always Up for It",
+    "date": "2026-12-09",
+    "notes": [
+      "Updates in one click – once a day Grab Assistant looks for a newer version, and installs it when you say so. No more finding the download and running it.",
+      "It lets you know – a notification, a dot on the tray icon and Update to … at the top of its menu, with what's new in that version.",
+      "Your call – skip a version, or switch the daily look off in About. It's the only time Grab Assistant goes online, and only to GitHub."
+    ],
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.2.0",
+    "full": {
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.0/GrabAssistant.exe",
+      "sha256": "420EF0EE61EFA6AA86EB2DCA7CFD05CF2BD684BBFCB41E158D633CE64F4C8271",
+      "size": 72259565
+    },
+    "lite": {
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.0/GrabAssistant-lite.exe",
+      "sha256": "6B6B19184C0AE5972C121167E59C13C30E471B5012A5DEF757732991CD1CA88F",
+      "size": 1635481
+    }
+  }
+}

@@ -4,7 +4,7 @@ Capture your screen, mark it up and share it – a small app for Windows and Mac
 
 Press **Ctrl+Alt+S** (**Control-Option-S** on a Mac), drag around what you want to show, add arrows, boxes, text, numbered steps or a blur, then press **Ctrl+C** and paste it into Teams, Slack, Outlook or anything else. It also records an area of the screen – as an animated GIF, or as an MP4 with your narration – and lets you trim it, cut out the slow bits, draw on it, mute a stretch and talk over it. **History** keeps everything you've captured, searchable by the words in your pictures.
 
-Nothing leaves your computer: Grab Assistant never connects to the internet.
+Your captures never leave your computer. On Windows, Grab Assistant keeps itself up to date: once a day it looks here for a newer version, and installs it in one click when you say so (you can switch that off in About). That's the only time it goes online.
 
 **[How to use it](https://jonathanshay.github.io/GrabAssistant/guide/)** – the full guide, with pictures.
 
