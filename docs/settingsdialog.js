@@ -32,7 +32,7 @@ const SECTIONS = [
 
 // The desktop app's About (src/AboutForm.cs): the same places.
 const ARTICLE_URL = 'https://jkshay.com/capture-mark-up-and-share-screenshots-with-grab-assistant/';
-const RELEASES_URL = 'https://github.com/JonathanShay/GrabAssistant-releases/releases';
+const RELEASES_URL = 'https://github.com/JonathanShay/GrabAssistant/releases';
 const SUPPORT_URL = 'https://ko-fi.com/jonathanshay';
 
 /** "Microsoft Edge 143 on Windows", as well as the browser says. */
@@ -209,7 +209,7 @@ export class SettingsDialog {
           <span class="st-about-what">Capture, mark up, record and share your screen, right in your browser.<br>Also on Windows and the Mac, with shortcuts that work everywhere.</span>
         </div>
         ${card(ARTICLE_URL, 'book', 'How to use Grab Assistant', 'jkshay.com: features, shortcuts and what’s new', 'Read')}
-        ${card(RELEASES_URL, 'download', 'Get it for Windows or Mac', 'github.com/JonathanShay/GrabAssistant-releases', 'Download')}
+        ${card(RELEASES_URL, 'download', 'Get it for Windows or Mac', 'github.com/JonathanShay/GrabAssistant', 'Download')}
         ${card(SUPPORT_URL, 'heart', 'Pay what you think it’s worth', 'Free to use. If it saves you time, chip in on Ko-fi.', 'Chip in')}
         <p class="st-note st-about-foot"><button type="button" class="st-link" data-st="copy-version">Copy version info</button></p>`;
     }

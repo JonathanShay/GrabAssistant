@@ -1,7 +1,7 @@
 /*
  * Grab Assistant for any web page. Add one line to the page:
  *
- *   <script src="https://jonathanshay.github.io/GrabAssistant-releases/embed.js" defer></script>
+ *   <script src="https://jonathanshay.github.io/GrabAssistant/embed.js" defer></script>
  *
  * Pictures: the browser is asked to share this tab (it offers it first; the person can pick another tab, window or
  * screen). One picture is taken, sharing stops, and the editor opens in a dialog over the page: drag out the area to
@@ -39,7 +39,7 @@
 (() => {
   if (window.GrabAssistant) return;   // added twice
   const script = document.currentScript;
-  const base = new URL('./', script?.src || 'https://jonathanshay.github.io/GrabAssistant-releases/embed.js');
+  const base = new URL('./', script?.src || 'https://jonathanshay.github.io/GrabAssistant/embed.js');
   const branded = script?.dataset.branding !== 'none';
   const appUrl = new URL(`index.html?embed=1${branded ? '' : '&brand=0'}`, base);
   const name = branded ? 'Grab Assistant' : 'The picture editor';

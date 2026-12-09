@@ -6,16 +6,16 @@ Press **Ctrl+Alt+S** (**Control-Option-S** on a Mac), drag around what you want 
 
 Nothing leaves your computer: Grab Assistant never connects to the internet.
 
-**[How to use it](https://jonathanshay.github.io/GrabAssistant-releases/guide/)** – the full guide, with pictures.
+**[How to use it](https://jonathanshay.github.io/GrabAssistant/guide/)** – the full guide, with pictures.
 
 ## Download
 
-- **[Grab Assistant for Windows](https://github.com/JonathanShay/GrabAssistant-releases/releases/latest/download/GrabAssistant.exe)** – 64-bit, everything built in, nothing else to install.
-  Already have the .NET Desktop Runtime 8 or later? **[GrabAssistant-lite.exe](https://github.com/JonathanShay/GrabAssistant-releases/releases/latest/download/GrabAssistant-lite.exe)** is the same program in a much smaller file.
-- **Grab Assistant for Mac** – macOS 14 (Sonoma) or later, Apple silicon. The disk image is on the newest `mac-v…` release on the [Releases](https://github.com/JonathanShay/GrabAssistant-releases/releases) page.
-- **[Grab Assistant in your browser](https://jonathanshay.github.io/GrabAssistant-releases/)** – no install. Chrome and Edge for now.
+- **[Grab Assistant for Windows](https://github.com/JonathanShay/GrabAssistant/releases/latest/download/GrabAssistant.exe)** – 64-bit, everything built in, nothing else to install.
+  Already have the .NET Desktop Runtime 8 or later? **[GrabAssistant-lite.exe](https://github.com/JonathanShay/GrabAssistant/releases/latest/download/GrabAssistant-lite.exe)** is the same program in a much smaller file.
+- **Grab Assistant for Mac** – macOS 14 (Sonoma) or later, Apple silicon. The disk image is on the newest `mac-v…` release on the [Releases](https://github.com/JonathanShay/GrabAssistant/releases) page.
+- **[Grab Assistant in your browser](https://jonathanshay.github.io/GrabAssistant/)** – no install. Chrome and Edge for now.
 
-Every version, with its SHA-256 and what changed, is on the [Releases](https://github.com/JonathanShay/GrabAssistant-releases/releases) page.
+Every version, with its SHA-256 and what changed, is on the [Releases](https://github.com/JonathanShay/GrabAssistant/releases) page.
 
 ## Installing on Windows
 
@@ -29,6 +29,6 @@ Every version, with its SHA-256 and what changed, is on the [Releases](https://g
 2. Open it. macOS says it can't check it, because it isn't signed by Apple: click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**. You only need to do this once.
 3. The first time you capture, allow screen recording when macOS asks, then quit Grab Assistant from its menu-bar icon and open it again.
 
-The [guide](https://jonathanshay.github.io/GrabAssistant-releases/guide/) has the details, and is also at [jkshay.com](https://jkshay.com/capture-mark-up-and-share-screenshots-with-grab-assistant/).
+The [guide](https://jonathanshay.github.io/GrabAssistant/guide/) has the details, and is also at [jkshay.com](https://jkshay.com/capture-mark-up-and-share-screenshots-with-grab-assistant/).
 
 Grab Assistant is free. If it saves you time, you can [chip in on Ko-fi](https://ko-fi.com/jonathanshay).
