@@ -1,23 +1,23 @@
 {
   "windows": {
-    "version": "1.2.0",
-    "name": "Always Up for It",
+    "version": "1.2.1",
+    "name": "Tell Me Your Fantasies",
     "date": "2026-12-09",
     "notes": [
-      "Updates in one click – once a day Grab Assistant looks for a newer version, and installs it when you say so. No more finding the download and running it.",
-      "It lets you know – a notification, a dot on the tray icon and Update to … at the top of its menu, with what's new in that version.",
-      "Your call – skip a version, or switch the daily look off in About. It's the only time Grab Assistant goes online, and only to GitHub."
+      "Make a wish – tell me what Grab Assistant should do next, right from its menu. Big or small, I read every one.",
+      "Report a problem – what happened, with your version and, if you like, your latest capture, in a couple of clicks.",
+      "Only I see it – it goes straight to my private list, never anywhere public, and nothing is sent until you press Send."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.2.0",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.2.1",
     "full": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.0/GrabAssistant.exe",
-      "sha256": "420EF0EE61EFA6AA86EB2DCA7CFD05CF2BD684BBFCB41E158D633CE64F4C8271",
-      "size": 72259565
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.1/GrabAssistant.exe",
+      "sha256": "20230831B45CC63350581249B125D4ED72FBE6DA8340C3B06815CF6875BD5209",
+      "size": 72273949
     },
     "lite": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.0/GrabAssistant-lite.exe",
-      "sha256": "6B6B19184C0AE5972C121167E59C13C30E471B5012A5DEF757732991CD1CA88F",
-      "size": 1635481
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.1/GrabAssistant-lite.exe",
+      "sha256": "7827184E25752115DD5D80F4E9E821213D76E4CC9B9F8033222A671D2B56D0DC",
+      "size": 1672345
     }
   }
 }
