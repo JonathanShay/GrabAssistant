@@ -44,6 +44,16 @@ const body = {
   book: '<path d="M4 5.5c3-1 5.5-.5 8 1 2.5-1.5 5-2 8-1v13c-3-1-5.5-.5-8 1-2.5-1.5-5-2-8-1z"/><path d="M12 6.5v13"/>',
   heart: '<path d="M12 19.5s-7.5-4.4-7.5-10a4.2 4.2 0 0 1 7.5-2.6 4.2 4.2 0 0 1 7.5 2.6c0 5.6-7.5 10-7.5 10z"/>',
   external: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M10 6H5.5v12.5H18V14"/>',
+  // History (src/Icons.cs): a clock with an arrow turning back, search, stars, the three views, trash, play.
+  history: '<path d="M5.6 7.2A8.5 8.5 0 1 1 3.6 13"/><path d="M3.2 4.8 4.5 9l4.1-1"/><path d="M12 7.5V12l3 2"/>',
+  search: '<circle cx="10.25" cy="10.25" r="6.25"/><path d="M14.6 14.6 20 20"/>',
+  star: '<polygon points="12.00,3.80 14.29,9.64 20.56,10.02 15.71,14.01 17.29,20.08 12.00,16.70 6.71,20.08 8.29,14.01 3.44,10.02 9.71,9.64"/>',
+  starFilled: '<polygon points="12.00,3.80 14.29,9.64 20.56,10.02 15.71,14.01 17.29,20.08 12.00,16.70 6.71,20.08 8.29,14.01 3.44,10.02 9.71,9.64" fill="currentColor"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>',
+  compact: '<rect x="4.0" y="4.0" width="4.2" height="4.2" rx="1"/><rect x="4.0" y="9.8" width="4.2" height="4.2" rx="1"/><rect x="4.0" y="15.6" width="4.2" height="4.2" rx="1"/><rect x="9.8" y="4.0" width="4.2" height="4.2" rx="1"/><rect x="9.8" y="9.8" width="4.2" height="4.2" rx="1"/><rect x="9.8" y="15.6" width="4.2" height="4.2" rx="1"/><rect x="15.6" y="4.0" width="4.2" height="4.2" rx="1"/><rect x="15.6" y="9.8" width="4.2" height="4.2" rx="1"/><rect x="15.6" y="15.6" width="4.2" height="4.2" rx="1"/>',
+  list: '<rect x="3.5" y="4.7" width="3.6" height="3.6" rx=".8"/><rect x="3.5" y="10.2" width="3.6" height="3.6" rx=".8"/><rect x="3.5" y="15.7" width="3.6" height="3.6" rx=".8"/><path d="M10 6.5h10.5M10 12h10.5M10 17.5h10.5"/>',
+  trash: '<path d="M4 6.5h16M9 6.5 9.5 4h5l.5 2.5M6 6.5 7.2 20h9.6L18 6.5M10 10.5l.3 5.5M14 10.5l-.3 5.5"/>',
+  play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
 };
 
 /** The icon `name` as an inline SVG, drawn in the current text colour. */

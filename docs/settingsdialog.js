@@ -5,9 +5,10 @@
 import { icon } from './icons.js';
 import { canRecord } from './recorder.js';
 import {
-  settings, update, onChange, SHORTCUTS, DELETE_CHOICES, THEMES, shortcutStatus, chordOf, chordParts, keyName, isModifier,
+  settings, update, onChange, SHORTCUTS, DELETE_CHOICES, SIZE_CHOICES, THEMES, shortcutStatus, chordOf, chordParts, keyName, isModifier,
   mic, setMic, half, setHalf, resetToDefaults, applyTheme, isMac,
 } from './settings.js';
+import { LEVELS, levelOf, size as gbSize } from './usage.js';
 import {
   canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, folderAllowed, allowFolder, folderUsage, oldFiles, allOwnFiles, deleteFiles,
 } from './savefolder.js';
@@ -18,7 +19,7 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 
 const SECTIONS = [
   { id: 'shortcuts', icon: 'keyboard', title: 'Keyboard shortcuts',
-    lede: 'Choose the key chords that start a capture. Click a shortcut, then press the keys.' },
+    lede: 'Choose the key chords for capturing, recording and History. Click a shortcut, then press the keys.' },
   { id: 'storage', icon: 'folder', title: 'Storage',
     lede: 'Where Grab Assistant keeps your captures and recordings, and for how long.' },
   { id: 'recording', icon: 'record', title: 'Recording',
@@ -53,7 +54,8 @@ function themePreview(kind) {
 }
 
 export class SettingsDialog {
-  constructor({ toast, fileSize, onFolderChange }) {
+  constructor({ toast, fileSize, onFolderChange, onOpenHistory }) {
+    this.onOpenHistory = onOpenHistory;
     this.toast = toast;
     this.fileSize = fileSize;
     this.onFolderChange = onFolderChange;
@@ -148,6 +150,7 @@ export class SettingsDialog {
             <span class="st-legend"><span><i class="dot pic"></i><span class="st-leg-pic"></span></span><span><i class="dot rec"></i><span class="st-leg-rec"></span></span></span>
           </div>
           <div class="st-actions"><button type="button" class="st-link" data-st="refresh">Refresh</button>
+            <button type="button" class="secondary" data-st="history">Open History</button>
             <button type="button" class="secondary" data-st="clean">Clean up now…</button>
             <button type="button" class="secondary" data-st="allow" hidden>Let it look</button></div>
           <div class="st-cleanup" hidden>
@@ -163,6 +166,14 @@ export class SettingsDialog {
             <span class="st-fine st-folder-fine"></span></div>
           <div class="st-actions"><button type="button" class="st-link" data-st="forget" hidden>Download instead</button>
             <button type="button" class="secondary" data-st="choose">Choose…</button></div>
+        </div>
+        <div class="st-row st-delete st-max">
+          <div class="st-label"><b>Maximum size</b></div>
+          <div class="st-seg st-seg-max" role="radiogroup" aria-label="Maximum size" style="--n: ${SIZE_CHOICES.length}">
+            <i class="st-pill" aria-hidden="true"></i>
+            ${SIZE_CHOICES.map(g => `<button type="button" role="radio" data-gb="${g}">${g ? `${g} GB` : 'No limit'}</button>`).join('')}
+          </div>
+          <span class="st-fine st-max-fine"></span>
         </div>
         <div class="st-row st-delete">
           <div class="st-label"><b>Delete automatically after</b></div>
@@ -246,7 +257,12 @@ export class SettingsDialog {
     });
     on('forget', async () => { await forgetSaveFolder(); await this.onFolderChange(); await this.#refreshStorage(); this.toast('Downloading again'); });
     on('refresh', () => this.#refreshStorage(true));
+    on('history', () => { this.close?.(); this.onOpenHistory?.(); });
     on('allow', async () => { if (await allowFolder()) await this.#refreshStorage(true); });
+    d.querySelectorAll('.st-seg [data-gb]').forEach(b => b.addEventListener('click', () => {
+      update({ maxGB: +b.dataset.gb });
+      this.#refreshStorage();
+    }));
     d.querySelectorAll('.st-seg [data-days]').forEach(b => b.addEventListener('click', () => {
       update({ deleteAfterDays: +b.dataset.days });
       this.#refreshStorage();
@@ -476,9 +492,23 @@ export class SettingsDialog {
     d.querySelector('[data-st="choose"]').textContent = name ? 'Change…' : 'Choose…';
     d.querySelector('[data-st="forget"]').hidden = !name;
 
+    // Maximum size: the editors' usage bar measures against it.
+    const max = d.querySelector('.st-seg-max');
+    max.style.setProperty('--i', SIZE_CHOICES.indexOf(settings.maxGB));
+    max.classList.toggle('disabled', !name);
+    for (const b of max.querySelectorAll('[data-gb]')) {
+      const on = +b.dataset.gb === settings.maxGB;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+      b.disabled = !name;
+    }
+    d.querySelector('.st-max-fine').textContent = !name ? 'Choose a save folder first.'
+      : !settings.maxGB ? 'No limit: the editors don’t show how full it is.'
+      : `A thin bar along the bottom of each editor shows how full it is: green, then amber at 70%, red at 90%. Nothing is deleted unless you choose Tidy up.`;
+
     const days = settings.deleteAfterDays;
     const idx = DELETE_CHOICES.indexOf(days);
-    const seg = d.querySelector('.st-seg');
+    const seg = d.querySelector('.st-seg:not(.st-seg-max)');
     seg.style.setProperty('--i', idx);
     seg.classList.toggle('disabled', !name);
     for (const b of seg.querySelectorAll('[data-days]')) {
@@ -517,13 +547,21 @@ export class SettingsDialog {
         const u = await folderUsage();
         const total = u.pictures.bytes + u.recordings.bytes, files = u.pictures.count + u.recordings.count;
         this.usageText = files ? this.fileSize(total) : '';
-        d.querySelector('.st-usage-text').textContent = files ? `${this.fileSize(total)} in ${files} file${files === 1 ? '' : 's'}` : 'Nothing yet. A clean slate.';
-        const pct = b => (total ? `${Math.max(b ? 2 : 0, (b / total) * 100)}%` : '0%');
+        // With a Maximum size, the bar is the limit: how much of it each kind takes, and the total in its level's colour.
+        const limit = settings.maxGB * 1024 ** 3;
+        const text = d.querySelector('.st-usage-text');
+        if (limit) {
+          const f = total / limit;
+          text.innerHTML = `${esc(gbSize(total))} of ${settings.maxGB} GB · <b style="color: ${LEVELS[levelOf(f)]}">${Math.round(f * 100)}%</b>${f >= 1 ? ' · over the limit' : ''}`;
+        } else text.textContent = files ? `${this.fileSize(total)} in ${files} file${files === 1 ? '' : 's'}` : 'Nothing yet. A clean slate.';
+        d.querySelector('.st-bar').classList.toggle('limited', !!limit);
+        const whole = limit ? Math.max(limit, total) : total;
+        const pct = b => (whole ? `${Math.max(b ? 2 : 0, (b / whole) * 100)}%` : '0%');
         d.querySelector('.st-bar-pic').style.width = pct(u.pictures.bytes);
         d.querySelector('.st-bar-rec').style.width = pct(u.recordings.bytes);
         d.querySelector('.st-leg-pic').textContent = `Pictures · ${u.pictures.count} · ${this.fileSize(u.pictures.bytes)}`;
         d.querySelector('.st-leg-rec').textContent = `Recordings · ${u.recordings.count} · ${this.fileSize(u.recordings.bytes)}`;
-        d.querySelector('.st-bar').hidden = d.querySelector('.st-legend').hidden = !files;
+        d.querySelector('.st-bar').hidden = d.querySelector('.st-legend').hidden = !files && !limit;
         if (settings.deleteAfterDays) {
           const old = await oldFiles(settings.deleteAfterDays);
           if (old?.files.length) this.oldCount = { files: old.files.length, bytes: old.bytes };

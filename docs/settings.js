@@ -14,13 +14,21 @@ export const SHORTCUTS = [
   { id: 'copy', name: 'Copy to clipboard', ready: 'Ready – copies straight to the clipboard, no editor', def: { ctrl: true, alt: true, shift: true, code: 'KeyS' } },
   { id: 'record', name: 'Record screen', ready: 'Ready – records a GIF, or an MP4 with narration', def: { ctrl: true, alt: true, code: 'KeyR' } },
   { id: 'marker', name: 'Marker while recording', ready: 'Ready – tags the moment while a recording runs', def: { ctrl: true, alt: true, code: 'KeyM' } },
+  { id: 'history', name: 'Open History', ready: 'Ready – opens History', def: { ctrl: true, alt: true, code: 'KeyH' } },
 ];
 
 export const DELETE_CHOICES = [0, 30, 7];   // days; 0 = never (the desktop app's choices)
+export const SIZE_CHOICES = [0, 1, 2, 5, 10, 20];   // GB (1024³ bytes); 0 = no limit
 export const THEMES = ['system', 'light', 'dark'];
 
+/** History's choices (src/HistoryForm.cs): the view, how it's grouped and sorted, and how big its tiles are. */
+export const HISTORY_VIEWS = ['grid', 'compact', 'list'], HISTORY_GROUPS = ['day', 'month', 'type', 'none'], HISTORY_SORTS = ['newest', 'oldest', 'largest'];
+
 function defaults() {
-  return { shortcuts: Object.fromEntries(SHORTCUTS.map(s => [s.id, { ...s.def }])), theme: 'system', deleteAfterDays: 0 };
+  return {
+    shortcuts: Object.fromEntries(SHORTCUTS.map(s => [s.id, { ...s.def }])), theme: 'system', deleteAfterDays: 0, maxGB: 0,
+    history: { view: 'grid', group: 'day', sort: 'newest', tile: 220 },
+  };
 }
 
 function read() {
@@ -30,6 +38,12 @@ function read() {
     for (const sc of SHORTCUTS) if (sc.id in (s.shortcuts ?? {})) d.shortcuts[sc.id] = s.shortcuts[sc.id];   // null = off
     if (THEMES.includes(s.theme)) d.theme = s.theme;
     if (DELETE_CHOICES.includes(s.deleteAfterDays)) d.deleteAfterDays = s.deleteAfterDays;
+    if (SIZE_CHOICES.includes(s.maxGB)) d.maxGB = s.maxGB;
+    const h = s.history ?? {};
+    if (HISTORY_VIEWS.includes(h.view)) d.history.view = h.view;
+    if (HISTORY_GROUPS.includes(h.group)) d.history.group = h.group;
+    if (HISTORY_SORTS.includes(h.sort)) d.history.sort = h.sort;
+    if (h.tile >= 140 && h.tile <= 420) d.history.tile = h.tile;
   } catch { /* unreadable: the defaults */ }
   return d;
 }
@@ -40,7 +54,7 @@ export const settings = read();
 /** Changes settings (a partial object) and keeps them; everyone listening hears about it. */
 export function update(change) {
   Object.assign(settings, change);
-  localStorage.setItem(KEY, JSON.stringify({ shortcuts: settings.shortcuts, theme: settings.theme, deleteAfterDays: settings.deleteAfterDays }));
+  localStorage.setItem(KEY, JSON.stringify({ shortcuts: settings.shortcuts, theme: settings.theme, deleteAfterDays: settings.deleteAfterDays, maxGB: settings.maxGB, history: settings.history }));
   for (const f of listeners) f(settings);
 }
 export function onChange(f) { listeners.add(f); }
@@ -49,6 +63,24 @@ export const mic = () => localStorage.getItem(MIC_KEY) === '1';
 export const setMic = on => { localStorage.setItem(MIC_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
 export const half = () => localStorage.getItem(HALF_KEY) === '1';
 export const setHalf = on => { localStorage.setItem(HALF_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+
+// ------------------------------------------------------------------ starred captures (History's star)
+// Kept apart from the settings (Reset to defaults leaves them), by where the file is in the save folder:
+// "Grab Assistant ….png", or "Recordings/Grab Assistant ….mp4". A starred one is never deleted for being old.
+
+const STARS = 'grab-assistant-stars';
+let stars;
+function starSet() {
+  if (!stars) { try { stars = new Set(JSON.parse(localStorage.getItem(STARS) || '[]')); } catch { stars = new Set(); } }
+  return stars;
+}
+export const isStarred = key => starSet().has(key);
+/** Stars these (or takes their stars off). */
+export function setStarred(keys, on) {
+  const s = starSet();
+  for (const k of keys) { if (on) s.add(k); else s.delete(k); }
+  localStorage.setItem(STARS, JSON.stringify([...s]));
+}
 
 /** Back to how it came: shortcuts, theme, keeping files forever, microphone off, full size. The save folder stays. */
 export function resetToDefaults() {

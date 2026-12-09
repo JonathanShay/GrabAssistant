@@ -9,6 +9,8 @@ import { icon } from './icons.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
 import { settings, applyTheme, shortcutFor } from './settings.js';
 import { SettingsDialog } from './settingsdialog.js';
+import { History } from './history.js';
+import { UsageBar, measureUsage } from './usage.js';
 
 applyTheme();
 
@@ -20,6 +22,11 @@ const recPanel = document.querySelector('.recording');
 const resultPanel = document.querySelector('.result');
 const veRoot = document.querySelector('.video-editor');
 const toastEl = document.querySelector('.toast');
+const historyRoot = document.querySelector('.history');
+/** History (made further down, unless embedded). */
+let historyPanel = null;
+/** The usage bars along the bottom of the editors (made further down, unless embedded). */
+let usageBars = null;
 
 for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 
@@ -38,6 +45,7 @@ const editor = new Editor(editorRoot, { onCopy: copy, onDownload: embedded ? sav
 /** Shows one of the page's views: the start page, the editor, a recording in progress, or a finished recording. */
 function showView(view) {
   for (const v of [start, editorRoot, recPanel, resultPanel, veRoot]) v.hidden = v !== view;
+  if (view !== historyRoot && historyPanel?.visible) historyRoot.hidden = true;
 }
 
 // ------------------------------------------------------------------ dragging out
@@ -96,6 +104,7 @@ resultDrag.querySelector('img').addEventListener('dragend', e => {
 
 function show(picture) {
   showView(editorRoot);
+  usageBars?.picture.opened();
   editor.open(picture);
   refreshPictureThumb();
   editorRoot.querySelector('.stage').focus({ preventScroll: true });
@@ -252,8 +261,9 @@ function showResult(r) {
   media.append(el);
   showLast();
   showResultDrag();
+  // (One opened from History: what it is, not how it was made.)
   resultPanel.querySelector('.result-info').textContent =
-    `${r.edited ? 'Edited · ' : ''}${r.width} × ${r.height} · ${clock(r.durationMs)} · ${r.type === 'image/gif' ? 'GIF' : r.ext.toUpperCase() + (r.edited ? '' : ' with narration')} · ${fileSize(r.blob.size)}` +
+    `${r.edited && !r.opened ? 'Edited · ' : ''}${r.width} × ${r.height}${r.durationMs ? ` · ${clock(r.durationMs)}` : ''} · ${r.type === 'image/gif' ? 'GIF' : r.ext.toUpperCase() + (r.edited || r.opened ? '' : ' with narration')} · ${fileSize(r.blob.size)}` +
     (r.markers.length ? ` · ${r.markers.length} marker${r.markers.length === 1 ? '' : 's'}` : '');
   showView(resultPanel);
 }
@@ -311,6 +321,7 @@ resultPanel.querySelector('[data-act="result-edit"]').addEventListener('click', 
   showView(veRoot);
   try {
     await videoEditor.open({ ...keep, name: keep.edited ? 'edited recording' : `${keep.width} × ${keep.height}` });
+    usageBars?.video.opened();
   } catch (e) {
     toast(`Couldn’t open the recording to edit: ${e?.message || e}`, true);
     showView(resultPanel);
@@ -327,6 +338,29 @@ document.querySelector('[data-act="last-recording"]').addEventListener('click', 
 addEventListener('keydown', e => {
   if (recording && !recPanel.hidden && (e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); recording.marker(); }
 });
+
+/** A recording saved earlier (History): in the finished-recording view, to play, edit or make a GIF of. */
+async function openRecordingFile(file) {
+  const ext = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase();
+  const type = file.type || (ext === 'gif' ? 'image/gif' : ext === 'webm' ? 'video/webm' : 'video/mp4');
+  const url = URL.createObjectURL(file);
+  let width = 0, height = 0, durationMs = 0;
+  try {
+    if (type === 'image/gif') {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+      width = img.naturalWidth; height = img.naturalHeight;
+    } else {
+      const v = document.createElement('video');
+      v.preload = 'metadata';
+      await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = rej; v.src = url; });
+      width = v.videoWidth; height = v.videoHeight; durationMs = isFinite(v.duration) ? v.duration * 1000 : 0;
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  showResult({ blob: file, type, ext, width, height, durationMs, markers: [], opened: true, downloaded: true });
+}
 
 async function openBlob(blob) {
   if (!mayReplace()) return;
@@ -404,6 +438,8 @@ async function deliver(blob, name, sub = '', url = null) {
       if (path) {
         toast(`Saved to ${path}`);
         if (settings.deleteAfterDays) cleanUp(settings.deleteAfterDays).catch(() => {});
+        if (historyPanel?.visible) historyPanel.refresh();
+        measureUsage();
         return true;
       }
       note = ` (the browser didn’t allow saving to ${folderName})`;
@@ -414,6 +450,7 @@ async function deliver(blob, name, sub = '', url = null) {
   }
   const a = document.createElement('a');
   a.href = url ?? URL.createObjectURL(blob);
+  historyPanel?.refresh();
   a.download = name;
   a.click();
   if (!url) setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -460,8 +497,34 @@ if (!embedded && settings.deleteAfterDays) {
 
 // ------------------------------------------------------------------ settings and shortcuts
 
-const settingsDialog = new SettingsDialog({ toast, fileSize, onFolderChange: refreshFolder });
+const settingsDialog = new SettingsDialog({ toast, fileSize, onFolderChange: refreshFolder, onOpenHistory: () => openHistory() });
 for (const b of document.querySelectorAll('[data-act="settings"]')) b.addEventListener('click', () => settingsDialog.open());
+
+// History (history.js): what's been saved in the save folder. It opens over whatever's showing, and closing it goes back.
+historyPanel = embedded ? null : new History(historyRoot, {
+  toast, fileSize, onFolderChange: refreshFolder,
+  onOpenPicture: async file => { if (mayReplace()) await openBlob(file); else historyRoot.hidden = false; },
+  onOpenRecording: file => openRecordingFile(file),
+  onCapture: () => capture(),
+  onClose: () => { if ([start, editorRoot, recPanel, resultPanel, veRoot].every(v => v.hidden)) showView(start); },
+  onDeleted: () => measureUsage(),
+});
+function openHistory() {
+  if (!historyPanel) return;
+  if (recording) { toast('Stop the recording first'); return; }
+  if (!veRoot.hidden) { toast('Save or cancel the edit first'); return; }
+  if (historyPanel.visible) { historyPanel.close(); return; }
+  historyPanel.open().then(() => usageBars?.history.opened());
+}
+for (const b of document.querySelectorAll('[data-act="history"]')) b.addEventListener('click', openHistory);
+
+// How full the save folder is, along the bottom of each editor (usage.js), against Settings' Maximum size.
+const usageOptions = {
+  onManage: () => settingsDialog.open('storage'),
+  onHistory: () => openHistory(),
+  onTidied: r => { toast(`Tidied up: ${r.count} file${r.count === 1 ? '' : 's'} deleted (${fileSize(r.bytes)})`); historyPanel?.refresh(); },
+};
+usageBars = embedded ? null : { picture: new UsageBar(editorRoot, usageOptions), video: new UsageBar(veRoot, usageOptions), history: new UsageBar(historyRoot, usageOptions) };
 
 // The keyboard shortcuts (Settings), ahead of the editors' own keys. They work while this page is in front.
 addEventListener('keydown', e => {
@@ -479,6 +542,7 @@ addEventListener('keydown', e => {
   e.preventDefault();
   e.stopImmediatePropagation();
   if (which === 'marker') { recording?.marker(); return; }
+  if (which === 'history') { openHistory(); return; }
   if (which === 'record' && recording) { stopRecording(); return; }
   if (recording) return;
   if (!veRoot.hidden) { toast('Save or cancel the edit first'); return; }

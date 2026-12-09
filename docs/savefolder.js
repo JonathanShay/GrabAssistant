@@ -5,6 +5,8 @@
 // A folder can't be kept in localStorage: the browser's handle to it (and the permission that goes with it) is kept in
 // IndexedDB. The browser may ask again, on a later visit, before letting the page write to it.
 
+import { isStarred } from './settings.js';
+
 const DB = 'grab-assistant', STORE = 'kv', KEY = 'save-folder';
 
 export const canChooseFolder = typeof window.showDirectoryPicker === 'function';
@@ -126,7 +128,7 @@ async function ownFiles() {
     for await (const [name, h] of dir.entries()) {
       if (h.kind !== 'file' || !re.test(name)) continue;
       const f = await h.getFile();
-      out.push({ dir, name, kind, size: f.size, modified: f.lastModified });
+      out.push({ dir, name, kind, size: f.size, modified: f.lastModified, handle: h, key: kind === 'recording' ? `Recordings/${name}` : name });
     }
   };
   await scan(root, OWN_PICTURE, 'picture');
@@ -144,12 +146,12 @@ export async function folderUsage() {
   return { pictures: sum('picture'), recordings: sum('recording') };
 }
 
-/** Grab Assistant's files older than `days`: { files, bytes }, or null if not allowed. */
+/** Grab Assistant's files older than `days` (starred ones never are): { files, bytes }, or null if not allowed. */
 export async function oldFiles(days) {
   const files = await ownFiles();
   if (!files) return null;
   const before = Date.now() - days * 86400000;
-  const old = files.filter(f => f.modified < before);
+  const old = files.filter(f => f.modified < before && !isStarred(f.key));
   return { files: old, bytes: old.reduce((a, f) => a + f.size, 0) };
 }
 
@@ -162,6 +164,9 @@ export async function cleanUp(days) {
   const old = await oldFiles(days);
   return old && deleteFiles(old.files);
 }
+
+/** History's list: Grab Assistant's own files with their handles ({ dir, name, kind, size, modified, handle, key }), or null if not allowed. */
+export const historyFiles = () => ownFiles();
 
 /** All of Grab Assistant's files in the save folder: { files, bytes }, or null if not allowed. */
 export async function allOwnFiles() {
