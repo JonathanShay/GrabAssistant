@@ -21,19 +21,19 @@
     }
   },
   "mac": {
-    "version": "1.2.1",
-    "name": "Tell Me Your Fantasies",
+    "version": "1.2.2",
+    "name": "Bring Your Friends",
     "date": "2026-12-09",
     "notes": [
-      "Make a wish – tell me what Grab Assistant should do next, right from its menu. Big or small, I read every one.",
-      "Report a problem – what happened, with your version and, if you like, your latest capture, in a couple of clicks.",
-      "Only I see it – it goes straight to my private list, never anywhere public, and nothing is sent until you press Send."
+      "One editor window – switch it on (Settings in the menu) and every capture joins the window that's already open.",
+      "Thumbnails along the bottom – click one or press ⌃Tab to switch; each keeps its own marks and undo, and ✕ closes one.",
+      "Capturing on macOS 26 – no more permission message on every capture when Screen Recording is already on."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.2.1",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.2.2",
     "dmg": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.1/GrabAssistant-1.2.1.dmg",
-      "sha256": "3C0C383A72D98586E10A1CD5988C1408F678D8D5D6139E8B9B61424BE1C7A0A8",
-      "size": 2217058
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.2/GrabAssistant-1.2.2.dmg",
+      "sha256": "3B8D85AA623847D908A8C89C687867CEB026284F170A37E73AA1AB7C0A5DF69C",
+      "size": 2277391
     }
   }
 }
