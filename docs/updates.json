@@ -21,19 +21,19 @@
     }
   },
   "mac": {
-    "version": "1.2.2",
-    "name": "Bring Your Friends",
+    "version": "1.2.4",
+    "name": "Smaller Package, Same Delivery",
     "date": "2026-12-09",
     "notes": [
       "One editor window – switch it on (Settings in the menu) and every capture joins the window that's already open.",
-      "Thumbnails along the bottom – click one or press ⌃Tab to switch; each keeps its own marks and undo, and ✕ closes one.",
+      "The Starred count – History's Starred tab counts a capture the moment you star it.",
       "Capturing on macOS 26 – no more permission message on every capture when Screen Recording is already on."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.2.2",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.2.4",
     "dmg": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.2/GrabAssistant-1.2.2.dmg",
-      "sha256": "3B8D85AA623847D908A8C89C687867CEB026284F170A37E73AA1AB7C0A5DF69C",
-      "size": 2277391
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.4/GrabAssistant-1.2.4.dmg",
+      "sha256": "EEBB93A6DC484EE70D4B337F1D3F0CC4877AE1E111A0F36B38AF0E2C3D3D70AB",
+      "size": 2773444
     }
   }
 }
