@@ -36,7 +36,7 @@ const RELEASES_URL = 'https://github.com/JonathanShay/GrabAssistant/releases';
 const SUPPORT_URL = 'https://ko-fi.com/jonathanshay';
 
 /** "Microsoft Edge 143 on Windows", as well as the browser says. */
-function browserName() {
+export function browserName() {
   const ua = navigator.userAgentData;
   if (ua?.brands) {
     const b = ua.brands.find(x => !/Not.?A.?Brand|Chromium/i.test(x.brand)) ?? ua.brands.find(x => /Chromium/i.test(x.brand));
@@ -54,8 +54,9 @@ function themePreview(kind) {
 }
 
 export class SettingsDialog {
-  constructor({ toast, fileSize, onFolderChange, onOpenHistory }) {
+  constructor({ toast, fileSize, onFolderChange, onOpenHistory, onFeedback }) {
     this.onOpenHistory = onOpenHistory;
+    this.onFeedback = onFeedback;
     this.toast = toast;
     this.fileSize = fileSize;
     this.onFolderChange = onFolderChange;
@@ -211,6 +212,14 @@ export class SettingsDialog {
         ${card(ARTICLE_URL, 'book', 'How to use Grab Assistant', 'jkshay.com: features, shortcuts and what’s new', 'Read')}
         ${card(RELEASES_URL, 'download', 'Get it for Windows or Mac', 'github.com/JonathanShay/GrabAssistant', 'Download')}
         ${card(SUPPORT_URL, 'heart', 'Pay what you think it’s worth', 'Free to use. If it saves you time, chip in on Ko-fi.', 'Chip in')}
+        <button type="button" class="st-row st-card" data-st="wish">
+          <span class="st-card-ico">${icon('sparkle')}</span>
+          <span class="st-label"><b>Make a wish</b><span class="st-fine">What should Grab Assistant do next? I read every one.</span></span>
+          <span class="st-card-go">Wish</span></button>
+        <button type="button" class="st-row st-card" data-st="problem">
+          <span class="st-card-ico">${icon('bug')}</span>
+          <span class="st-label"><b>Report a problem</b><span class="st-fine">Something not right? Tell me, and I’ll get it fixed.</span></span>
+          <span class="st-card-go">Report</span></button>
         <p class="st-note st-about-foot"><button type="button" class="st-link" data-st="copy-version">Copy version info</button></p>`;
     }
     return `
@@ -302,6 +311,8 @@ export class SettingsDialog {
     });
 
     // about
+    on('wish', () => { this.close(); this.onFeedback?.('wish'); });
+    on('problem', () => { this.close(); this.onFeedback?.('problem'); });
     on('copy-version', async () => {
       const text = `Grab Assistant for the web (${location.origin}${location.pathname}), ${browserName()}`;
       const b = d.querySelector('[data-st="copy-version"]');

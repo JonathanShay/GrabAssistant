@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
 import { settings, applyTheme, shortcutFor } from './settings.js';
 import { SettingsDialog } from './settingsdialog.js';
+import { FeedbackDialog } from './feedback.js';
 import { History } from './history.js';
 import { UsageBar, measureUsage } from './usage.js';
 import { showQuickToast } from './quicktoast.js';
@@ -385,7 +386,7 @@ async function openBlob(blob) {
 }
 
 addEventListener('paste', e => {
-  if (e.target.closest?.('textarea, input')) return;
+  if (e.target.closest?.('textarea, input') || document.querySelector('dialog[open]')) return;
   const item = [...(e.clipboardData?.items ?? [])].find(i => i.type.startsWith('image/'));
   if (!item) return;
   e.preventDefault();
@@ -510,7 +511,16 @@ if (!embedded && settings.deleteAfterDays) {
 
 // ------------------------------------------------------------------ settings and shortcuts
 
-const settingsDialog = new SettingsDialog({ toast, fileSize, onFolderChange: refreshFolder, onOpenHistory: () => openHistory() });
+// Make a wish / Report a problem (from the start page, and Settings → About). The picture being edited can go with it.
+const feedbackDialog = new FeedbackDialog({
+  currentPicture: async () => (editorRoot.hidden || !editor.base ? null
+    : await new Promise(resolve => editor.render().toBlob(resolve, 'image/png'))),
+});
+for (const kind of ['wish', 'problem']) {
+  for (const a of document.querySelectorAll(`[data-act="${kind}"]`)) a.addEventListener('click', e => { e.preventDefault(); feedbackDialog.open(kind); });
+}
+const settingsDialog = new SettingsDialog({ toast, fileSize, onFolderChange: refreshFolder, onOpenHistory: () => openHistory(),
+  onFeedback: kind => setTimeout(() => feedbackDialog.open(kind), 180) });
 for (const b of document.querySelectorAll('[data-act="settings"]')) b.addEventListener('click', () => settingsDialog.open());
 
 // History (history.js): what's been saved in the save folder. It opens over whatever's showing, and closing it goes back.

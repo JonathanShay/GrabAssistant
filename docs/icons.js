@@ -54,6 +54,11 @@ const body = {
   list: '<rect x="3.5" y="4.7" width="3.6" height="3.6" rx=".8"/><rect x="3.5" y="10.2" width="3.6" height="3.6" rx=".8"/><rect x="3.5" y="15.7" width="3.6" height="3.6" rx=".8"/><path d="M10 6.5h10.5M10 12h10.5M10 17.5h10.5"/>',
   trash: '<path d="M4 6.5h16M9 6.5 9.5 4h5l.5 2.5M6 6.5 7.2 20h9.6L18 6.5M10 10.5l.3 5.5M14 10.5l-.3 5.5"/>',
   play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
+  // Make a wish / Report a problem (the desktop app's Ico.Sparkle, Ico.Bug, Ico.Send, Ico.Lock).
+  sparkle: '<path d="M11 3.5c.7 4.2 2.3 5.8 6.5 6.5-4.2.7-5.8 2.3-6.5 6.5-.7-4.2-2.3-5.8-6.5-6.5 4.2-.7 5.8-2.3 6.5-6.5z"/><path d="M18.5 15v5M16 17.5h5"/>',
+  bug: '<rect x="7" y="7.5" width="10" height="12.5" rx="5"/><path d="M12 11v9M9.5 7.8 8 5.5M14.5 7.8 16 5.5M7 11.5H3.5M7 15.5H4M17 11.5h3.5M17 15.5h3M8 18.8 5.5 21M16 18.8l2.5 2.2"/>',
+  send: '<path d="M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
 };
 
 /** The icon `name` as an inline SVG, drawn in the current text colour. */
