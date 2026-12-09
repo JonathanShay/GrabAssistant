@@ -551,9 +551,11 @@ export class SettingsDialog {
         const limit = settings.maxGB * 1024 ** 3;
         const text = d.querySelector('.st-usage-text');
         if (limit) {
-          const f = total / limit;
-          text.innerHTML = `${esc(gbSize(total))} of ${settings.maxGB} GB · <b style="color: ${LEVELS[levelOf(f)]}">${Math.round(f * 100)}%</b>${f >= 1 ? ' · over the limit' : ''}`;
+          // Each figure kept in one piece ("474 KB", "of 1 GB"): a narrow window wraps between them, never inside.
+          const f = total / limit, keep = t => esc(t).replace(/ /g, '\u00a0');
+          text.innerHTML = `${keep(gbSize(total))} ${keep(`of ${settings.maxGB} GB`)} · <b style="color: ${LEVELS[levelOf(f)]}">${Math.round(f * 100)}%</b>${f >= 1 ? ` · ${keep('over the limit')}` : ''}`;
         } else text.textContent = files ? `${this.fileSize(total)} in ${files} file${files === 1 ? '' : 's'}` : 'Nothing yet. A clean slate.';
+        text.title = text.textContent.replace(/\u00a0/g, ' ');   // the whole line, should a window ever be too narrow for it
         d.querySelector('.st-bar').classList.toggle('limited', !!limit);
         const whole = limit ? Math.max(limit, total) : total;
         const pct = b => (whole ? `${Math.max(b ? 2 : 0, (b / whole) * 100)}%` : '0%');

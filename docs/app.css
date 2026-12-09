@@ -250,6 +250,8 @@ dialog.ask::backdrop { background: rgba(10,12,18,.5); }
 .ve-saving { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(10,12,18,.55); }
 .ve-saving > div { display: grid; gap: 12px; padding: 22px 26px; border-radius: 14px; background: var(--surface); color: var(--text); min-width: 300px; }
 .ve-saving progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.ve-saving b { display: flex; justify-content: space-between; gap: 16px; }
+.ve-saving-pct { font-variant-numeric: tabular-nums; color: var(--accent-text); }
 html.unbranded .video-editor .brand img { display: none; }
 html.unbranded .video-editor .brand b { display: inline; }
 
@@ -660,11 +662,14 @@ html.unbranded .st-sec[data-sec="about"] { display: none; }
   border-radius: 11px; background: rgba(10,12,18,.72); color: #fff; font-weight: 700; font-size: 11.5px; }
 .hi-len .ico { width: 11px; height: 11px; }
 .hi-len span:empty::before { content: "…"; }
-.hi-badge { position: absolute; right: 10px; top: 10px; z-index: 2; width: 24px; height: 24px; display: none; place-items: center; border-radius: 50%;
-  background: rgba(12,14,20,.75); color: #fbbf24; }
-.hi-badge .ico { width: 15px; height: 15px; }
+/* Starred: a mark, not a button (no disc); it stays while selecting, when the card's buttons step aside. */
+.hi-badge { position: absolute; right: 12px; top: 12px; z-index: 2; width: 20px; height: 20px; display: none; place-items: center; pointer-events: none;
+  filter: drop-shadow(0 0 1.5px rgba(10,12,18,.85)) drop-shadow(0 1px 2px rgba(10,12,18,.5));
+  color: #fbbf24; }
+.hi-badge .ico { width: 18px; height: 18px; }
 .hi-card.starred .hi-badge { display: grid; }
 .hi-card.starred:hover .hi-badge { display: none; }
+.selecting .hi-card.starred .hi-badge { display: grid; }
 .hi-check { position: absolute; left: 10px; top: 10px; z-index: 3; width: 26px; height: 26px; display: grid; place-items: center; padding: 0;
   border-radius: 50%; border: 2px solid rgba(255,255,255,.92); background: rgba(12,14,20,.45); color: transparent; cursor: pointer; opacity: 0; transition: opacity .15s; }
 .hi-check .ico { width: 15px; height: 15px; }
@@ -832,3 +837,44 @@ body.embedded .history-btn { display: none; }
 dialog.tidy { max-width: 460px; }
 .tidy-fine { margin: -8px 0 18px; color: var(--faint); font-size: 12.5px; }
 .primary.danger { background: #e5484d; box-shadow: 0 6px 18px rgba(229,72,77,.3); }
+
+/* ------------------------------------------------------------------ after Copy to clipboard (quicktoast.js; src/QuickToast.cs) */
+.qt { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: flex; align-items: center; gap: 14px; padding: 10px 10px 10px 10px;
+  border-radius: 16px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 18px 44px rgba(0,0,0,.32); overflow: hidden;
+  opacity: 0; translate: 0 14px; transition: opacity .16s ease, translate .26s cubic-bezier(.2,.9,.25,1.08); }
+.qt.in { opacity: 1; translate: 0 0; }
+.qt.out { opacity: 0; translate: 0 6px; transition: opacity .32s ease, translate .32s ease; }
+.qt-thumb { width: 112px; height: 72px; flex: none; border-radius: 9px; overflow: hidden; border: 1px solid var(--border); background: var(--surface-hi); }
+.qt-thumb img { display: block; width: 100%; height: 100%; }
+.qt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-right: 6px; }
+.qt-text b { font-size: 14.5px; }
+.qt-text span { color: var(--dim); font-size: 12.5px; white-space: nowrap; }
+.qt-edit { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--surface-hi); font-weight: 700; cursor: pointer; overflow: hidden; isolation: isolate; }
+.qt-edit .ico { width: 16px; height: 16px; }
+.qt-edit:hover { border-color: var(--accent); }
+.qt-tint { position: absolute; top: 0; bottom: 0; left: 0; right: 0; z-index: -1; background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.qt-x { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: pointer; }
+.qt-x:hover { background: var(--surface-hi); color: var(--text); }
+.qt-x .ico { width: 14px; height: 14px; }
+.qt-line { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--grad); }
+@media (prefers-reduced-motion: reduce) { .qt, .qt.out { translate: none !important; } }
+
+/* ------------------------------------------------------------------ 3, 2, 1 before recording (countdown.js; src/Countdown.cs) */
+.cd { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(8,10,16,.55); backdrop-filter: blur(6px);
+  animation: hi-fade .18s ease; }
+.cd.out { opacity: 0; transition: opacity .18s; }
+.cd-box { display: flex; flex-direction: column; align-items: center; gap: 18px; color: #fff; }
+.cd-label { font-size: 18px; font-weight: 700; letter-spacing: .2px; color: rgba(255,255,255,.9); }
+.cd-ring { position: relative; width: 220px; height: 220px; display: grid; place-items: center; }
+.cd-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; filter: drop-shadow(0 10px 30px rgba(92,110,255,.45)); }
+.cd-track { fill: rgba(17,18,22,.72); stroke: rgba(255,255,255,.12); stroke-width: 6; }
+.cd-arc { fill: none; stroke: url(#cd-g); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 339.3; stroke-dashoffset: 0; }
+.cd-num { position: relative; font-size: 120px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+  background: linear-gradient(135deg, #4c8dff, #8b5cf6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cd-num.pop { animation: cd-pop .5s cubic-bezier(.2,1.4,.4,1); }
+@keyframes cd-pop { from { scale: 1.45; opacity: 0; } }
+.cd-cancel { background: rgba(17,18,22,.8); border-color: rgba(255,255,255,.16); color: #fff; }
+.cd-cancel .ico { width: 16px; height: 16px; }
+.cd-cancel kbd { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.2); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .cd-num.pop { animation: none; } .cd { animation: none; } }

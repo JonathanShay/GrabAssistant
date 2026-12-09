@@ -11,6 +11,8 @@ import { settings, applyTheme, shortcutFor } from './settings.js';
 import { SettingsDialog } from './settingsdialog.js';
 import { History } from './history.js';
 import { UsageBar, measureUsage } from './usage.js';
+import { showQuickToast } from './quicktoast.js';
+import { countdown, countingDown, cancelCountdown } from './countdown.js';
 
 applyTheme();
 
@@ -158,7 +160,8 @@ async function captureToClipboard() {
   const pic = whole ? shot : cropCanvas(shot, area);
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(pic) })]);
-    toast(`Copied ${pic.width} × ${pic.height} · paste it anywhere`);
+    // As on Windows: what was copied, and Edit for a few seconds, should it want marking up after all.
+    showQuickToast(pic, { onEdit: () => { if (mayReplace()) show(pic); } });
   } catch (e) {
     if (!mayReplace()) return;
     show(pic);
@@ -209,6 +212,16 @@ async function record() {
     mic = opened.stream;
   }
   if (shared.stream.getVideoTracks()[0]?.readyState !== 'live') { toast('Sharing stopped before the recording started.', true); return; }
+  // 3, 2, 1 (as on the desktop): nothing's recorded until it's done, so it isn't in the recording. Cancelled, the
+  // screen and the microphone are let go and nothing is recorded.
+  const release = () => { for (const t of [...shared.stream.getTracks(), ...(mic?.getTracks() ?? [])]) t.stop(); };
+  if (!(await countdown(3, { track: shared.stream.getVideoTracks()[0] }))) {
+    const stopped = shared.stream.getVideoTracks()[0]?.readyState !== 'live';
+    release();
+    showView(start);
+    if (stopped) toast('Sharing stopped before the recording started.', true);
+    return;
+  }
   document.querySelector('.rec-what').textContent =
     `${Math.round(area.w)} × ${Math.round(area.h)} · ${mic ? 'MP4 with narration' : 'silent GIF'}`;
   recPanel.classList.toggle('narrated', !!mic);
@@ -542,6 +555,7 @@ addEventListener('keydown', e => {
   e.preventDefault();
   e.stopImmediatePropagation();
   if (which === 'marker') { recording?.marker(); return; }
+  if (which === 'record' && countingDown()) { cancelCountdown(); return; }   // pressed again during 3, 2, 1: not after all
   if (which === 'history') { openHistory(); return; }
   if (which === 'record' && recording) { stopRecording(); return; }
   if (recording) return;

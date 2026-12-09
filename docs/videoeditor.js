@@ -232,8 +232,25 @@ export class VideoEditor {
 
   togglePlay() {
     if (!this.player) return;
+    this.resumeAfterMark = false;
     this.#commitText();
     if (this.player.playing) { this.player.pause(); return; }
+    this.#play();
+  }
+
+  /**
+   * Marking up a playing recording pauses it while the mark is drawn, moved or typed, then it carries on (as on
+   * Windows). Plays again only if it was playing when the mark began, and not while saving, narrating or typing.
+   */
+  #resumeAfterMark() {
+    if (!this.resumeAfterMark) return;
+    this.resumeAfterMark = false;
+    if (this.saving || this.narrating || this.text || !this.player || this.player.playing) return;
+    this.#play();
+  }
+
+  /** Plays from where it is (from the start of what's kept when it's at the end, or before it). */
+  #play() {
     let t = this.time;
     if (t >= this.edit.trimEnd - 0.02 || t < this.edit.trimStart) t = this.edit.trimStart;
     this.player.seek(this.edit.skipRemoved(t));
@@ -799,13 +816,17 @@ export class VideoEditor {
 
   #stageDown(e) {
     if (!this.player || e.button !== 0) return;
-    this.stage.focus({ preventScroll: true });
     const hadText = !!this.text;
+    // Playing (or it was when the text box this click finishes was opened): carry on once the mark is made. The
+    // text is finished without resuming, so it doesn't play for a moment and pause again.
+    const resume = this.player.playing || (hadText && this.resumeAfterMark);
+    this.stage.focus({ preventScroll: true });
     this.#commitText();
+    this.resumeAfterMark = resume;
     this.player.pause();
     const p = this.#toPicture(e), t = this.time;
     this.canvas.setPointerCapture(e.pointerId);
-    if (this.edit.isRemoved(t)) { this.toast('This moment is cut: move to a kept part to draw'); return; }
+    if (this.edit.isRemoved(t)) { this.toast('This moment is cut: move to a kept part to draw'); this.#resumeAfterMark(); return; }
     const sel = this.selected;
     if (sel && sel.visibleAt(t)) {
       const h = handleAt(sel.mark, p, this.hitTol);
@@ -817,6 +838,10 @@ export class VideoEditor {
         this.#select(hit);
         if (hit?.mark instanceof TextMark && e.detail >= 2) { e.preventDefault(); this.#beginText(hit, p); return; }
         this.drag = hit ? { kind: 'move', last: p, pushed: false } : null;
+        if (!hit) {
+          // The empty frame: a click that only finished the text carries on; otherwise it's a pause (it stays paused).
+          if (hadText) this.#resumeAfterMark(); else this.resumeAfterMark = false;
+        }
         return;
       }
       case Tool.Text: {
@@ -824,6 +849,7 @@ export class VideoEditor {
         const hit = this.#hitMark(p, t);
         if (hit?.mark instanceof TextMark) { this.#select(hit); this.#beginText(hit, p); }
         else if (!hadText) this.#beginText(null, p);
+        else this.#resumeAfterMark();   // this click only finished the text
         return;
       }
       case Tool.Step: {
@@ -831,6 +857,7 @@ export class VideoEditor {
         const steps = this.edit.marks.map(m => m.mark);
         const vm = this.#newMark(new StepMark(p, nextStep(steps), this.color, this.width), t);
         this.#select(vm);
+        this.#resumeAfterMark();
         return;
       }
       default:
@@ -862,7 +889,8 @@ export class VideoEditor {
   }
 
   #stageUp() {
-    if (this.drag?.kind === 'draw') {
+    const kind = this.drag?.kind;
+    if (kind === 'draw') {
       if (isKeepable(this.draft)) {
         this.pushUndo();
         this.#select(this.#newMark(this.draft, this.time));
@@ -870,6 +898,8 @@ export class VideoEditor {
       this.draft = null;
     }
     this.drag = null;
+    // A mark drawn (kept or not), moved or reshaped: carry on if it was playing.
+    if (kind === 'draw' || kind === 'move' || kind === 'handle') this.#resumeAfterMark();
   }
 
   /** A new mark at t, shown for MARK_SECONDS (or until the end), on top. */
@@ -920,6 +950,7 @@ export class VideoEditor {
 
   #tlDown(e) {
     if (!this.player || e.button !== 0) return;
+    this.resumeAfterMark = false;
     this.#commitText();
     this.stage.focus({ preventScroll: true });
     const r = this.tlCanvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, g = this.#tlGeom;
@@ -1087,11 +1118,11 @@ export class VideoEditor {
     };
     box.addEventListener('input', () => this.#styleTextBox());
     box.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.#commitText(); this.stage.focus(); }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.#commitText(false, true); this.stage.focus(); }
       else if (e.key === 'Escape') { e.preventDefault(); this.#commitText(true); this.stage.focus(); }
       e.stopPropagation();
     });
-    box.addEventListener('blur', () => setTimeout(() => { if (this.text?.box === box) this.#commitText(); }));
+    box.addEventListener('blur', () => setTimeout(() => { if (this.text?.box === box) this.#commitText(false, true); }));
     this.stage.append(box);
     this.#styleTextBox();
     box.focus();
@@ -1119,13 +1150,21 @@ export class VideoEditor {
     s.height = `${TextMark.lineHeight(px) * lines.length + 6}px`;
   }
 
-  #commitText(cancel = false) {
+  /** Finishes the text being typed (or, `cancel`, drops it). `resume`: the user finished it, so a recording that was
+   * playing carries on; otherwise (Escape, or finished by something else) it stays paused. */
+  #commitText(cancel = false, resume = false) {
     const t = this.text;
     if (!t) return;
     this.text = null;
     const value = t.box.value.replace(/\s+$/, '');
     t.box.remove();
+    if (cancel || !resume) this.resumeAfterMark = false;
     if (cancel) return;
+    this.#finishText(t, value);
+    if (resume) this.#resumeAfterMark();
+  }
+
+  #finishText(t, value) {
     const orig = t.vm;
     if (orig) {
       const m = orig.mark;
@@ -1148,11 +1187,16 @@ export class VideoEditor {
     this.player.pause();
     this.saving = true;
     const overlay = this.root.querySelector('.ve-saving');
-    const bar = overlay.querySelector('progress');
+    const bar = overlay.querySelector('progress'), pct = overlay.querySelector('.ve-saving-pct');
+    // Saving: Save can't be pressed again, and how far it's got shows as a percentage (never going backwards).
+    const save = this.root.querySelector('[data-act="ve-save"]');
+    save.disabled = true;
+    let shown = 0;
+    const progress = p => { shown = Math.max(shown, Math.min(1, p || 0)); bar.value = shown; pct.textContent = `${Math.round(shown * 100)}%`; };
     overlay.hidden = false;
-    bar.value = 0;
+    progress(0);
     try {
-      const options = { half: this.half, onProgress: p => { bar.value = p; } };
+      const options = { half: this.half, onProgress: progress };
       // The sound, when it was changed: the narration, or the recording's own with its muted stretches silent.
       let sound = null;
       if (this.edit.soundChanged) {
@@ -1171,11 +1215,13 @@ export class VideoEditor {
       };
       overlay.hidden = true;
       this.saving = false;
+      save.disabled = false;
       this.onSave(result);
       this.close();
     } catch (e) {
       overlay.hidden = true;
       this.saving = false;
+      save.disabled = false;
       this.toast(`Couldn’t save the edited recording: ${e?.message || e}`, true);
     }
   }
