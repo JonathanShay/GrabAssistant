@@ -19,5 +19,21 @@
       "sha256": "7827184E25752115DD5D80F4E9E821213D76E4CC9B9F8033222A671D2B56D0DC",
       "size": 1672345
     }
+  },
+  "mac": {
+    "version": "1.2.0",
+    "name": "Always Up for It",
+    "date": "2026-12-09",
+    "notes": [
+      "Updates in one click – once a day Grab Assistant looks for a newer version, and says so when there is one.",
+      "Install update – it downloads the new version, checks it's exactly the one published and puts it in place, then starts again.",
+      "About shows where you stand – whether you're up to date, with Check now and a switch for the daily look."
+    ],
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.2.0",
+    "dmg": {
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.0/GrabAssistant-1.2.0.dmg",
+      "sha256": "76B699CFAC9731F381B72CDC0EC9295AAB8E87602B64A1ED3A1025F78B00C34D",
+      "size": 2144277
+    }
   }
 }
