@@ -48,7 +48,8 @@
  * and live, e.g. when the page switches light/dark: GrabAssistant.theme({ theme: 'dark', accent: '#0a7' }) (null: back to
  * the script tag's); GrabAssistant.theme() gives the theme it's wearing.
  *
- * Chrome and Edge.
+ * Pictures: Chrome, Edge, Firefox and Safari on a computer. Videos: Chrome and Edge (other browsers can't record a tab
+ * this way); in those, a video button says so when it's clicked.
  */
 (() => {
   if (window.GrabAssistant) return;   // added twice
@@ -248,7 +249,10 @@
   }
 
   function unsupported(what) {
-    alert(`${branded ? 'Grab Assistant' : what} works in Chrome and Edge, not in this browser.`);
+    // Pictures need only screen sharing (every desktop browser); recording also needs Chrome and Edge's track processor.
+    alert(what === 'Recording the page'
+      ? `${branded ? 'Recording with Grab Assistant' : 'Recording the page'} works in Chrome and Edge, not in this browser. Pictures work here.`
+      : `${branded ? 'Grab Assistant' : what} isn’t available in this browser. Try Chrome, Edge, Firefox or Safari on a computer.`);
     return Promise.resolve(null);
   }
 
