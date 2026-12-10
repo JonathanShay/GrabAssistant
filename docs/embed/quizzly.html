@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,">
+<title>Quizzly · Fractions, lesson 3</title>
+<!-- Mock data: an invented learning app, lesson and question. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap">
+<style>
+:root{--brand:#7c3aed;--soft:#f3edff;--line:#ece7f6;--card:#fff;--ink:#1f2937;--mute:#6b7280}
+body.dark{--soft:#2a2140;--line:#2e2a3a;--card:#232129;--ink:#e4e4e7;--mute:#a1a1aa}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 Nunito,"Trebuchet MS",sans-serif;background:#ffffff;color:var(--ink);transition:background .25s,color .25s}
+body.dark{background:#18181b}
+.ga-back{display:inline-block;margin:10px 0 0 28px;font-size:13.5px;color:var(--mute);text-decoration:none}.ga-back:hover{text-decoration:underline}
+button{font:inherit;cursor:pointer}
+.mode{border:0;border-radius:999px;padding:8px 16px;background:var(--soft);color:var(--brand);font-weight:800}
+header{display:flex;align-items:center;gap:16px;padding:12px 28px 16px}
+.logo{font-size:26px;font-weight:900;color:var(--brand);letter-spacing:-.5px}
+.sp{flex:1}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;background:var(--soft);font-weight:800;font-size:14.5px}
+.layout{display:grid;grid-template-columns:270px 1fr;gap:26px;padding:0 28px 50px}
+.lessons{background:var(--card);border:2px solid var(--line);border-radius:26px;padding:18px;align-self:start}
+.lessons h4{margin:0 0 12px;font-size:15px;color:var(--mute);font-weight:800;text-transform:uppercase;letter-spacing:1px}
+.lesson{display:flex;align-items:center;gap:12px;padding:10px;border-radius:18px;font-weight:700}
+.lesson .n{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:var(--soft);color:var(--brand);flex:none}
+.lesson.done .n{background:#22c55e;color:#fff}.lesson.on{background:var(--soft)}.lesson.on .n{background:var(--brand);color:#fff}
+.lesson.locked{opacity:.45}
+.bar{height:12px;border-radius:999px;background:var(--soft);overflow:hidden;margin:6px 0 20px}.bar i{display:block;height:100%;width:62%;border-radius:999px;background:linear-gradient(90deg,var(--brand),#ec4899)}
+.q{background:var(--card);border:2px solid var(--line);border-radius:30px;padding:30px 34px}
+.q small{color:var(--brand);font-weight:900;letter-spacing:1px;text-transform:uppercase}
+.q h2{font-size:30px;margin:6px 0 4px;font-weight:900;letter-spacing:-.4px}
+.q p{color:var(--mute);margin:0 0 22px}
+.pie{display:flex;gap:16px;margin:0 0 24px}
+.pie svg{width:96px;height:96px}
+.answers{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.answer{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:22px;padding:18px 20px;text-align:left;font-weight:800;font-size:20px;display:flex;align-items:center;gap:14px}
+.answer b{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;background:var(--soft);color:var(--brand);font-size:16px}
+.answer.picked{border-color:var(--brand);box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 20%,transparent)}
+.foot{display:flex;align-items:center;gap:14px;margin-top:26px}
+.check{background:var(--brand);color:#fff;border:0;border-radius:22px;padding:14px 34px;font-weight:900;font-size:18px;box-shadow:0 6px 0 #5b21b6}
+.wrong{border:0;background:none;color:var(--mute);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.scrim{position:fixed;inset:0;background:#0006;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+.scrim.open{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:50%;bottom:0;width:min(560px,100%);transform:translate(-50%,105%);transition:transform .25s;background:var(--card);color:var(--ink);border-radius:30px 30px 0 0;padding:26px 30px 30px;z-index:31;box-shadow:0 -20px 50px #0003}
+.sheet.open{transform:translate(-50%,0)}
+.sheet h3{margin:0 0 4px;font-size:22px;font-weight:900}.sheet p{margin:0 0 16px;color:var(--mute)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.chips button{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;font-weight:800;font-size:14px}
+.chips button[aria-pressed=true]{border-color:var(--brand);background:var(--soft);color:var(--brand)}
+.ways{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.way{border:2px solid var(--line);background:var(--soft);color:var(--ink);border-radius:22px;padding:16px;text-align:left;font-weight:800}
+.way span{display:block;font-size:26px;margin-bottom:4px}.way small{display:block;color:var(--mute);font-weight:700;font-size:13px}
+.result{margin-top:16px;display:none}.result.on{display:block}
+.result img,.result video{display:block;width:100%;max-height:230px;object-fit:contain;border-radius:18px;background:var(--soft)}
+.result .marks{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:13px;color:var(--mute);font-weight:700}
+.result .marks button{border:0;background:var(--soft);color:var(--brand);border-radius:999px;padding:4px 10px;font-weight:800;font-size:12.5px}
+.send{margin-top:18px;width:100%;background:var(--brand);color:#fff;border:0;border-radius:22px;padding:14px;font-weight:900;font-size:17px;box-shadow:0 5px 0 #5b21b6}
+.send:disabled{opacity:.45;box-shadow:none}
+.yay{position:fixed;left:50%;top:22px;transform:translate(-50%,-90px);transition:transform .3s;background:#22c55e;color:#fff;font-weight:900;border-radius:999px;padding:12px 22px;z-index:40}
+.yay.show{transform:translate(-50%,0)}
+</style></head>
+<body>
+<a class="ga-back" href="./">← Grab Assistant for your app</a>
+<header>
+  <button class="mode" onclick="document.body.classList.toggle('dark');this.textContent=document.body.classList.contains('dark')?'☀ Light':'☾ Dark'">☾ Dark</button>
+  <span class="logo">quizzly</span>
+  <span class="sp"></span>
+  <span class="badge">🔥 12-day streak</span><span class="badge">⭐ 1,240 XP</span><span class="badge">❤ 4</span>
+</header>
+<div class="layout">
+  <div class="lessons">
+    <h4>Fractions</h4>
+    <div class="bar"><i></i></div>
+    <div class="lesson done"><span class="n">✓</span>What is a fraction?</div>
+    <div class="lesson done"><span class="n">✓</span>Halves and quarters</div>
+    <div class="lesson on"><span class="n">3</span>Equivalent fractions</div>
+    <div class="lesson"><span class="n">4</span>Comparing fractions</div>
+    <div class="lesson locked"><span class="n">5</span>Adding fractions</div>
+    <div class="lesson locked"><span class="n">★</span>Unit quiz</div>
+  </div>
+  <div class="q">
+    <small>Question 4 of 8</small>
+    <h2>Which fraction is the same as 2⁄4?</h2>
+    <p>Look at the shaded parts: equivalent fractions cover the same amount.</p>
+    <div class="pie">
+      <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="var(--soft)" stroke="var(--brand)" stroke-width="1.5"/><path d="M20 20V2A18 18 0 0 1 20 38Z" fill="var(--brand)"/><path d="M20 2V38M2 20H38" stroke="var(--card)" stroke-width="1.5"/></svg>
+      <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="var(--soft)" stroke="var(--brand)" stroke-width="1.5"/><path d="M20 20V2A18 18 0 0 1 20 38Z" fill="#ec4899"/><path d="M20 2V38" stroke="var(--card)" stroke-width="1.5"/></svg>
+    </div>
+    <div class="answers">
+      <button class="answer"><b>A</b>1⁄3</button>
+      <button class="answer picked"><b>B</b>1⁄2</button>
+      <button class="answer"><b>C</b>3⁄4</button>
+      <button class="answer"><b>D</b>2⁄3</button>
+    </div>
+    <div class="foot">
+      <button class="check">Check</button>
+      <button class="wrong" id="wrong">Something's wrong with this question?</button>
+    </div>
+  </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-label="Report this question">
+  <h3>What's wrong with question 4?</h3>
+  <p>Show us, and a teacher will take a look. Your streak is safe.</p>
+  <div class="chips" id="chips"><button>The answer is wrong</button><button>The picture is confusing</button><button>Something didn't load</button><button>Other</button></div>
+  <div class="ways">
+    <button class="way" id="mine"><span>📷</span>Show us<small>Take a picture and draw on it</small></button>
+    <button class="way" id="rec"><span>🎙️</span>Explain it out loud<small>Record the screen with your voice</small></button>
+  </div>
+  <div class="result" id="result"></div>
+  <button class="send" id="send" disabled>Send to a teacher</button>
+</div>
+<div class="yay" id="yay">Thanks! A teacher will look at question 4 ✨</div>
+<template id="how">
+  <h5>JavaScript API · pictures and video</h5>
+  <h3>Its own report sheet, with a narrated recording</h3>
+  <dl><dt>Starts with</dt><dd>"Something's wrong with this question?" opens Quizzly's own sheet. From there: <code>open()</code> for a picture, <code>record()</code> for a video with the learner's voice.</dd>
+  <dt>Result goes</dt><dd>Into the sheet, played back, with the markers the learner dropped while recording. Only <code>data-theme="auto"</code> is set: colours, font, round corners and the dark switch are read off the page.</dd></dl>
+<pre>showUs.onclick  = async () =&gt; show(await GrabAssistant.open());
+explain.onclick = async () =&gt; show(await GrabAssistant.record());
+
+function show(r) {
+  if (!r) return;                         // cancelled
+  // r.kind: 'picture' | 'video' (MP4 with voice) | 'gif'
+  // r.durationMs, r.markers (seconds) for recordings
+  report.attach(r.blob, { question: 4, lesson: 'fractions-3' });
+}</pre>
+</template>
+<script>
+const $ = id => document.getElementById(id);
+const sheet = open => { $('sheet').classList.toggle('open', open); $('scrim').classList.toggle('open', open); };
+$('wrong').onclick = () => sheet(true);
+$('scrim').onclick = () => sheet(false);
+$('chips').onclick = e => { const b = e.target.closest('button'); if (!b) return; for (const c of $('chips').children) c.setAttribute('aria-pressed', c === b); };
+const secs = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+function show(r) {
+  if (!r) return;
+  const el = document.createElement(r.kind === 'video' ? 'video' : 'img');
+  el.src = r.url;
+  if (r.kind === 'video') { el.controls = true; el.playsInline = true; }
+  const box = $('result');
+  box.replaceChildren(el);
+  if (r.durationMs != null) {
+    const m = document.createElement('div'); m.className = 'marks';
+    m.append(`${secs(r.durationMs / 1000)} recorded`);
+    for (const t of r.markers || []) {
+      const b = Object.assign(document.createElement('button'), { textContent: `⚑ ${secs(t)}` });
+      b.onclick = () => { if (el.tagName === 'VIDEO') { el.currentTime = t; el.play(); } };
+      m.append(b);
+    }
+    box.append(m);
+  }
+  box.classList.add('on');
+  $('send').disabled = false;
+}
+$('mine').onclick = async () => show(await GrabAssistant.open());
+$('rec').onclick = async () => show(await GrabAssistant.record());
+$('send').onclick = () => {
+  sheet(false); $('result').classList.remove('on'); $('send').disabled = true;
+  $('yay').classList.add('show'); setTimeout(() => $('yay').classList.remove('show'), 2600);
+};
+</script>
+<script src="how.js" defer></script>
+<script src="https://grabass.app/embed.js" data-branding="none" data-button="none" data-theme="auto" defer></script>
+</body></html>

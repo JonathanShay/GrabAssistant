@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,">
+<title>Ticket #4821 · Acme Help Desk</title>
+<!-- Mock data: an invented help desk, customers and tickets. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 "Segoe UI",system-ui,sans-serif;background:#f3f4f6;color:#111827;height:100vh;display:grid;grid-template:"top top top" 48px "list conv side" 1fr/300px 1fr 280px}
+.ga-back{position:fixed;left:14px;bottom:10px;font-size:12px;color:#6b7280;text-decoration:none;z-index:5}.ga-back:hover{text-decoration:underline}
+header{grid-area:top;background:#1e3a8a;color:#fff;display:flex;align-items:center;gap:20px;padding:0 18px}
+header b{font-size:16px}header a{color:#c7d2fe;text-decoration:none;font-size:13.5px}header a.on{color:#fff;font-weight:600}
+header .sp{flex:1}header input{width:240px;border:0;border-radius:4px;padding:6px 10px;font:inherit;font-size:13px}
+.list{grid-area:list;background:#fff;border-right:1px solid #e5e7eb;overflow:auto}
+.list h4{margin:0;padding:12px 14px;font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;border-bottom:1px solid #e5e7eb;display:flex;justify-content:space-between}
+.t{padding:11px 14px;border-bottom:1px solid #f3f4f6;cursor:default}
+.t.on{background:#eef2ff;box-shadow:inset 3px 0 #1e3a8a}
+.t b{display:block;font-size:13.5px;font-weight:600}.t small{color:#6b7280}
+.pr{float:right;font-size:11px;font-weight:700;border-radius:3px;padding:1px 6px}.p1{background:#fee2e2;color:#b91c1c}.p2{background:#fef3c7;color:#92400e}.p3{background:#e5e7eb;color:#374151}
+.conv{grid-area:conv;overflow:auto;padding:18px 24px 60px}
+.conv h1{margin:0;font-size:19px}
+.sub{color:#6b7280;margin:4px 0 16px;display:flex;gap:10px;align-items:center}
+.state{background:#fef3c7;color:#92400e;font-weight:600;font-size:12px;border-radius:3px;padding:1px 7px}
+.msg{background:#fff;border:1px solid #e5e7eb;border-radius:6px;padding:12px 14px;margin-bottom:12px}
+.msg .who{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-weight:600}
+.msg .who span{color:#6b7280;font-weight:400;font-size:12.5px}
+.ini{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+.msg.agent{background:#eef2ff;border-color:#c7d2fe}
+.note{background:#fffbeb;border:1px dashed #fcd34d}
+.reply{background:#fff;border:1px solid #d1d5db;border-radius:6px;margin-top:16px}
+.reply textarea{width:100%;border:0;border-bottom:1px solid #e5e7eb;resize:none;height:86px;padding:10px 12px;font:inherit;outline:0}
+.reply .bar{display:flex;align-items:center;gap:10px;padding:8px 10px}
+.btn{font:inherit;font-size:13px;font-weight:600;border-radius:4px;padding:6px 12px;cursor:pointer;border:1px solid #d1d5db;background:#fff;color:#111827}
+.btn.blue{background:#1e3a8a;border-color:#1e3a8a;color:#fff}
+.side{grid-area:side;background:#fff;border-left:1px solid #e5e7eb;padding:16px;overflow:auto}
+.side h4{margin:14px 0 6px;font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.6px}
+.side .kv{display:flex;justify-content:space-between;padding:4px 0;font-size:13px}.side .kv span{color:#6b7280}
+.reply .grab-assistant-result{display:none}
+.atts{display:flex;gap:8px;flex-wrap:wrap;padding:0 12px}
+.atts:not(:empty){padding:10px 12px 0}
+.att{display:flex;align-items:center;gap:8px;border:1px solid #d8dbe0;border-radius:6px;padding:5px 8px 5px 5px;font-size:13px;background:#f8f9fb}
+.att img,.att video{width:44px;height:30px;object-fit:cover;border-radius:4px;background:#e5e7eb}
+.att small{color:#6b7280;display:block;font-size:11.5px}
+.att button{all:unset;cursor:pointer;color:#9ca3af;padding:0 2px;font-size:15px}.att button:hover{color:#111}
+</style></head>
+<body>
+<a class="ga-back" href="./">← Grab Assistant for your app</a>
+<header>
+  <b>Acme Help Desk</b><a class="on">Tickets</a><a>Customers</a><a>Knowledge base</a><a>Reports</a>
+  <span class="sp"></span><input placeholder="Search tickets">
+</header>
+<div class="list">
+  <h4><span>Open · 14</span><span>Newest</span></h4>
+  <div class="t on"><span class="pr p2">P2</span><b>Export button greyed out</b><small>#4821 · Riverside Dental · 12m</small></div>
+  <div class="t"><span class="pr p1">P1</span><b>Invoices sent twice</b><small>#4820 · Kite &amp; Co. · 40m</small></div>
+  <div class="t"><span class="pr p3">P3</span><b>Change billing contact</b><small>#4818 · Orchard Farms · 2h</small></div>
+  <div class="t"><span class="pr p2">P2</span><b>Report totals don't match</b><small>#4815 · Bluebird Cafe · 3h</small></div>
+  <div class="t"><span class="pr p3">P3</span><b>Add a second location</b><small>#4811 · Northgate Gym · 5h</small></div>
+  <div class="t"><span class="pr p2">P2</span><b>Calendar sync stopped</b><small>#4809 · Maple Clinic · 1d</small></div>
+</div>
+<div class="conv">
+  <h1>Export button greyed out</h1>
+  <div class="sub"><span class="state">Waiting on agent</span>#4821 · Riverside Dental · opened 12 minutes ago</div>
+  <div class="msg"><div class="who"><span class="ini" style="background:#0f766e">DK</span>Dana K. <span>· customer · 12m</span></div>
+    After I pick a date range on the Reports page, the Export button stays grey. It worked last week. I've cleared the cache and tried another browser.</div>
+  <div class="msg note"><div class="who"><span class="ini" style="background:#92400e">TS</span>Theo S. <span>· internal note · 6m</span></div>
+    Can't reproduce on our test account. Asking for a picture of what they see.</div>
+  <div class="msg agent"><div class="who"><span class="ini" style="background:#1e3a8a">TS</span>Theo S. <span>· agent · 5m</span></div>
+    Thanks Dana! Could you send a picture of the Reports page with the date range picked? Click the button below the reply box.</div>
+  <div class="reply">
+    <textarea placeholder="Write a reply…"></textarea>
+    <div class="atts" id="atts"></div>
+    <div class="bar">
+      <button class="btn" id="mine" data-grab-assistant>📷 Add a picture</button>
+      <button class="btn" data-grab-assistant="video">🎥 Add a video</button>
+      <span style="flex:1"></span><button class="btn blue">Send reply</button>
+    </div>
+  </div>
+</div>
+<div class="side">
+  <h4>Customer</h4>
+  <div class="kv"><b>Riverside Dental</b></div>
+  <div class="kv"><span>Plan</span>Business</div><div class="kv"><span>Seats</span>14</div><div class="kv"><span>Since</span>Mar 2024</div>
+  <h4>Contact</h4>
+  <div class="kv"><span>Name</span>Dana K.</div><div class="kv"><span>Role</span>Practice manager</div>
+  <h4>Recent tickets</h4>
+  <div class="kv"><span>#4702</span>Resolved</div><div class="kv"><span>#4599</span>Resolved</div>
+</div>
+<template id="how">
+  <h5>Attributes + an event on the composer</h5>
+  <h3>Picture and video buttons that make attachments</h3>
+  <dl><dt>Starts with</dt><dd>"Add a picture" and "Add a video" in the reply box (<code>data-grab-assistant</code> and <code>="video"</code>), or the corner button, whose pictures go to the same place (<code>data-target</code>).</dd>
+  <dt>Result goes</dt><dd>The save event bubbles up to the reply box, which turns each file into an attachment chip that goes out with the reply. No theme is set: this is the default look, white label.</dd></dl>
+<pre>&lt;button data-grab-assistant&gt;Add a picture&lt;/button&gt;
+&lt;button data-grab-assistant="video"&gt;Add a video&lt;/button&gt;
+
+reply.addEventListener('grabassistant:save', e =&gt;
+  attachments.add(e.detail.blob, e.detail.kind));
+
+&lt;script src="…/embed.js" data-drag="none" …&gt;  &lt;!-- no Drag button: it's an attachment --&gt;
+
+/* hide the preview it would put after the button */
+.reply .grab-assistant-result { display: none }</pre>
+</template>
+<script>
+let n = 0;
+document.querySelector('.reply').addEventListener('grabassistant:save', e => {
+  const r = e.detail, ext = r.kind === 'video' ? 'mp4' : r.kind === 'gif' ? 'gif' : 'png';
+  const chip = document.createElement('div'); chip.className = 'att';
+  const thumb = document.createElement(r.kind === 'video' ? 'video' : 'img'); thumb.src = r.url; thumb.muted = true;
+  const name = `${r.kind === 'picture' ? 'picture' : 'recording'}-${++n}.${ext}`;
+  const info = document.createElement('div');
+  info.innerHTML = `${name}<small>${Math.round(r.blob.size / 1024)} KB${r.durationMs ? ` · ${Math.round(r.durationMs / 1000)}s` : ''}</small>`;
+  const x = Object.assign(document.createElement('button'), { textContent: '×', title: 'Remove' });
+  x.onclick = () => chip.remove();
+  chip.append(thumb, info, x);
+  document.getElementById('atts').append(chip);
+});
+</script>
+<script src="how.js" defer></script>
+<script src="https://grabass.app/embed.js" data-branding="none" data-drag="none" data-target="#mine" defer></script>
+</body></html>

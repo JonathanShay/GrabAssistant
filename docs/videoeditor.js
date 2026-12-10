@@ -527,7 +527,8 @@ export class VideoEditor {
     if (sel && sel.visibleAt(t) && !this.text && this.drag?.kind !== 'draw') {
       const b = sel.mark.bounds;
       g.save();
-      g.strokeStyle = 'rgba(76,141,255,0.9)';
+      g.globalAlpha = 0.9;
+      g.strokeStyle = this.#css('--accent');
       g.lineWidth = 1.25;
       g.setLineDash([4, 3]);
       g.strokeRect(x + b.x * k, y + b.y * k, b.w * k, b.h * k);
@@ -535,7 +536,7 @@ export class VideoEditor {
       for (const h of sel.mark.handles) {
         g.fillStyle = '#fff';
         g.beginPath(); g.arc(x + h.x * k, y + h.y * k, 5.5, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = '#4c8dff'; g.lineWidth = 2; g.stroke();
+        g.strokeStyle = this.#css('--accent'); g.lineWidth = 2; g.stroke();
       }
     }
   }
@@ -638,9 +639,11 @@ export class VideoEditor {
     // the selected stretch
     if (this.selection) {
       const a = this.#tx(this.selection.a), b = this.#tx(this.selection.b);
-      ctx.fillStyle = 'rgba(76,141,255,0.28)';
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = accent;
       ctx.fillRect(a, sy, b - a, sh);
-      ctx.strokeStyle = '#4c8dff';
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 2;
       ctx.strokeRect(a + 1, sy + 1, b - a - 2, sh - 2);
     }
@@ -727,7 +730,7 @@ export class VideoEditor {
     if (source && this.env) {
       const bw = (g.x1 - g.x0) / this.env.length;
       const grad = ctx.createLinearGradient(g.x0, 0, g.x1, 0);
-      if (n) { grad.addColorStop(0, '#fb923c'); grad.addColorStop(1, '#ec4899'); } else { grad.addColorStop(0, '#4c8dff'); grad.addColorStop(1, '#8b5cf6'); }
+      if (n) { grad.addColorStop(0, '#fb923c'); grad.addColorStop(1, '#ec4899'); } else { grad.addColorStop(0, this.#css('--accent')); grad.addColorStop(1, this.#css('--accent2')); }
       ctx.fillStyle = grad;
       for (let i = 0; i < this.env.length; i++) {
         const v = Math.max(0.06, this.env[i]) * (h - 6);
@@ -749,8 +752,11 @@ export class VideoEditor {
     }
     if (this.selection) {
       const a = this.#tx(this.selection.a), b = this.#tx(this.selection.b);
-      ctx.fillStyle = 'rgba(76,141,255,0.22)';
+      ctx.save();
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = this.#css('--accent');
       ctx.fillRect(a, y, b - a, h);
+      ctx.restore();
     }
     ctx.restore();
     // what it is, on the left

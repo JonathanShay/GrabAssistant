@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,">
+<title>Bloom Studio · My bookings</title>
+<!-- Mock data: an invented studio, member, therapists and classes. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 Georgia,"Iowan Old Style",serif;background:#fbf6ee;color:#3b2f2a;min-height:100vh;overflow-x:hidden}
+.ga-back{display:inline-block;margin:10px 0 0 40px;font-size:13px;color:#8a7468;text-decoration:none}.ga-back:hover{text-decoration:underline}
+nav{display:flex;align-items:center;gap:30px;padding:12px 40px 18px}
+.brand{font-size:26px;color:#c2410c;letter-spacing:.3px}.brand i{color:#db2777}
+nav a{color:#6b5a52;text-decoration:none;font-size:15px}nav a.on{color:#3b2f2a;border-bottom:2px solid #c2410c;padding-bottom:3px}
+nav .sp{flex:1}
+.me{display:flex;align-items:center;gap:10px;font-size:14.5px}
+.face{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:15px;flex:none}
+.wrap{max-width:1120px;margin:0 auto;padding:6px 40px 60px;display:grid;grid-template-columns:1.5fr 1fr;gap:28px}
+h1{font-size:38px;font-weight:400;margin:10px 0 4px;letter-spacing:-.4px}
+.lede{color:#8a7468;margin:0 0 26px;font-style:italic}
+.card{background:#fffdf9;border-radius:26px;padding:24px 26px;box-shadow:0 14px 40px -20px rgba(120,70,40,.35);margin-bottom:22px}
+.next{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;background:linear-gradient(120deg,#fde7d6,#fbe0ea)}
+.next .face{width:64px;height:64px;font-size:22px;background:#db2777}
+.next h3{margin:0;font-size:21px;font-weight:400}.next p{margin:2px 0 0;color:#7a5f53;font-size:15px}
+.pill{display:inline-block;border-radius:999px;padding:9px 20px;font:inherit;font-size:15px;border:0;cursor:pointer}
+.pill.main{background:#c2410c;color:#fff}.pill.soft{background:#fff;color:#c2410c;border:1px solid #efd2c0}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin:4px 0 18px}
+.day{text-align:center;padding:10px 0;border-radius:18px;color:#8a7468;font-size:13px}
+.day b{display:block;font-size:20px;font-weight:400;color:#3b2f2a}.day.on{background:#c2410c;color:#fde7d6}.day.on b{color:#fff}
+.class{display:grid;grid-template-columns:70px 1fr auto;align-items:center;gap:16px;padding:14px 0;border-top:1px solid #f1e4d8}
+.class.first{border-top:0}.class time{color:#c2410c;font-size:15px}
+.class h4{margin:0;font-size:17px;font-weight:400}.class small{color:#8a7468;font-size:13.5px}
+.spots{font-size:13px;color:#8a7468;margin-right:10px}
+.help{background:#3b2f2a;color:#fbf6ee}
+.help h3{margin:0 0 6px;font-weight:400;font-size:22px}.help p{margin:0 0 16px;color:#d9c7bb;font-size:15px}
+.help .pill{background:#fbf6ee;color:#3b2f2a}
+.stat{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-top:1px solid #f1e4d8;font-size:15px}
+.stat.first{border-top:0}.stat b{font-size:22px;font-weight:400;color:#c2410c}
+.leaf{position:fixed;right:-70px;bottom:-70px;width:260px;height:260px;border-radius:50% 0;background:#f4d9c6;opacity:.55;transform:rotate(18deg);z-index:-1}
+.help .grab-assistant-result{display:block;margin:14px 0 0 !important;max-width:100% !important;border-radius:14px !important;border:0 !important}
+.help .sent{display:none;margin:12px 0 0;font-size:14px;color:#f4d9c6;font-style:italic}
+.help .grab-assistant-result~.sent{display:block}
+</style></head>
+<body>
+<a class="ga-back" href="./">← Grab Assistant for your app</a>
+<nav>
+  <span class="brand">Bloom <i>Studio</i></span>
+  <a class="on">My bookings</a><a>Classes</a><a>Therapists</a><a>Memberships</a>
+  <span class="sp"></span>
+  <span class="me"><span class="face" style="background:#c2410c">MR</span>Maya R.</span>
+</nav>
+<div class="wrap">
+  <div>
+    <h1>Good morning, Maya</h1>
+    <p class="lede">A slow Tuesday: one session today, and a class on Thursday.</p>
+    <div class="card next">
+      <span class="face">EL</span>
+      <div><h3>Deep tissue massage · 60 min</h3><p>with Elena L. · Today, 2:30 pm · Room 3, Garden wing</p></div>
+      <div style="display:grid;gap:8px"><button class="pill main">Check in</button><button class="pill soft">Reschedule</button></div>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 12px;font-weight:400;font-size:21px">This week</h3>
+      <div class="week">
+        <div class="day">Mon<b>8</b></div><div class="day on">Tue<b>9</b></div><div class="day">Wed<b>10</b></div><div class="day">Thu<b>11</b></div>
+        <div class="day">Fri<b>12</b></div><div class="day">Sat<b>13</b></div><div class="day">Sun<b>14</b></div>
+      </div>
+      <div class="class first"><time>7:00</time><div><h4>Sunrise Vinyasa</h4><small>Priya K. · 60 min · Studio A</small></div><div><span class="spots">3 spots left</span><button class="pill soft">Book</button></div></div>
+      <div class="class"><time>12:15</time><div><h4>Lunchtime Stretch</h4><small>Tom W. · 30 min · Studio B</small></div><div><span class="spots">Full</span><button class="pill soft">Waitlist</button></div></div>
+      <div class="class"><time>18:30</time><div><h4>Breathwork &amp; Sound Bath</h4><small>Elena L. · 45 min · Garden room</small></div><div><span class="spots">8 spots left</span><button class="pill soft">Book</button></div></div>
+    </div>
+  </div>
+  <div>
+    <div class="card" style="margin-top:62px">
+      <h3 style="margin:0 0 6px;font-weight:400;font-size:21px">Your membership</h3>
+      <div class="stat first"><span>Classes this month</span><b>9</b></div>
+      <div class="stat"><span>Massage credits left</span><b>2</b></div>
+      <div class="stat"><span>Renews</span><b style="font-size:17px">Jan 3</b></div>
+    </div>
+    <div class="card help">
+      <h3>Something not right?</h3>
+      <p>A booking looks wrong, or the page won't behave? Send us a picture of what you see and we'll sort it out.</p>
+      <button class="pill" id="mine" data-grab-assistant>Send us a picture</button>
+      <p class="sent">Thank you, Maya. The front desk will be in touch today.</p>
+    </div>
+  </div>
+</div>
+<div class="leaf"></div>
+<template id="how">
+  <h5>No code</h5>
+  <h3>One attribute on a button it already had</h3>
+  <dl><dt>Starts with</dt><dd>"Send us a picture" (<code>data-grab-assistant</code>) or the round "Help" button in the corner.</dd>
+  <dt>Result goes</dt><dd>Right under the button, with no code at all. The corner button sends its pictures there too (<code>data-target</code>). A line of CSS styles it.</dd></dl>
+<pre>&lt;button data-grab-assistant&gt;Send us a picture&lt;/button&gt;
+
+&lt;script src="…/embed.js" data-target="#mine"
+  data-label="Help" data-theme="light" data-accent="#c2410c" …&gt;
+
+/* optional: how the picture sits in the card */
+.help .grab-assistant-result { display: block; … }</pre>
+</template>
+<script src="how.js" defer></script>
+<script src="https://grabass.app/embed.js" data-target="#mine" data-branding="none" data-label="Help" data-theme="light" data-accent="#c2410c" data-accent2="#db2777"
+  data-background="#fbf6ee" data-text="#3b2f2a" data-font="Georgia, 'Iowan Old Style', serif" data-radius="round" defer></script>
+</body></html>

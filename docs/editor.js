@@ -7,6 +7,7 @@ import {
 } from './markup.js';
 import { icon } from './icons.js';
 import { cropCanvas } from './capture.js';
+import { themeColor } from './theme.js';
 
 const MAX_UNDO = 100;
 
@@ -276,7 +277,8 @@ export class Editor {
     if (this.selected && !this.selected.hidden && this.drag !== 'draw') {
       const b = this.selected.bounds;
       g.save();
-      g.strokeStyle = 'rgba(76,141,255,0.9)';
+      g.globalAlpha = 0.9;
+      g.strokeStyle = themeColor('--accent', this.root);
       g.lineWidth = 1.25;
       g.setLineDash([4, 3]);
       g.beginPath();
@@ -292,7 +294,7 @@ export class Editor {
         g.arc(o.x + h.x * z, o.y + h.y * z, 5.5, 0, Math.PI * 2);
         g.fill();
         g.restore();
-        g.strokeStyle = '#4c8dff';
+        g.strokeStyle = themeColor('--accent', this.root);
         g.lineWidth = 2;
         g.stroke();
       }

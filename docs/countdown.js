@@ -25,7 +25,7 @@ export function countdown(seconds = 3, { track } = {}) {
         <div class="cd-box">
           <span class="cd-label">Recording starts in…</span>
           <span class="cd-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="cd-g" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#4c8dff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+            <stop offset="0" style="stop-color: var(--accent, #4c8dff)"/><stop offset="1" style="stop-color: var(--accent2, #8b5cf6)"/></linearGradient></defs>
             <circle cx="60" cy="60" r="54" class="cd-track"/><circle cx="60" cy="60" r="54" class="cd-arc"/></svg>
             <b class="cd-num">${seconds}</b></span>
           <button type="button" class="secondary cd-cancel">${icon('close', 2)}Cancel <kbd>Esc</kbd></button>

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,">
+<title>Build #4821 failed · deploybot</title>
+<!-- Mock data: an invented CI service, organisation, repositories, commits and log. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:13.5px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace;background:#0d1117;color:#c9d1d9;height:100vh;display:grid;grid-template:"top top" 52px "side main" 1fr/232px 1fr}
+a{color:#58a6ff;text-decoration:none}
+.ga-back{position:fixed;left:14px;bottom:12px;font-size:12px;color:#7d8590;opacity:.85;z-index:5}.ga-back:hover{opacity:1;text-decoration:underline}
+header{grid-area:top;display:flex;align-items:center;gap:18px;padding:0 18px;border-bottom:1px solid #21262d;background:#010409}
+.logo{color:#22c55e;font-weight:700;letter-spacing:.5px}
+.crumbs{color:#7d8590}.crumbs b{color:#c9d1d9;font-weight:600}
+.branch{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid #30363d;border-radius:2px;color:#c9d1d9;font-size:12.5px}
+.spacer{flex:1}
+.search{width:260px;padding:6px 10px;border:1px solid #30363d;border-radius:2px;background:#0d1117;color:#7d8590;font:inherit;font-size:12.5px}
+.report{font:inherit;font-size:12.5px;font-weight:600;background:#22c55e;color:#04120a;border:0;border-radius:2px;padding:7px 12px;cursor:pointer}
+.avatar{width:28px;height:28px;border-radius:2px;background:#30363d;display:grid;place-items:center;font-size:12px;color:#c9d1d9}
+aside{grid-area:side;border-right:1px solid #21262d;padding:14px 10px;overflow:auto}
+aside h4{margin:12px 8px 6px;color:#7d8590;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1px}
+aside .repo{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:2px;color:#c9d1d9}
+aside .repo.on{background:#161b22;box-shadow:inset 2px 0 #22c55e}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}.ok{background:#22c55e}.bad{background:#f85149}.run{background:#d29922}
+main{grid-area:main;overflow:auto;padding:22px 26px 60px}
+h1{margin:0;font-size:20px;color:#f0f6fc;display:flex;align-items:center;gap:10px}
+.tag{font-size:11.5px;padding:2px 8px;border-radius:2px;border:1px solid}
+.tag.fail{color:#f85149;border-color:#f8514955;background:#f8514914}
+.meta{color:#7d8590;margin:6px 0 20px}
+.stages{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+.stage{border:1px solid #30363d;border-radius:2px;padding:12px 14px;background:#0d1117}
+.stage b{display:block;color:#f0f6fc;font-weight:600;margin-bottom:4px}
+.stage small{color:#7d8590}
+.stage.passed{border-left:3px solid #22c55e}.stage.failed{border-left:3px solid #f85149;background:#f851490a}.stage.skipped{border-left:3px solid #30363d;opacity:.6}
+.grid{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}
+.panel{border:1px solid #30363d;border-radius:2px;background:#010409}
+.panel h3{margin:0;padding:10px 14px;font-size:12.5px;color:#f0f6fc;border-bottom:1px solid #21262d;display:flex;justify-content:space-between}
+.log{padding:10px 0;font-size:12.5px;max-height:330px;overflow:auto}
+.log div{padding:1px 14px;white-space:pre}.log i{color:#484f58;font-style:normal;display:inline-block;width:34px}
+.log .err{background:#f8514926;color:#ffa198}.log .warn{color:#d29922}.log .good{color:#3fb950}
+.commits div{display:grid;grid-template-columns:70px 1fr auto;gap:10px;padding:9px 14px;border-top:1px solid #21262d;font-size:12.5px}
+.commits div:first-child{border-top:0}.commits code{color:#58a6ff}.commits span{color:#7d8590}
+.chart{padding:12px 14px}
+.chart svg{display:block;width:100%;height:120px}
+.legend{display:flex;gap:14px;color:#7d8590;font-size:11.5px;margin-top:6px}
+.report kbd{font:inherit;font-size:11px;opacity:.7;margin-left:6px;padding:1px 5px;border:1px solid #04120a55;border-radius:2px}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:440px;background:#0d1117;border-left:1px solid #30363d;box-shadow:-20px 0 50px #0008;transform:translateX(105%);transition:transform .25s;z-index:30;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer h2{margin:0;padding:14px 18px;font-size:14px;color:#f0f6fc;border-bottom:1px solid #21262d;display:flex;justify-content:space-between}
+.drawer h2 button{all:unset;cursor:pointer;color:#7d8590}
+.drawer .body{padding:16px 18px;overflow:auto;flex:1;display:grid;gap:14px;align-content:start}
+.drawer label{display:grid;gap:6px;color:#7d8590;font-size:12px}
+.drawer input,.drawer textarea,.drawer select{font:inherit;font-size:12.5px;background:#010409;color:#c9d1d9;border:1px solid #30363d;border-radius:2px;padding:8px 10px}
+.drawer textarea{min-height:70px;resize:vertical}
+.drawer .shot{border:1px solid #30363d;border-radius:2px;background:#010409;padding:6px}
+.drawer .shot img{display:block;width:100%}
+.drawer .shot small{display:block;color:#7d8590;margin-top:6px}
+.drawer .ctx{border:1px dashed #30363d;padding:8px 10px;color:#7d8590;font-size:12px;line-height:1.7}
+.drawer .ctx b{color:#c9d1d9;font-weight:600}
+.drawer .foot{padding:12px 18px;border-top:1px solid #21262d;display:flex;gap:10px;justify-content:flex-end}
+.drawer .foot button{font:inherit;font-size:12.5px;border-radius:2px;padding:7px 12px;cursor:pointer;border:1px solid #30363d;background:#161b22;color:#c9d1d9}
+.drawer .foot .go{background:#22c55e;color:#04120a;border-color:#22c55e;font-weight:600}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,80px);background:#161b22;border:1px solid #22c55e;color:#c9d1d9;padding:10px 16px;border-radius:2px;transition:transform .25s;z-index:40}
+.toast.show{transform:translate(-50%,0)}
+</style></head>
+<body>
+<a class="ga-back" href="./">← Grab Assistant for your app</a>
+<header>
+  <span class="logo">▲ deploybot</span>
+  <span class="crumbs">acornlabs / <b>payments-api</b></span>
+  <span class="branch">⎇ main</span>
+  <span class="spacer"></span>
+  <input class="search" placeholder="Search builds, commits…  Ctrl K">
+  <button class="report" id="mine" title="Ctrl+Shift+S">⚑ Report with a picture <kbd>Ctrl ⇧ S</kbd></button>
+  <span class="avatar">AK</span>
+</header>
+<aside>
+  <h4>Pinned</h4>
+  <div class="repo on"><span class="dot bad"></span>payments-api</div>
+  <div class="repo"><span class="dot ok"></span>web-checkout</div>
+  <div class="repo"><span class="dot run"></span>ledger-worker</div>
+  <h4>All services</h4>
+  <div class="repo"><span class="dot ok"></span>auth-gateway</div>
+  <div class="repo"><span class="dot ok"></span>notifications</div>
+  <div class="repo"><span class="dot ok"></span>search-indexer</div>
+  <div class="repo"><span class="dot ok"></span>reports-cron</div>
+  <div class="repo"><span class="dot ok"></span>image-resizer</div>
+  <h4>Environments</h4>
+  <div class="repo"><span class="dot ok"></span>production</div>
+  <div class="repo"><span class="dot run"></span>staging</div>
+</aside>
+<main>
+  <h1>Build #4821 <span class="tag fail">✕ failed</span></h1>
+  <div class="meta">Triggered by a push to <a>main</a> · commit <a>9f3c2ab</a> "Retry declined card webhooks" · 4m 12s · 11 minutes ago</div>
+  <div class="stages">
+    <div class="stage passed"><b>✓ Install</b><small>38s · cache hit</small></div>
+    <div class="stage passed"><b>✓ Build</b><small>1m 04s · 3 artifacts</small></div>
+    <div class="stage failed"><b>✕ Test</b><small>2m 30s · 1 failed of 412</small></div>
+    <div class="stage skipped"><b>○ Deploy</b><small>skipped</small></div>
+  </div>
+  <div class="grid">
+    <div class="panel">
+      <h3><span>Test · log</span><span style="color:#7d8590">Download raw</span></h3>
+      <div class="log">
+<div><i>211</i>&gt; payments-api@3.18.0 test</div>
+<div><i>212</i>&gt; vitest run --reporter=dot</div>
+<div class="good"><i>213</i> ✓ refunds/partial.test.ts (24)</div>
+<div class="good"><i>214</i> ✓ invoices/render.test.ts (31)</div>
+<div class="warn"><i>215</i> ⚠ webhooks/retry.test.ts slow: 1.8s</div>
+<div class="err"><i>216</i> ✕ webhooks/retry.test.ts › retries a declined card 3 times</div>
+<div class="err"><i>217</i>   AssertionError: expected 2 to equal 3</div>
+<div class="err"><i>218</i>     at retry.test.ts:48:31</div>
+<div><i>219</i></div>
+<div><i>220</i> Test Files  1 failed | 57 passed (58)</div>
+<div><i>221</i>      Tests  1 failed | 411 passed (412)</div>
+<div><i>222</i>   Duration  2m 30s</div>
+<div class="err"><i>223</i> Error: Process completed with exit code 1.</div>
+      </div>
+    </div>
+    <div style="display:grid;gap:16px;align-content:start">
+      <div class="panel">
+        <h3><span>Recent commits</span><span style="color:#7d8590">main</span></h3>
+        <div class="commits">
+          <div><code>9f3c2ab</code>Retry declined card webhooks<span>11m</span></div>
+          <div><code>41be07d</code>Bump payments mock to 0.188<span>2h</span></div>
+          <div><code>c02d9e1</code>Log idempotency keys<span>5h</span></div>
+          <div><code>7aa1f30</code>Split refund service<span>1d</span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3><span>Build time, last 20</span><span style="color:#7d8590">p50 3m 48s</span></h3>
+        <div class="chart">
+          <svg viewBox="0 0 200 60" preserveAspectRatio="none">
+            <polyline fill="none" stroke="#22c55e" stroke-width="1.5" points="0,40 10,38 20,41 30,35 40,37 50,33 60,36 70,30 80,34 90,31 100,33 110,29 120,32 130,28 140,31 150,27 160,30 170,26 180,29 190,14 200,18"/>
+            <circle cx="190" cy="14" r="2.5" fill="#f85149"/>
+          </svg>
+          <div class="legend"><span>● passing</span><span style="color:#f85149">● #4821 failed</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<div class="drawer" id="drawer" role="dialog" aria-label="New issue">
+  <h2><span>New issue · payments-api</span><button id="close" aria-label="Close">✕</button></h2>
+  <div class="body">
+    <label>Title<input id="title" value="Build #4821: "></label>
+    <div class="shot"><img id="shotimg" alt="Picture of the page, marked up"><small id="shotmeta"></small></div>
+    <label>What happened?<textarea placeholder="Steps, what you expected, what you saw…"></textarea></label>
+    <label>Assign to<select><option>payments team</option><option>platform team</option><option>me</option></select></label>
+    <div class="ctx">Attached for you:<br><b>build</b> #4821 · <b>commit</b> 9f3c2ab · <b>branch</b> main<br><b>stage</b> Test (failed) · <b>page</b> <span id="where"></span></div>
+  </div>
+  <div class="foot"><button id="retake">Retake</button><button class="go" id="file">File issue</button></div>
+</div>
+<div class="toast" id="toast"></div>
+<template id="how">
+  <h5>JavaScript API</h5>
+  <h3>Its own button, a shortcut, its own issue form</h3>
+  <dl><dt>Starts with</dt><dd>The header button or <code>Ctrl+Shift+S</code>. No corner button (<code>data-button="none"</code>).</dd>
+  <dt>Result goes</dt><dd>Into Deploybot's own "New issue" drawer, with the build and commit attached.</dd></dl>
+<pre>const picture = await GrabAssistant.open();
+if (!picture) return;          // cancelled
+img.src = picture.url;         // show it
+form.append('shot', picture.blob, 'shot.png');
+form.append('build', '4821');  // add context
+await fetch('/api/issues', { method: 'POST', body: form });</pre>
+</template>
+<script>
+const $ = id => document.getElementById(id);
+let current = null;
+async function report() {
+  const p = await GrabAssistant.open();
+  if (!p) return;
+  current = p;
+  $('shotimg').src = p.url;
+  $('shotmeta').textContent = `${p.width} × ${p.height} PNG · ${Math.round(p.blob.size / 1024)} KB`;
+  $('where').textContent = location.pathname.split('/').pop();
+  $('drawer').classList.add('open');
+  $('title').focus(); $('title').setSelectionRange(99, 99);
+}
+$('mine').onclick = report;
+$('retake').onclick = report;
+document.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); report(); } });
+$('close').onclick = () => $('drawer').classList.remove('open');
+$('file').onclick = () => {
+  // A real app would POST the blob with the form here; this mock just pretends.
+  $('drawer').classList.remove('open');
+  $('toast').textContent = '✓ Filed ACORN-212 with the picture attached';
+  $('toast').classList.add('show'); setTimeout(() => $('toast').classList.remove('show'), 2600);
+};
+</script>
+<script src="how.js" defer></script>
+<script src="https://grabass.app/embed.js" data-branding="none" data-button="none" data-theme="dark" data-accent="#22c55e" data-gradient="none"
+  data-background="#0d1117" data-text="#c9d1d9" data-font="ui-monospace, 'Cascadia Mono', Consolas, monospace" data-radius="sharp" defer></script>
+</body></html>

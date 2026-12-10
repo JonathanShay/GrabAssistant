@@ -1,4 +1,5 @@
 // Getting a picture in: the screen (through the browser's own picker), and the area of it to keep.
+import { themeColor } from './theme.js';
 
 /**
  * Asks the browser for a screen, window or tab, takes one frame of it and stops sharing at once. Resolves to a canvas
@@ -139,12 +140,15 @@ export function selectArea(picture, { record = false, mic = false } = {}) {
       if (!rect) return;
       const sx = view.x + rect.x * view.k, sy = view.y + rect.y * view.k, sw = rect.w * view.k, sh = rect.h * view.k;
       ctx.drawImage(picture, rect.x, rect.y, rect.w, rect.h, sx, sy, sw, sh);
+      const accent = themeColor('--accent');
       for (let i = 3; i >= 1; i--) {
-        ctx.strokeStyle = `rgba(76,141,255,${[0, 0.47, 0.22, 0.09][i]})`;
+        ctx.globalAlpha = [0, 0.47, 0.22, 0.09][i];
+        ctx.strokeStyle = accent;
         ctx.lineWidth = 2.2 + i * 2;
         ctx.strokeRect(sx, sy, sw, sh);
       }
-      ctx.strokeStyle = '#4c8dff';
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 2;
       ctx.strokeRect(sx, sy, sw, sh);
       const label = `${Math.round(rect.w)} × ${Math.round(rect.h)}`;

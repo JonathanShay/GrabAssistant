@@ -16,10 +16,25 @@ if (new URLSearchParams(location.search).get('brand') === '0') {
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23555" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="3.5"/></svg>'.replace('%23', '#'));
 }
+// No "Drag" button (?drag=0, what embed.js data-drag="none" opens): the page keeps the picture to itself.
+if (new URLSearchParams(location.search).get('drag') === '0') document.documentElement.classList.add('no-drag');
 </script>
 <script>
-// The theme chosen in Settings, before anything is drawn (no flash of the other one).
-try { const t = JSON.parse(localStorage.getItem('grab-assistant-settings') || '{}').theme; if (t === 'light' || t === 'dark') document.documentElement.style.colorScheme = t; } catch { }
+// The look, before anything is drawn (no flash of another one): the page embedding the editor passes its theme in the
+// address (#theme=, made by theme.js's deriveTheme); otherwise the one chosen in Settings.
+try {
+  const passed = new URLSearchParams(location.hash.slice(1)).get('theme');
+  const t = passed ? JSON.parse(passed) : null;
+  if (t && t.vars) {
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries(t.vars)) if (/^--[a-z0-9-]+$/.test(k) && typeof v === 'string') root.style.setProperty(k, v);
+    if (t.scheme === 'light' || t.scheme === 'dark') root.style.colorScheme = t.scheme;
+    root.dataset.hostTheme = '';
+  } else {
+    const s = JSON.parse(localStorage.getItem('grab-assistant-settings') || '{}').theme;
+    if (s === 'light' || s === 'dark') document.documentElement.style.colorScheme = s;
+  }
+} catch { }
 </script>
 <link rel="stylesheet" href="app.css">
 <script type="module" src="app.js"></script>

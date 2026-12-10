@@ -14,8 +14,12 @@ import { History } from './history.js';
 import { UsageBar, measureUsage } from './usage.js';
 import { showQuickToast } from './quicktoast.js';
 import { countdown, countingDown, cancelCountdown } from './countdown.js';
+import { applyTheme as applyHostTheme } from './theme.js';
 
-applyTheme();
+/** The page embedding the editor gave its own look (index.html put it on before anything was drawn): the editor wears
+ *  that, not the one chosen in this browser's Settings. */
+const hostTheme = (() => { try { return JSON.parse(new URLSearchParams(location.hash.slice(1)).get('theme')); } catch { return null; } })();
+if (hostTheme?.vars) applyHostTheme(hostTheme); else applyTheme();
 
 const start = document.querySelector('.start');
 /** Opened over another page by embed.js (index.html?embed=1, in a frame). */
@@ -651,6 +655,8 @@ if (embedded) {
   addEventListener('message', async e => {
     if (e.source !== window.parent) return;
     const type = e.data?.type;
+    // The page changed its look (GrabAssistant.theme(), or its own light/dark switch): the editor follows at once.
+    if (type === 'grab-assistant:theme' && e.data.theme?.vars) { applyHostTheme(e.data.theme); editor.invalidate(); return; }
     if (type === 'grab-assistant:choose-area' && e.data.picture instanceof Blob) {
       // Recording: the page shared itself; the area (and microphone) are chosen here, then the page records.
       let still;

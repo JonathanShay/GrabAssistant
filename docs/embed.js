@@ -32,7 +32,21 @@
  *   data-button="none"     no floating button
  *   data-branding="none"   white label: no Grab Assistant name or icon anywhere (the floating button says "Capture")
  *   data-label="…"         the floating button's text
+ *   data-drag="none"       no "Drag" button in the editor (dragging the picture out into another app)
  *   data-target="#id"      where the floating button's pictures go: right after this element (any CSS selector)
+ *
+ * Its look, to match the page (theme.js works out the rest of the palette, with readable text guaranteed):
+ *   data-theme="auto"      the page's own look, read off it: its background, text colour, font, brand colour and how
+ *                          round its buttons are (again each time the editor opens, and when the page switches light/dark)
+ *   data-theme="light" or "dark"
+ *   data-accent="#0a7"     the brand colour (data-accent2 for the gradient's second colour; data-gradient="none": flat)
+ *   data-accent-from="…"   a CSS selector: the brand colour is that element's (with data-theme="auto")
+ *   data-background, data-surface, data-text     the page's colours
+ *   data-font="Inter, sans-serif"   data-font-url="https://fonts.googleapis.com/css2?family=Inter"   (the editor runs
+ *                          in a frame of its own, so a web font needs its stylesheet's address)
+ *   data-radius="sharp" | "rounded" | "round" | a number (1 = rounded)
+ * and live, e.g. when the page switches light/dark: GrabAssistant.theme({ theme: 'dark', accent: '#0a7' }) (null: back to
+ * the script tag's); GrabAssistant.theme() gives the theme it's wearing.
  *
  * Chrome and Edge.
  */
@@ -41,7 +55,7 @@
   const script = document.currentScript;
   const base = new URL('./', script?.src || 'https://jonathanshay.github.io/GrabAssistant/embed.js');
   const branded = script?.dataset.branding !== 'none';
-  const appUrl = new URL(`index.html?embed=1${branded ? '' : '&brand=0'}`, base);
+  const appUrl = new URL(`index.html?embed=1${branded ? '' : '&brand=0'}${script?.dataset.drag === 'none' ? '&drag=0' : ''}`, base);
   const name = branded ? 'Grab Assistant' : 'The picture editor';
   const MIC_KEY = 'grab-assistant-mic';
   let pill = null, busy = false, returnFocus = null;
@@ -84,25 +98,104 @@
     return await new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('no picture'))), 'image/png'));
   }
 
+  // ------------------------------------------------------------------ the look (theme.js)
+
+  const THEME_KEYS = ['accent', 'accent2', 'background', 'surface', 'text', 'font', 'fontUrl', 'radius'];
+  /** GrabAssistant.theme()'s settings, over the script tag's. */
+  let themeCalls = {};
+  let themeModule = null;
+  /** The theme being worn (deriveTheme's), and the editor's frame while it's open (to follow a change at once). */
+  let worn = null, liveFrame = null;
+
+  const setting = key => (key in themeCalls ? themeCalls[key] : script?.dataset[key]);
+  const themed = () => setting('theme') != null || THEME_KEYS.some(k => setting(k) != null) || setting('accentFrom') != null;
+
+  /** The theme the page asks for: its own look read off it (auto), the mode named, then the colours given. Null: none
+   *  asked for (the default look, and theme.js isn't even loaded). */
+  async function deriveWorn() {
+    if (!themed()) return null;
+    themeModule ??= import(new URL('theme.js', base).href);
+    const T = await themeModule;
+    const mode = setting('theme');
+    const spec = mode === 'auto' ? T.readPageTheme(document, setting('accentFrom')) : mode === 'light' || mode === 'dark' ? { mode } : {};
+    for (const k of THEME_KEYS) { const v = setting(k); if (v != null && v !== '') spec[k] = v; }
+    if (setting('gradient') === false || setting('gradient') === 'none' || setting('gradient') === 'false') spec.gradient = false;
+    if (typeof spec.radius === 'string' && /^\d+(\.\d+)?$/.test(spec.radius)) spec.radius = Number(spec.radius);
+    return T.deriveTheme(spec);
+  }
+
+  /** The embed's own parts (the button, the dialog, the recording bar) wear the theme too: its colours as variables of
+   *  their own (--ga-…, so the page's own variables can't reach in), which their styles use with today's look as the
+   *  fallback. */
+  function wear(host, theme) {
+    if (!host) return;
+    for (const p of [...host.style]) if (p.startsWith('--ga-')) host.style.removeProperty(p);
+    if (!theme) { host.style.colorScheme = ''; return; }
+    for (const [k, v] of Object.entries(theme.vars)) host.style.setProperty('--ga-' + k.slice(2), v);
+    host.style.setProperty('--ga-grad', 'linear-gradient(90deg, var(--ga-accent), var(--ga-accent2))');
+    host.style.colorScheme = theme.scheme || 'light dark';
+  }
+
+  /** Puts on the theme as it is now: the button, and the editor if it's open (it changes in place). */
+  async function restyle() {
+    worn = await deriveWorn();
+    wear(pill, worn);
+    if (liveFrame?.contentWindow) {
+      const theme = worn || (themeModule ? (await themeModule).deriveTheme({}) : null);
+      if (theme) liveFrame.contentWindow.postMessage({ type: 'grab-assistant:theme', theme }, appUrl.origin);
+    }
+  }
+
+  /** GrabAssistant.theme(settings): changes the look now (merged over the earlier calls'; null: back to the script
+   *  tag's). With nothing: the theme being worn. */
+  async function theme(settings) {
+    if (settings === undefined) return worn ?? await deriveWorn();
+    themeCalls = settings === null ? {} : { ...themeCalls, ...settings };
+    await restyle();
+    return worn;
+  }
+
+  // The page's own look, followed: its light/dark (the computer's, or the page's own switch, usually a class or an
+  // attribute on <html> or <body>).
+  if (script?.dataset.theme === 'auto') {
+    // Read once soon, and again once the page's own fade has finished (many fade their background when switching:
+    // read mid-fade, a dark page looks grey).
+    let pending = 0, settled = 0;
+    const soon = () => {
+      clearTimeout(pending); clearTimeout(settled);
+      pending = setTimeout(restyle, 60);
+      settled = setTimeout(restyle, 700);
+    };
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', soon);
+    const watch = () => {
+      const o = new MutationObserver(soon);
+      for (const el of [document.documentElement, document.body]) if (el) o.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-mode', 'data-bs-theme'] });
+    };
+    if (document.body) watch(); else addEventListener('DOMContentLoaded', watch, { once: true });
+  }
+
   // ------------------------------------------------------------------ the dialog
 
   /**
    * Opens the editor in a dialog over the page and hands it `message` once it's ready. Resolves with the dialog's answer:
    * { type: 'save', data } (it closes), { type: 'area', data } (the area to record: it closes), or { type: 'close' }.
    */
-  function dialog(message) {
+  async function dialog(message) {
+    worn = await deriveWorn();   // read again each time: the page may have changed its look since
     return new Promise(resolve => {
       const modal = document.createElement('grab-assistant-modal');
       modal.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:block';
+      wear(modal, worn);
       const root = modal.attachShadow({ mode: 'closed' });
       root.innerHTML = `<style>
         .backdrop{position:fixed;inset:0;background:rgba(10,12,18,.55);backdrop-filter:blur(2px)}
         .dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1180px,94vw);height:min(780px,90vh);
-          border-radius:14px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.45);background:#131418}
+          border-radius:calc(14px * var(--ga-r, 1));overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.45);background:var(--ga-bg, #131418)}
         iframe{display:block;width:100%;height:100%;border:0;color-scheme:normal}
       </style><div class="backdrop"></div><div class="dialog" role="dialog" aria-modal="true"></div>`;
       const frame = document.createElement('iframe');
-      frame.src = appUrl.href;
+      frame.src = appUrl.href + (worn ? '#theme=' + encodeURIComponent(JSON.stringify(worn)) : '');
+      liveFrame = frame;
       frame.title = name;
       frame.allow = 'clipboard-write';   // so its Copy button can put the picture on the clipboard
       root.querySelector('.dialog').append(frame);
@@ -121,6 +214,7 @@
           : type === 'grab-assistant:close' ? { type: 'close' } : null;
         if (!answer) return;
         removeEventListener('message', onMessage);
+        if (liveFrame === frame) liveFrame = null;
         modal.remove();
         resolve(answer);
       };
@@ -226,10 +320,11 @@
   function recordingBar(narrated, onMarker, onStop) {
     const host = document.createElement('grab-assistant-recording');
     host.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:2147483646;';
+    wear(host, worn);
     const root = host.attachShadow({ mode: 'open' });   // open: the page (and tests) can reach its buttons
     root.innerHTML = `<style>
-      .bar{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;border-radius:999px;background:#17181d;color:#edeef1;
-        font:600 13px/1 "Segoe UI",system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+      .bar{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;border-radius:var(--ga-pill, 999px);background:#17181d;color:#edeef1;
+        font:600 13px/1 var(--ga-font, "Segoe UI",system-ui,-apple-system,sans-serif);box-shadow:0 8px 24px rgba(0,0,0,.35)}
       .dot{width:10px;height:10px;border-radius:50%;background:#e5484d;animation:p 1.4s infinite}
       @keyframes p{50%{opacity:.35}}
       .time{font-variant-numeric:tabular-nums;min-width:38px}
@@ -237,10 +332,10 @@
       .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#34c759,#ffd60a)}
       .warn{color:#f5a524;display:none}
       .bar.quiet .meter{display:none} .bar.quiet .warn{display:inline}
-      button{all:unset;cursor:pointer;padding:6px 11px;border-radius:999px;background:#2a2c33;font-weight:700}
+      button{all:unset;cursor:pointer;padding:6px 11px;border-radius:var(--ga-pill, 999px);background:#2a2c33;font-weight:700}
       button:hover{background:#33363f}
       button.stop{background:#e5484d}
-      button:focus-visible{outline:3px solid #4c8dff;outline-offset:1px}
+      button:focus-visible{outline:3px solid var(--ga-accent, #4c8dff);outline-offset:1px}
     </style><div class="bar" role="group" aria-label="Recording"><span class="dot"></span><span class="time">0:00</span>
       ${narrated ? '<span class="meter"><i></i></span><span class="warn">No sound from the mic</span>' : ''}
       <button type="button" class="marker" title="Drop a marker">⚑ Marker</button><button type="button" class="stop">■ Stop</button></div>`;
@@ -324,11 +419,11 @@
       ? `<img src="${new URL('grab-assistant-icon.png', base).href}" alt="">`
       : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="3.5"/></svg>`;
     root.innerHTML = `<style>
-      button{all:initial;display:inline-flex;align-items:center;gap:8px;padding:8px 14px 8px 8px;border-radius:999px;cursor:pointer;
-        font:700 14px/1 "Segoe UI",system-ui,-apple-system,sans-serif;color:#fff;
-        background:${branded ? 'linear-gradient(90deg,#fb923c,#ec4899)' : '#2b2d33'};box-shadow:0 6px 18px rgba(0,0,0,.25)}
+      button{all:initial;display:inline-flex;align-items:center;gap:8px;padding:8px 14px 8px 8px;border-radius:var(--ga-pill, 999px);cursor:pointer;
+        font:700 14px/1 var(--ga-font, "Segoe UI",system-ui,-apple-system,sans-serif);color:var(--ga-on-accent, #fff);
+        background:var(--ga-grad, ${branded ? 'linear-gradient(90deg,#fb923c,#ec4899)' : '#2b2d33'});box-shadow:0 6px 18px rgba(0,0,0,.25)}
       button:hover{filter:brightness(1.08)}
-      button:focus-visible{outline:3px solid #4c8dff;outline-offset:2px}
+      button:focus-visible{outline:3px solid var(--ga-accent, #4c8dff);outline-offset:2px}
       img,svg{width:24px;height:24px;border-radius:6px;display:block}
       svg{width:20px;height:20px;padding:2px 0 2px 4px}
     </style><button type="button"></button>`;
@@ -338,10 +433,14 @@
     btn.title = 'Capture this page and mark it up';
     btn.setAttribute('aria-label', branded ? 'Grab Assistant: capture this page and mark it up' : 'Capture this page and mark it up');
     btn.addEventListener('click', () => open().then(result => deliver(result, pillTarget())));
+    if (themed()) {
+      pill.style.visibility = 'hidden';
+      restyle().finally(() => { pill.style.visibility = ''; });
+    }
     (document.body || document.documentElement).append(pill);
   }
 
-  window.GrabAssistant = { open, record };
+  window.GrabAssistant = { open, record, theme };
   if (script?.dataset.button !== 'none') {
     if (document.body) addPill();
     else addEventListener('DOMContentLoaded', addPill, { once: true });
