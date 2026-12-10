@@ -148,6 +148,14 @@ nav .btn{padding:9px 16px;font-size:14px}
 .billing button{border:0;background:none;border-radius:999px;padding:8px 18px;font:600 14px inherit;font-family:inherit;cursor:pointer;color:var(--dim)}
 .billing button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px #0002}
 .billing small{color:#0f9d58;font-weight:700;margin-left:6px}
+.checkout-test{position:relative;z-index:60;background:#fde68a;color:#3b2f00;text-align:center;font:600 14px/1.4 inherit;font-family:inherit;padding:8px 16px}
+dialog.checkout-thanks{border:0;border-radius:20px;padding:28px 30px;max-width:440px;box-shadow:0 30px 80px #0005;font-family:inherit;color:var(--ink)}
+dialog.checkout-thanks::backdrop{background:#0b0c1099}
+dialog.checkout-thanks h3{margin:0 0 10px;font-size:24px}
+dialog.checkout-thanks p{margin:0 0 12px;color:var(--dim);line-height:1.55}
+dialog.checkout-thanks p b{color:var(--ink)}
+dialog.checkout-thanks .test{color:#8a6100;font-weight:600}
+dialog.checkout-thanks form{margin:18px 0 0;text-align:right}
 .tiers{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:26px}
 .tier{background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px 22px;display:flex;flex-direction:column;position:relative}
 .tier.hot{border:2px solid transparent;background:linear-gradient(#fff,#fff) padding-box,var(--grad) border-box;box-shadow:0 20px 50px color-mix(in srgb,var(--a) 18%,transparent)}
@@ -411,15 +419,15 @@ document.addEventListener('grabassistant:save', e =&gt;
     <div class="tier"><h3>Starter</h3><div class="for">One product on one domain, under your brand.</div>
       <div class="price" data-year="$249" data-month="$25">$249<small data-year="/year" data-month="/month">/year</small></div><div class="sub">1 product, 1 domain</div>
       <ul><li>White label: no badge or name</li><li>Full theming, including <code>auto</code></li><li>Pictures and markup</li><li>Works in every major browser</li><li class="no">Video recording</li></ul>
-      <a class="btn ghost" href="mailto:jonathan@grabass.app?subject=Founding%20spot%3A%20Starter">Reserve Starter</a></div>
+      <a class="btn ghost" data-plan="starter" href="mailto:jonathan@grabass.app?subject=Founding%20spot%3A%20Starter">Reserve Starter</a></div>
     <div class="tier hot"><span class="tag">Most teams</span><h3>Pro</h3><div class="for">One product, your brand, and video.</div>
       <div class="price" data-year="$590" data-month="$59">$590<small data-year="/year" data-month="/month">/year</small></div><div class="sub">1 product, up to 3 domains</div>
       <ul><li>Everything in Starter</li><li>Narrated video, white label</li><li>The capture packet: page, browser, your context, every mark as data</li><li>Console and network diagnostics (opt-in)</li><li>Email support</li></ul>
-      <a class="btn primary" href="mailto:jonathan@grabass.app?subject=Founding%20spot%3A%20Pro">Reserve Pro</a></div>
+      <a class="btn primary" data-plan="pro" href="mailto:jonathan@grabass.app?subject=Founding%20spot%3A%20Pro">Reserve Pro</a></div>
     <div class="tier"><h3>Business</h3><div class="for">Several products, or your own copy of the script.</div>
       <div class="price" data-year="$1,490" data-month="$149">$1,490<small data-year="/year" data-month="/month">/year</small></div><div class="sub">up to 5 products, 25 domains</div>
       <ul><li>Everything in Pro</li><li>Host the script yourself</li><li>Help with security reviews</li><li>Priority email support</li></ul>
-      <a class="btn ghost" href="mailto:jonathan@grabass.app?subject=Founding%20spot%3A%20Business">Reserve Business</a></div>
+      <a class="btn ghost" data-plan="business" href="mailto:jonathan@grabass.app?subject=Founding%20spot%3A%20Business">Reserve Business</a></div>
   </div>
   <div class="enterprise"><b>Enterprise</b><span>A platform reselling it, unlimited products and domains, your customers' own brands, or a contract and invoicing of your own.</span><a class="btn ghost" href="mailto:jonathan@grabass.app?subject=Grab%20Assistant%20Enterprise">Talk to us</a></div>
   <p class="cmp">Prices in US dollars. Sales tax and VAT are worked out at checkout. One support back-and-forth costs more than a month of Pro.</p>
@@ -644,4 +652,5 @@ apply();
     }
   });
 </script>
+<script src="checkout.js"></script>
 </body></html>
