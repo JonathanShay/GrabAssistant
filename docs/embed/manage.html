@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<link rel="icon" href="https://grabass.app/grab-assistant-icon.png">
+<title>Your license · Grab Assistant</title>
+<!-- The customer's own page for their license: the link in their key's email (#key=…&code=…; after #, so it never
+     reaches a server's logs). Shows the plan and key, and sets the license's domains through grabass.app/api/manage. -->
+<style>
+:root{--ink:#14151a;--dim:#5b5f6b;--faint:#8a8e99;--line:#e4e6eb;--bg:#fbfbfd;--card:#fff;--a:#5c6eff;--b:#a855f7;--grad:linear-gradient(90deg,var(--a),var(--b));--dark:#0e0f14;--ok:#0f9d58;--bad:#d93025}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--a)}
+code,pre,.mono{font:13.5px/1.6 Consolas,"Cascadia Mono",monospace}
+nav{background:var(--dark);color:#e9eaf0}
+nav .wrap{max-width:760px;margin:0 auto;padding:0 24px;height:62px;display:flex;align-items:center}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;color:#fff;text-decoration:none;font-size:16.5px}
+.logo img{border-radius:8px}
+main{max-width:760px;margin:0 auto;padding:40px 24px 80px}
+h1{font-size:32px;line-height:1.2;letter-spacing:-.02em;margin:0 0 6px}
+.sub{color:var(--dim);margin:0 0 28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px 26px;margin:0 0 18px}
+.card h2{font-size:17px;margin:0 0 4px}
+.card p.hint{color:var(--dim);font-size:14.5px;margin:0 0 14px}
+.plan{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pill{background:var(--grad);color:#fff;font-weight:700;font-size:13px;border-radius:999px;padding:4px 12px}
+.state{font-weight:600}
+.state.on{color:var(--ok)} .state.off{color:var(--bad)}
+.row{display:flex;gap:10px;align-items:center}
+.box{flex:1;min-width:0;background:#f3f4f8;border-radius:10px;padding:10px 14px;overflow-x:auto;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:10px 18px;font:600 14.5px/1 inherit;font-family:inherit;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.primary{background:var(--grad);color:#fff;box-shadow:0 8px 24px color-mix(in srgb,var(--a) 30%,transparent)}
+.btn.primary:disabled{opacity:.55;cursor:default;box-shadow:none}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.ghost:hover{border-color:var(--faint)}
+.btn.link{background:none;color:var(--a);padding:6px 0}
+.domains{display:grid;gap:10px;margin:0 0 14px}
+.domains input{width:100%;font:15px/1.4 inherit;font-family:inherit;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.domains input:focus{outline:2px solid color-mix(in srgb,var(--a) 50%,transparent);border-color:var(--a)}
+.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.msg{font-size:14.5px}
+.msg.ok{color:var(--ok)} .msg.bad{color:var(--bad)}
+.err{border-color:#f3c0bb;background:#fff7f6}
+.small{color:var(--dim);font-size:14px;margin:6px 0 0}
+[hidden]{display:none!important}
+</style>
+</head><body>
+<nav><div class="wrap"><a class="logo" href="https://embed.grabass.app/"><img src="https://grabass.app/grab-assistant-icon.png" alt="" width="28" height="28">Grab Assistant</a></div></nav>
+<main>
+  <h1>Your license</h1>
+  <p class="sub" id="lead">Loading…</p>
+
+  <div class="card err" id="broken" hidden><h2>This link doesn't work</h2><p class="hint" id="broken-text"></p></div>
+
+  <div id="view" hidden>
+    <div class="card">
+      <div class="plan"><span class="pill" id="plan"></span><span class="state" id="state"></span></div>
+      <p class="small" id="paid"></p>
+    </div>
+
+    <div class="card">
+      <h2>Your key</h2>
+      <p class="hint">It sits in your pages: it only works on your domains, so it isn't a secret.</p>
+      <div class="row"><div class="box mono" id="key"></div><button class="btn ghost" data-copy="key">Copy</button></div>
+      <h2 style="margin-top:20px">The line to add</h2>
+      <p class="hint">Just before <code>&lt;/body&gt;</code> on each page. Every option: <a href="https://embed.grabass.app/#install">embed.grabass.app</a>.</p>
+      <div class="row"><div class="box mono" id="tag"></div><button class="btn ghost" data-copy="tag">Copy</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Your domains</h2>
+      <p class="hint" id="domains-hint"></p>
+      <form id="form" novalidate>
+        <div class="domains" id="domains"></div>
+        <div class="actions">
+          <button class="btn primary" id="save" type="submit">Save</button>
+          <button class="btn link" id="more" type="button">Add another</button>
+          <span class="msg" id="msg" role="status"></span>
+        </div>
+      </form>
+    </div>
+
+    <p class="small">Invoices, your card or canceling: use the link in your Paddle receipt. Questions:
+      <a href="mailto:assist@grabass.app">assist@grabass.app</a>.</p>
+  </div>
+</main>
+<script>
+(() => {
+  const API = 'https://grabass.app/api/manage';
+  const $ = id => document.getElementById(id);
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const key = hash.get('key') || '', code = hash.get('code') || '';
+  let lic = null;
+
+  const day = iso => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  function broken(text) {
+    $('lead').hidden = true;
+    $('broken-text').innerHTML = '';
+    $('broken-text').append(text, ' ', Object.assign(document.createElement('a'), { href: 'mailto:assist@grabass.app', textContent: 'assist@grabass.app' }), '.');
+    $('broken').hidden = false;
+  }
+
+  /** One row per domain, plus an empty one to add, up to the plan's limit. */
+  function rows(domains) {
+    const box = $('domains');
+    box.innerHTML = '';
+    const n = Math.min(lic.domains_limit, Math.max(domains.length + 1, 1));
+    for (let i = 0; i < n; i++) box.append(input(domains[i] || ''));
+    $('more').hidden = n >= lic.domains_limit;
+  }
+  function input(value) {
+    const i = document.createElement('input');
+    i.type = 'text'; i.value = value; i.placeholder = 'app.example.com'; i.autocomplete = 'off'; i.spellcheck = false;
+    i.setAttribute('aria-label', 'Domain');
+    i.addEventListener('input', () => say(''));
+    return i;
+  }
+  function say(text, kind = '') { const m = $('msg'); m.textContent = text; m.className = 'msg ' + kind; }
+
+  function show(data) {
+    lic = data;
+    $('lead').textContent = `${data.plan} license for Grab Assistant in your app.`;
+    $('plan').textContent = data.plan;
+    const live = data.status === 'active' || data.status === 'trialing' || data.tier === 'house';
+    $('state').textContent = live ? 'Active' : data.status === 'past_due' ? 'Payment due' : data.status === 'canceled' ? 'Canceled' : data.status;
+    $('state').className = 'state ' + (live ? 'on' : 'off');
+    $('paid').textContent = data.paid_through
+      ? (data.status === 'canceled' ? `Paid through ${day(data.paid_through)}; it won't renew.` : `Paid through ${day(data.paid_through)}, renewing automatically.`)
+      : '';
+    $('key').textContent = data.key;
+    $('tag').textContent = `<script src="https://grabass.app/embed.js" data-key="${data.key}" defer><\/script>`;
+    $('domains-hint').textContent = `Up to ${data.domains_limit} for ${data.plan}. Each one covers its subdomains: example.com covers app.example.com. Until you set one, the key works on localhost, 127.0.0.1 and *.local.`;
+    rows(data.domains);
+    $('view').hidden = false;
+  }
+
+  for (const b of document.querySelectorAll('[data-copy]')) b.addEventListener('click', async () => {
+    await navigator.clipboard.writeText($(b.dataset.copy).textContent);
+    const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1500);
+  });
+  $('more').addEventListener('click', () => {
+    const box = $('domains');
+    if (box.children.length < lic.domains_limit) { const i = input(''); box.append(i); i.focus(); }
+    $('more').hidden = box.children.length >= lic.domains_limit;
+  });
+  $('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const domains = [...$('domains').querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
+    $('save').disabled = true; say('Saving…');
+    try {
+      const r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, code, domains }) });
+      const data = await r.json();
+      if (!r.ok) { say(data.error || 'That didn’t save. Try again.', 'bad'); return; }
+      show(data);
+      say(data.domains.length ? 'Saved. It works on these now.' : 'Saved. No domains: it works only on localhost and the like.', 'ok');
+    } catch { say('Couldn’t reach grabass.app. Check your connection and try again.', 'bad'); }
+    finally { $('save').disabled = false; }
+  });
+
+  if (!key || !code) { broken('This page needs the link from your license key’s email. Find that email, or write to'); return; }
+  fetch(`${API}?key=${encodeURIComponent(key)}&code=${encodeURIComponent(code)}`)
+    .then(async r => { const data = await r.json(); if (!r.ok) throw new Error(data.error); show(data); })
+    .catch(e => broken((e.message && !/fetch/i.test(e.message) ? e.message.replace(/\.?$/, '') : 'Couldn’t reach grabass.app. Try again in a moment, or write to') + (e.message && !/fetch/i.test(e.message) ? '. Or write to' : '')));
+})();
+</script>
+</body></html>

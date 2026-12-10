@@ -84,9 +84,9 @@
     const d = document.createElement('dialog');
     d.className = 'checkout-thanks';
     d.innerHTML = `<h3>Thank you!</h3>
-      <p>Your plan is paid for. We'll email your licence key${email ? ` to <b></b>` : ''} within one business day, with the
-      one line to add to your site.</p>
-      <p>Reply to that email with the website addresses (domains) to use it on.</p>
+      <p>Your plan is paid for. Your license key is on its way by email${email ? ` to <b></b>` : ''}, with the one line to
+      add to your site.</p>
+      <p>The email has a link to set the website addresses (domains) to use it on.</p>
       ${env === 'sandbox' ? '<p class="test">Test checkout: nothing was charged.</p>' : ''}
       <form method="dialog"><button class="btn primary">Done</button></form>`;
     if (email) d.querySelector('b').textContent = email;
