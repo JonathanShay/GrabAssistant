@@ -1,39 +1,37 @@
 {
   "windows": {
-    "version": "1.2.4",
-    "name": "Smaller Package, Same Delivery",
-    "date": "2026-12-09",
+    "version": "1.2.5",
+    "name": "You Didn't Wait for Me?",
+    "date": "2026-12-10",
     "notes": [
-      "Smaller updates – on a PC that already has .NET 8 or later, updates are a 1.6 MB download instead of 69 MB.",
-      "The Starred count – History's Starred tab counts a capture the moment you star it.",
-      "One editor window – switch it on (Settings in the tray menu) and every capture joins the window that's already open."
+      "Wait for Start – choose the area to record, set everything up, then press Start (or the record shortcut again). No more racing the 3, 2, 1.",
+      "Your choice – rather it started at once? Switch off Wait for Start before recording (Settings in the tray menu)."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.2.4",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.2.5",
     "full": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.4/GrabAssistant.exe",
-      "sha256": "57B8F93A05C8C17B5A2A725B9D7EC487E596C1E5B5AC05B6CD2FDAB357B42E21",
-      "size": 72291097
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.5/GrabAssistant.exe",
+      "sha256": "05FCB12056E9E2D5E6C3BA67827EA72FC9B2F1D560E68BA451DA6F2F2322DDA6",
+      "size": 72293329
     },
     "lite": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.4/GrabAssistant-lite.exe",
-      "sha256": "4F818BFFEAF718A0A73403CB10EF692869B1757D7C82EC0E1A6B96C5605D1209",
-      "size": 1713305
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.5/GrabAssistant-lite.exe",
+      "sha256": "FD60BBA52C99DBB2A74B0F67146BEA6E63BD987D1F5A46B12C01D8029E319573",
+      "size": 1721497
     }
   },
   "mac": {
-    "version": "1.2.4",
-    "name": "Smaller Package, Same Delivery",
-    "date": "2026-12-09",
+    "version": "1.2.5",
+    "name": "You Didn't Wait for Me?",
+    "date": "2026-12-10",
     "notes": [
-      "One editor window – switch it on (Settings in the menu) and every capture joins the window that's already open.",
-      "The Starred count – History's Starred tab counts a capture the moment you star it.",
-      "Capturing on macOS 26 – no more permission message on every capture when Screen Recording is already on."
+      "Wait for Start – choose the area to record, set everything up, then press Start (or the record shortcut again). No more racing the 3, 2, 1.",
+      "Your choice – rather it started at once? Switch off Wait for Start Before Recording (Settings in the menu)."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.2.4",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.2.5",
     "dmg": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.4/GrabAssistant-1.2.4.dmg",
-      "sha256": "EEBB93A6DC484EE70D4B337F1D3F0CC4877AE1E111A0F36B38AF0E2C3D3D70AB",
-      "size": 2773444
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.5/GrabAssistant-1.2.5.dmg",
+      "sha256": "D5A3891898E4106359D2E90C9D7991DAFA4DB271787C1B116267BACFB625DCDB",
+      "size": 2793342
     }
   }
 }
