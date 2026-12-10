@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grab Assistant for Mac: screenshots with a little attitude</title>
+<meta name="description" content="A free menu-bar app for capturing, marking up and sharing screenshots and narrated screen recordings on your Mac. Control-Option-S, drag, mark it up, ⌘C.">
+<meta property="og:title" content="Grab Assistant for Mac"><meta property="og:description" content="Capture, mark up and share screenshots in seconds. Free, from the menu bar.">
+<meta property="og:image" content="https://mac.grabass.app/img/editor.png">
+<link rel="icon" href="icon.png"><link rel="stylesheet" href="site.css">
+<style>
+  body { --a: #ff7a59; --b: #e9407a; --bg: #fffaf7; --line: #f1e4dc; --font: -apple-system, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --nav-bg: #fffaf7; --dark: #1a1012; }
+  .hero { background:
+      radial-gradient(800px 480px at 12% 0%, #ffd9c4, transparent 65%),
+      radial-gradient(760px 460px at 92% 8%, #ffd0e0, transparent 62%),
+      radial-gradient(900px 500px at 50% 100%, #ffe8d6, transparent 70%), #fffaf7; }
+  .hero h1 { color: #241a1c; }
+  .menubar { display: flex; align-items: center; gap: 18px; height: 34px; padding: 0 16px; margin: 0 auto 26px; width: min(760px, 100%); border-radius: 12px;
+    background: #ffffffb0; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 10px 30px -12px #b4583d40, 0 0 0 1px #00000008; font-size: 13.5px; color: #3b2f31; }
+  .menubar b { font-weight: 700; } .menubar .sp { flex: 1; }
+  .menubar .me { width: 22px; height: 22px; border-radius: 6px; box-shadow: 0 0 0 3px #ff7a5933; animation: glow 2.8s infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 6px #ff7a5922; } }
+  .peach-band { background: linear-gradient(160deg, #fff1e8, #ffe6ef); }
+  .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px; margin-top: 50px; }
+  .bento > div { background: #fff; border-radius: 26px; padding: 26px; box-shadow: 0 20px 50px -30px #b4583d55; border: 1px solid #f3e3da; overflow: hidden; }
+  .bento .w3 { grid-column: span 3; } .bento .w2 { grid-column: span 2; } .bento .w4 { grid-column: span 4; }
+  .bento h3 { font-size: 21px; } .bento p { color: var(--dim); margin: 0 0 18px; font-size: 15.5px; }
+  .bento img { border-radius: 14px; box-shadow: 0 12px 30px -14px #0004; }
+  @media (max-width: 960px) { .bento { grid-template-columns: 1fr; } .bento > div { grid-column: auto !important; } }
+</style></head>
+<body data-platform="mac">
+<div class="elsewhere">On <span data-for>Windows</span>? <a href="https://windows.grabass.app/">Grab Assistant is there too →</a></div>
+<nav class="top"><div class="wrap">
+  <a class="brand" href="#top"><img src="icon.png" alt=""><span>Grab Assistant</span></a>
+  <div class="switch" aria-label="Grab Assistant for">
+    <a href="https://windows.grabass.app/">Windows</a><a href="https://mac.grabass.app/" aria-current="page">Mac</a><a href="https://web.grabass.app/">Web</a><a href="https://embed.grabass.app/">Your app</a>
+  </div>
+  <span class="spacer"></span>
+  <div class="links"><a href="#markup">Mark up</a><a href="#record">Record</a><a href="#history">History</a><a href="#faq">FAQ</a></div>
+  <a class="btn primary small" href="#download">Download</a>
+</div></nav>
+
+<header class="hero" id="top"><div class="wrap">
+  <span class="tag"><img src="icon.png" alt="">Free for Mac · Don't get caught with your pants down</span>
+  <h1>Screenshots, with a <span class="grad-text">little attitude.</span></h1>
+  <p class="sub">Grab Assistant lives in your menu bar. Press <span class="keys"><span class="kbd">⌃</span><span class="kbd">⌥</span><span class="kbd">S</span></span>, drag, draw an arrow, <span class="keys"><span class="kbd">⌘</span><span class="kbd">C</span></span>. Done before you lose your train of thought.</p>
+  <div class="ctas">
+    <a class="btn primary" href="https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.4/GrabAssistant-1.2.4.dmg" data-ga-href="mac.dmg.url">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+      <span class="btn-col">Download for Mac<span class="sub">Version <span data-ga="mac.version">1.2.4</span> · <span data-ga-size="mac.dmg.size">2.8 MB</span> · free</span></span></a>
+    <a class="btn ghost" href="#markup">See what it does</a>
+  </div>
+  <div class="meta">macOS 14 Sonoma or later · Apple silicon · updates itself</div>
+  <div class="stage">
+    <div class="menubar" aria-hidden="true"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span class="sp"></span><img class="me" src="icon.png" alt=""><span>Wi-Fi</span><span>Tue 9:41</span></div>
+    <div class="float one"><span class="keys pressing"><span class="kbd">⌃</span><span class="kbd">⌥</span><span class="kbd">S</span></span></div>
+    <div class="float two">✓ Copied · paste it anywhere</div>
+    <div class="window" style="transform:none;background:transparent;box-shadow:0 50px 100px -30px #7a2c3a55"><img src="img/editor.png" alt="The Grab Assistant editor on a Mac: a report marked up with a box, numbered steps, a highlight, an arrow, blur and the words Click Export first" width="2600" height="1640" style="border-radius:14px"></div>
+  </div>
+</div></header>
+
+<section id="how"><div class="wrap">
+  <p class="eyebrow">Grab · Mark · Paste</p>
+  <h2>macOS takes the picture.<br>Grab Assistant makes the point.</h2>
+  <p class="lede">The built-in screenshot is great until you need an arrow, a number or a blur. Then it's Preview, Markup, Save, Find, Drag. Grab Assistant does it all in one go.</p>
+  <div class="steps">
+    <div class="step reveal"><span class="n">01 · GRAB</span><h3>From the menu bar</h3><p>Drag around anything, or click a window to take all of it. The screen freezes the moment you press the keys.</p>
+      <span class="keys"><span class="kbd">⌃</span><span class="kbd">⌥</span><span class="kbd">S</span></span></div>
+    <div class="step reveal"><span class="n">02 · MARK</span><h3>One key per tool</h3><p>Arrows, boxes, numbered steps, highlights, text and blur. Pinch to zoom. Everything stays editable.</p>
+      <span class="keys"><span class="kbd">A</span><span class="kbd">R</span><span class="kbd">N</span><span class="kbd">B</span></span></div>
+    <div class="step reveal"><span class="n">03 · PASTE</span><h3>Into anything</h3><p>Slack, Mail, Messages, Notion. Or drag it in as a file. It's saved to Pictures either way.</p>
+      <span class="keys"><span class="kbd">⌘</span><span class="kbd">C</span></span></div>
+  </div>
+</div></section>
+
+<section id="markup" class="peach-band"><div class="wrap">
+  <div class="feature reveal">
+    <div class="media"><img class="shot" src="img/markup.gif" alt="Marking up a screenshot on a Mac" loading="lazy"></div>
+    <div>
+      <p class="eyebrow">Mark it up</p>
+      <h2>Point, number, blur.</h2>
+      <p>Draw it, then move it, resize it, recolour it or delete it. ⌘Z goes all the way back.</p>
+      <ul>
+        <li><span><b>Numbered steps</b> that count themselves.</span></li>
+        <li><span><b>Blur</b> the account number before it goes in the channel.</span></li>
+        <li><span><b>A magnifier</b> with the exact pixel colour while you select.</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="tools reveal" aria-label="The tool keys">
+    <div class="tool" data-key="a"><span class="kbd">A</span><span>Arrow<small>⇧ snaps to 45°</small></span></div>
+    <div class="tool" data-key="r"><span class="kbd">R</span><span>Box</span></div>
+    <div class="tool" data-key="e"><span class="kbd">E</span><span>Ellipse</span></div>
+    <div class="tool" data-key="l"><span class="kbd">L</span><span>Line</span></div>
+    <div class="tool" data-key="p"><span class="kbd">P</span><span>Pen</span></div>
+    <div class="tool" data-key="h"><span class="kbd">H</span><span>Highlight</span></div>
+    <div class="tool" data-key="t"><span class="kbd">T</span><span>Text</span></div>
+    <div class="tool" data-key="n"><span class="kbd">N</span><span>Steps<small>1, 2, 3…</small></span></div>
+    <div class="tool" data-key="b"><span class="kbd">B</span><span>Blur</span></div>
+    <div class="tool" data-key="c"><span class="kbd">C</span><span>Crop</span></div>
+    <div class="tool" data-key="v"><span class="kbd">V</span><span>Select</span></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="eyebrow">All the ways to grab</p>
+  <h2>Made for how you actually work.</h2>
+  <div class="bento">
+    <div class="w3 reveal"><h3>One editor window</h3><p>Every capture joins the window that's open, with thumbnails along the bottom. ⌃Tab between them.</p><img src="img/one-window.gif" alt="Captures joining one editor window, with thumbnails" loading="lazy"></div>
+    <div class="w3 reveal"><h3>Capture in 3 seconds</h3><p>For the menu that closes the moment you click away. The countdown never ends up in the picture.</p><img src="img/countdown-capture.gif" alt="A 3, 2, 1 countdown, then the screen freezes" loading="lazy"></div>
+    <div class="w4 reveal"><h3>Just the picture</h3><p><span class="keys"><span class="kbd">⌃</span><span class="kbd">⌥</span><span class="kbd">⇧</span><span class="kbd">S</span></span> goes straight to the clipboard. Click <b>Edit</b> before the notice fades if you change your mind.</p><img class="corner" src="img/clipboard-toast.gif" alt="The Copied to clipboard notice, then Edit opens the editor" loading="lazy"></div>
+    <div class="w2 reveal"><h3>Stays on your Mac</h3><p>No account. It only goes online to check for updates, or when you send me a wish. Captures never leave unless you attach one.</p><div style="font-size:64px;line-height:1">🔒</div></div>
+  </div>
+</div></section>
+
+<section id="record" style="background:#1a1012;color:#fbeff0" class="dark"><div class="wrap">
+  <div class="feature reveal">
+    <div class="media"><img class="shot" src="img/video-edit.png" alt="Editing a recording on a Mac: tools, a timeline, a sound lane and tracks for each mark" loading="lazy"></div>
+    <div>
+      <p class="eyebrow">Record and narrate</p>
+      <h2>Talk them through it.</h2>
+      <p><span class="keys"><span class="kbd">⌃</span><span class="kbd">⌥</span><span class="kbd">R</span></span>, pick an area, 3, 2, 1. A silent GIF, or with the microphone on, an MP4 with your voice.</p>
+      <ul>
+        <li><span><b>Trim, cut and restore</b> on a timeline of thumbnails.</span></li>
+        <li><span><b>Mute</b> the notification ding, or <b>re-narrate</b> just the line you fluffed.</span></li>
+        <li><span><b>Draw while it plays.</b> Each mark gets its own track, so it shows right on cue.</span></li>
+        <li><span><b>Markers</b> while you record, to jump back to later.</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="feature flip reveal">
+    <div class="media"><img class="shot" src="img/narrate.png" alt="Re-narrating a recording from a chosen point" loading="lazy"></div>
+    <div>
+      <p class="eyebrow">Narrate afterwards</p>
+      <h2>Fluffed a line? Redo just that bit.</h2>
+      <p>Put the playhead before it, press <b>Re-narrate</b> and choose <b>From here</b>. Only what you talk over is replaced. Works on recordings you made without sound, too. Narration needs macOS 15 or later.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="history"><div class="wrap">
+  <div class="feature reveal">
+    <div class="media"><img class="shot" src="img/history.gif" alt="History on a Mac: searching sync finds the captures with that word, then Quick Look" loading="lazy"></div>
+    <div>
+      <p class="eyebrow">History</p>
+      <h2>Search your screenshots by what's in them.</h2>
+      <p>Type a word and History finds every capture with that word in it. It reads the text right on your Mac. Or type "yesterday", or "December".</p>
+      <ul>
+        <li><span><b>Space</b> for Quick Look, arrows to flick through.</span></li>
+        <li><span><b>Star</b> the keepers; they're never tidied away.</span></li>
+        <li><span><b>Keeps your disk tidy</b>: set a maximum, and old ones go to the Trash, never gone for good.</span></li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section id="shortcuts" class="peach-band"><div class="wrap">
+  <p class="eyebrow">Shortcuts</p>
+  <h2>Five shortcuts. Change any of them.</h2>
+  <div class="shortcuts">
+    <div>Capture <span class="keys"><span class="kbd">⌃</span><span class="kbd">⌥</span><span class="kbd">S</span></span></div>
+    <div>Straight to the clipboard <span class="keys"><span class="kbd">⌃</span><span class="kbd">⌥</span><span class="kbd">⇧</span><span class="kbd">S</span></span></div>
+    <div>Record the screen <span class="keys"><span class="kbd">⌃</span><span class="kbd">⌥</span><span class="kbd">R</span></span></div>
+    <div>Marker while recording <span class="keys"><span class="kbd">⌃</span><span class="kbd">⌥</span><span class="kbd">M</span></span></div>
+    <div>Open History <span class="keys"><span class="kbd">⌃</span><span class="kbd">⌥</span><span class="kbd">H</span></span></div>
+    <div>Copy and close <span class="keys"><span class="kbd">⌘</span><span class="kbd">⇧</span><span class="kbd">C</span></span></div>
+  </div>
+</div></section>
+
+<section class="download" id="download"><div class="wrap">
+  <p class="eyebrow">Download</p>
+  <h2>Free. In your menu bar in a minute.</h2>
+  <p class="lede" style="margin:0 auto">No account, no subscription. If it saves you time, <a href="https://ko-fi.com/jonathanshay">pay what you think it's worth</a>.</p>
+  <div class="dl-card reveal">
+    <a class="btn primary" href="https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.2.4/GrabAssistant-1.2.4.dmg" data-ga-href="mac.dmg.url">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+      Download the disk image</a>
+    <p class="ver">Version <b data-ga="mac.version">1.2.4</b>, “<span data-ga="mac.name">Smaller Package, Same Delivery</span>” · <span data-ga="mac.date">December 9, 2026</span> · <span data-ga-size="mac.dmg.size">2.8 MB</span></p>
+    <div class="sha">SHA-256 <span data-ga="mac.dmg.sha256">EEBB93A6DC484EE70D4B337F1D3F0CC4877AE1E111A0F36B38AF0E2C3D3D70AB</span></div>
+    <div class="alt">macOS 14 Sonoma or later, on Apple silicon (M1 and newer). Narrating recordings needs macOS 15.</div>
+  </div>
+  <ol class="install">
+    <li><span><b>Open the disk image</b> and drag Grab Assistant onto Applications.</span></li>
+    <li><span><b>Open it.</b> The first time, macOS says it can't check Grab Assistant is safe, because I haven't had it signed by Apple, not because anything is wrong with it. Click <b>Done</b> (not Move to Trash).</span></li>
+    <li><span><b>System Settings → Privacy &amp; Security.</b> Scroll to Security and click <b>Open Anyway</b> next to Grab Assistant. You only do this once.</span></li>
+    <li><span><b>Allow Screen Recording</b> the first time you capture, then quit Grab Assistant from its menu-bar icon and open it again. It keeps the permission through every update.</span></li>
+  </ol>
+  <p class="note">Comfortable in Terminal? <code>xattr -dr com.apple.quarantine "/Applications/Grab Assistant.app"</code> does the same as Open Anyway. Older versions are on <a href="https://github.com/JonathanShay/GrabAssistant/releases">GitHub</a>.</p>
+</div></section>
+
+<section id="faq" style="padding-top:0"><div class="wrap">
+  <h2 style="text-align:center">Questions</h2>
+  <div class="faq">
+    <details open><summary>Is it really free?</summary><p>Yes, and it stays free. <b>About Grab Assistant</b> has a <b>Chip in</b> button if it saves you time, or there's <a href="https://ko-fi.com/jonathanshay">Ko-fi</a>.</p></details>
+    <details><summary>Why does macOS warn me about it?</summary><p>It isn't signed by Apple, which needs a paid Apple developer account. Every release lists its SHA-256 above and on GitHub, so you can check the file is exactly the one published (<code>shasum -a 256</code> in Terminal). From 1.2.0 it's signed with its own certificate, so macOS keeps the Screen Recording permission through updates.</p></details>
+    <details><summary>Does it work on Intel Macs?</summary><p>Not at the moment: it's built for Apple silicon (M1 and newer).</p></details>
+    <details><summary>Does it send my screenshots anywhere?</summary><p>No. It looks for updates on GitHub once a day, and sends a wish or a problem only when you press Send, with a picture only if you attach one.</p></details>
+    <details><summary>Where do captures go?</summary><p><code>Pictures/Grab Assistant</code>. Rather they didn't sync to iCloud? Choose another folder under <b>Settings → Storage</b>.</p></details>
+    <details><summary>How do I uninstall it?</summary><p>Quit it from its menu-bar icon and drag it from Applications to the Trash. Your captures and settings stay put.</p></details>
+  </div>
+</div></section>
+
+<section class="end"><div class="wrap">
+  <h2>Show, don't type.</h2>
+  <p>Free for Mac. On Windows, or can't install anything? There's a version for that too.</p>
+  <div class="ctas"><a class="btn primary" href="#download">Download for Mac</a><a class="btn ghost" href="https://windows.grabass.app/">Windows</a><a class="btn ghost" href="https://web.grabass.app/">In your browser</a></div>
+</div></section>
+
+<footer><div class="wrap">
+  <div><a class="brand" href="#top"><img src="icon.png" alt=""><span>Grab Assistant</span></a>Capture any part of your screen, mark it up and share it. Made by one person who sends a lot of screenshots.</div>
+  <div><h4>Get it</h4><a href="https://windows.grabass.app/">Windows</a><a href="https://mac.grabass.app/">Mac</a><a href="https://web.grabass.app/">Web</a><a href="https://embed.grabass.app/">In your own app</a></div>
+  <div><h4>Learn</h4><a href="https://grabass.app/guide/">The full guide</a><a href="https://github.com/JonathanShay/GrabAssistant/releases">All versions</a><a href="https://ko-fi.com/jonathanshay">Pay what it's worth</a></div>
+  <div><h4>Talk to me</h4><a href="mailto:hello@grabass.app">hello@grabass.app</a><a href="mailto:assist@grabass.app">assist@grabass.app</a></div>
+  <div class="fine"><span>© Grab Assistant</span><span>Don't get caught with your pants down.</span></div>
+</div></footer>
+<script src="site.js" defer></script>
+</body></html>

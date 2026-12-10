@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grab Assistant for Windows: capture, mark up and share screenshots in seconds</title>
+<meta name="description" content="A free screenshot and screen-recording tool for Windows. Press Ctrl+Alt+S, drag, mark it up, paste. Narrated recordings, History you can search by the words in your pictures, and nothing leaves your PC.">
+<meta property="og:title" content="Grab Assistant for Windows"><meta property="og:description" content="Capture, mark up and share screenshots in seconds. Free.">
+<meta property="og:image" content="https://windows.grabass.app/img/editor.png">
+<link rel="icon" href="icon.png"><link rel="stylesheet" href="site.css">
+<style>
+  body { --a: #3b82f6; --b: #8b5cf6; --dark: #090b14; --nav-bg: #0b0e1a; --nav-alpha: 94%; --nav-ink: #e9ebf5; --nav-pill: #ffffff; --nav-pill-ink: #0b0e1a; }
+  .hero { color: #f2f4fb; background:
+      radial-gradient(1100px 600px at 18% -10%, #2b4dff55, transparent 60%),
+      radial-gradient(900px 520px at 90% 0%, #a855f744, transparent 60%),
+      radial-gradient(700px 500px at 50% 110%, #0ea5e933, transparent 70%), #090b14; }
+  .hero h1 .soft { color: #8b93b5; }
+  .hero::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image: radial-gradient(#ffffff14 1px, transparent 1px); background-size: 26px 26px; mask-image: linear-gradient(#000, transparent 70%); -webkit-mask-image: linear-gradient(#000, transparent 70%); }
+  .hero .stage { padding-bottom: 0; }
+  .hero .stage .window { border-radius: 14px 14px 0 0; }
+  .dark-band { background: #090b14; color: #eef0f8; }
+  .dark-band .lede { color: #a3a8c0; }
+  .wingrid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 50px; }
+  .wingrid figure { margin: 0; background: #ffffff07; border: 1px solid #ffffff12; border-radius: 22px; padding: 22px; }
+  .wingrid figcaption { color: #a3a8c0; font-size: 15.5px; margin-top: 16px; } .wingrid figcaption b { color: #fff; display: block; font-size: 18px; margin-bottom: 4px; }
+  .wingrid img { border-radius: 12px; }
+  @media (max-width: 960px) { .wingrid { grid-template-columns: 1fr; } }
+</style></head>
+<body data-platform="windows">
+<div class="elsewhere">On <span data-for>a Mac</span>? <a href="https://mac.grabass.app/">Grab Assistant is there too →</a></div>
+<nav class="top"><div class="wrap">
+  <a class="brand" href="#top"><img src="icon.png" alt=""><span>Grab Assistant</span></a>
+  <div class="switch" aria-label="Grab Assistant for">
+    <a href="https://windows.grabass.app/" aria-current="page">Windows</a><a href="https://mac.grabass.app/">Mac</a><a href="https://web.grabass.app/">Web</a><a href="https://embed.grabass.app/">Your app</a>
+  </div>
+  <span class="spacer"></span>
+  <div class="links"><a href="#markup">Mark up</a><a href="#record">Record</a><a href="#history">History</a><a href="#faq">FAQ</a></div>
+  <a class="btn primary small" href="#download">Download</a>
+</div></nav>
+
+<header class="hero dark" id="top"><div class="wrap">
+  <span class="tag"><img src="icon.png" alt="">Free for Windows · Don't get caught with your pants down</span>
+  <h1>The screenshot tool Windows <span class="grad-text">should have shipped with.</span></h1>
+  <p class="sub">Press a key, drag, point at what matters and paste it anywhere. Arrows, numbered steps, blur for the sensitive bits, and screen recordings with your voice. All in a few seconds, all on your PC.</p>
+  <div class="ctas">
+    <a class="btn primary" href="https://github.com/JonathanShay/GrabAssistant/releases/latest/download/GrabAssistant.exe" data-ga-href="windows.full.url">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10 4.5v7H3zm0 13 7 1v-7H3zm8 1.2 10 1.3v-8.5H11zM11 4.3 21 3v8.5H11z"/></svg>
+      <span class="btn-col">Download for Windows<span class="sub">Version <span data-ga="windows.version">1.2.4</span> · <span data-ga-size="windows.full.size">72 MB</span> · free</span></span></a>
+    <a class="btn ghost" href="#markup">See what it does</a>
+  </div>
+  <div class="meta">Windows, 64-bit · no admin rights needed · updates itself</div>
+  <div class="stage">
+    <div class="float one"><span class="keys pressing"><span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">S</span></span></div>
+    <div class="float two">✓ Copied · paste it anywhere</div>
+    <div class="window"><img src="img/editor.png" alt="The Grab Assistant editor on Windows: a report marked up with a box, numbered steps, a highlight, an arrow, a blurred account number and the words Click Export first" width="1858" height="1270"></div>
+  </div>
+</div></header>
+
+<section id="how"><div class="wrap">
+  <p class="eyebrow">Three seconds, start to finish</p>
+  <h2>Grab it. Mark it. Paste it.</h2>
+  <p class="lede">The Snipping Tool gets you a picture. Then you open something else to draw an arrow, and by then you've lost the thread. Grab Assistant keeps it all in one motion.</p>
+  <div class="steps">
+    <div class="step reveal"><span class="n">01 · GRAB</span><h3>Press the shortcut</h3><p>The screen freezes. Drag around anything, or click a window to take all of it. Every monitor, every scaling.</p>
+      <span class="keys"><span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">S</span></span></div>
+    <div class="step reveal"><span class="n">02 · MARK</span><h3>Point at what matters</h3><p>Arrows, boxes, numbered steps, highlights, text and blur. One key per tool, so you never reach for a menu.</p>
+      <span class="keys"><span class="kbd">A</span><span class="kbd">R</span><span class="kbd">N</span><span class="kbd">B</span></span></div>
+    <div class="step reveal"><span class="n">03 · PASTE</span><h3>Send it anywhere</h3><p>Copy it straight into Teams, Slack or Outlook, or drag it into a chat as a file. It's saved for you either way.</p>
+      <span class="keys"><span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">C</span></span></div>
+  </div>
+</div></section>
+
+<section id="markup" style="padding-top:0"><div class="wrap">
+  <div class="feature reveal">
+    <div class="media"><img class="shot" src="img/markup.gif" alt="Marking up a screenshot in Grab Assistant" loading="lazy"></div>
+    <div>
+      <p class="eyebrow">Mark it up</p>
+      <h2>Say it with an arrow.</h2>
+      <p>Every tool is one key away. Draw it, then move it, resize it, recolour it or delete it. Undo goes all the way back.</p>
+      <ul>
+        <li><span><b>Numbered steps</b> that count themselves: click, click, click.</span></li>
+        <li><span><b>Blur</b> account numbers, emails and faces before anyone sees them.</span></li>
+        <li><span><b>A magnifier</b> with the exact pixel colour while you select, for lining things up.</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="tools reveal" aria-label="The tool keys">
+    <div class="tool" data-key="a"><span class="kbd">A</span><span>Arrow<small>Shift snaps to 45°</small></span></div>
+    <div class="tool" data-key="r"><span class="kbd">R</span><span>Box<small>Shift for a square</small></span></div>
+    <div class="tool" data-key="e"><span class="kbd">E</span><span>Ellipse<small>Shift for a circle</small></span></div>
+    <div class="tool" data-key="l"><span class="kbd">L</span><span>Line</span></div>
+    <div class="tool" data-key="p"><span class="kbd">P</span><span>Pen</span></div>
+    <div class="tool" data-key="h"><span class="kbd">H</span><span>Highlight</span></div>
+    <div class="tool" data-key="t"><span class="kbd">T</span><span>Text</span></div>
+    <div class="tool" data-key="n"><span class="kbd">N</span><span>Steps<small>1, 2, 3…</small></span></div>
+    <div class="tool" data-key="b"><span class="kbd">B</span><span>Blur</span></div>
+    <div class="tool" data-key="c"><span class="kbd">C</span><span>Crop</span></div>
+    <div class="tool" data-key="v"><span class="kbd">V</span><span>Select</span></div>
+  </div>
+  <p class="note" style="text-align:center;margin-top:16px">Go on, press one of those keys.</p>
+</div></section>
+
+<section class="dark-band dark" id="capture"><div class="wrap">
+  <p class="eyebrow">Every way to grab</p>
+  <h2>For the menu that closes when you click away.</h2>
+  <p class="lede">Some things only exist while you're hovering. Grab Assistant has a way for each of them.</p>
+  <div class="wingrid">
+    <figure class="reveal"><img src="img/countdown-capture.gif" alt="Capture in 3 seconds: a big 3, 2, 1 counts down, then the screen freezes" loading="lazy">
+      <figcaption><b>Capture in 3 seconds</b>A see-through 3, 2, 1 on every screen, then it freezes. The countdown never ends up in the picture.</figcaption></figure>
+    <figure class="reveal"><img class="corner" src="img/clipboard-toast.gif" alt="The Copied to clipboard notice counting down, then Edit is clicked and the editor opens" loading="lazy">
+      <figcaption><b>Just the picture</b><span class="keys"><span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">Shift</span><span class="plus">+</span><span class="kbd">S</span></span> goes straight to the clipboard. Changed your mind? Click Edit before the notice fades.</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="one-window"><div class="wrap">
+  <div class="feature flip reveal">
+    <div class="media"><img class="shot" src="img/one-window.gif" alt="One editor window: captures join the open editor, with thumbnails along the bottom" loading="lazy"></div>
+    <div>
+      <p class="eyebrow">One editor window</p>
+      <h2>Ten captures. One tidy window.</h2>
+      <p>Switch it on and every new capture joins the editor that's already open, with a strip of thumbnails along the bottom. No more pile of windows.</p>
+      <ul>
+        <li><span><b>Ctrl+Tab</b> between them. Each keeps its own marks, undo and zoom.</span></li>
+        <li><span><b>Drag a thumbnail</b> straight into an email or chat.</span></li>
+        <li><span><b>Closed one by mistake?</b> The notice brings it back.</span></li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section id="record" style="background:#f1f3f8"><div class="wrap">
+  <div class="feature reveal">
+    <div class="media"><img class="shot" src="img/video-edit.png" alt="Editing a recording: drawing tools, a timeline with thumbnails, a sound lane with narration and a muted stretch, and tracks for each mark" loading="lazy"></div>
+    <div>
+      <p class="eyebrow">Record and narrate</p>
+      <h2>When a picture isn't enough, talk them through it.</h2>
+      <p><span class="keys"><span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">R</span></span>, pick an area, and after a 3, 2, 1 it's recording. Silent, it's a GIF; with the microphone on, an MP4 with your voice.</p>
+      <ul>
+        <li><span><b>Trim and cut</b> the slow bits. Restore them if you change your mind.</span></li>
+        <li><span><b>Mute</b> the cough, or <b>re-narrate</b> just the line you fluffed.</span></li>
+        <li><span><b>Markers</b> while you record (<b>Ctrl+Alt+M</b>), to jump back to later.</span></li>
+        <li><span><b>The bar warns you in amber</b> if your microphone is muted, before you talk through the whole thing.</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="feature flip reveal">
+    <div class="media"><img class="shot" src="img/draw-while-playing.gif" alt="Drawing on a recording while it plays: the picture holds while a box is drawn, then plays on" loading="lazy"></div>
+    <div>
+      <p class="eyebrow">Draw on the video</p>
+      <h2>Arrows that show up right on cue.</h2>
+      <p>Draw while it plays: the picture holds still while you draw and carries on when you let go. Each mark gets its own track, so you can drag when it comes and goes.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="history"><div class="wrap">
+  <div class="feature reveal">
+    <div class="media"><img class="shot" src="img/history.gif" alt="History: typing sync finds the captures with that word in them, then Quick Look shows each one" loading="lazy"></div>
+    <div>
+      <p class="eyebrow">History</p>
+      <h2>Find that screenshot from Tuesday. By what's in it.</h2>
+      <p>Everything you've captured or recorded, in a gallery. Type a word and it finds the pictures with that word <i>in them</i>. It reads the text right on your PC. Or type "yesterday".</p>
+      <ul>
+        <li><span><b>Space</b> for a quick look, arrows to flick through.</span></li>
+        <li><span><b>Star</b> the keepers; they're never tidied away.</span></li>
+        <li><span><b>Ctrl+Alt+H</b> opens it from anywhere.</span></li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="dark-band dark"><div class="wrap">
+  <p class="eyebrow">The little things</p>
+  <h2>Quietly looks after itself.</h2>
+  <div class="grid3">
+    <div class="tile reveal"><div class="ic">🔒</div><h3>Stays on your PC</h3><p>It only goes online to check for updates, or when you send a wish. Your captures never leave unless you attach one.</p></div>
+    <div class="tile reveal"><div class="ic">⬆️</div><h3>Updates in one click</h3><p>Once a day it looks for a new version, checks the download's SHA-256, installs it and restarts. On a PC with .NET 8, updates are 1.6 MB.</p></div>
+    <div class="tile reveal"><div class="ic">🧹</div><h3>Keeps your disk tidy</h3><p>See how much room it takes, set a maximum, and let old captures clear out. Everything goes to the Recycle Bin, never gone for good.</p></div>
+    <div class="tile reveal"><div class="ic">🌓</div><h3>Light or dark</h3><p>Follows your Windows setting.</p></div>
+    <div class="tile reveal"><div class="ic">🖥️</div><h3>Remote Desktop friendly</h3><p>Shortcuts go through to the remote PC while it's in front, or keep them here. Your choice.</p></div>
+    <div class="tile reveal"><div class="ic">💌</div><h3>Make a wish</h3><p>Tell me what it should do next, right from its menu, with a picture if you like. I read every one.</p></div>
+  </div>
+</div></section>
+
+<section id="shortcuts"><div class="wrap">
+  <p class="eyebrow">Shortcuts</p>
+  <h2>Six keys to remember. Change any of them.</h2>
+  <div class="shortcuts">
+    <div>Capture <span class="keys"><span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">S</span></span></div>
+    <div>Capture, the other way <span class="keys"><span class="kbd">Print Screen</span></span></div>
+    <div>Straight to the clipboard <span class="keys"><span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">Shift</span><span class="plus">+</span><span class="kbd">S</span></span></div>
+    <div>Record the screen <span class="keys"><span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">R</span></span></div>
+    <div>Marker while recording <span class="keys"><span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">M</span></span></div>
+    <div>Open History <span class="keys"><span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">H</span></span></div>
+  </div>
+</div></section>
+
+<section class="download" id="download" style="background:#f1f3f8"><div class="wrap">
+  <p class="eyebrow">Download</p>
+  <h2>Free. Really.</h2>
+  <p class="lede" style="margin:0 auto">No account, no trial, no ads. If it saves you time, <a href="https://ko-fi.com/jonathanshay">pay what you think it's worth</a>.</p>
+  <div class="dl-card reveal">
+    <a class="btn primary" href="https://github.com/JonathanShay/GrabAssistant/releases/latest/download/GrabAssistant.exe" data-ga-href="windows.full.url">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10 4.5v7H3zm0 13 7 1v-7H3zm8 1.2 10 1.3v-8.5H11zM11 4.3 21 3v8.5H11z"/></svg>
+      Download GrabAssistant.exe</a>
+    <p class="ver">Version <b data-ga="windows.version">1.2.4</b>, “<span data-ga="windows.name">Smaller Package, Same Delivery</span>” · <span data-ga="windows.date">December 9, 2026</span> · <span data-ga-size="windows.full.size">72 MB</span>, with everything built in</p>
+    <div class="sha">SHA-256 <span data-ga="windows.full.sha256">57B8F93A05C8C17B5A2A725B9D7EC487E596C1E5B5AC05B6CD2FDAB357B42E21</span></div>
+    <div class="alt">Already have the .NET Desktop Runtime 8 or later? <a href="https://github.com/JonathanShay/GrabAssistant/releases/latest/download/GrabAssistant-lite.exe" data-ga-href="windows.lite.url">GrabAssistant-lite.exe</a> is the same program at <span data-ga-size="windows.lite.size">1.7 MB</span>. Not sure? Take the one above.</div>
+  </div>
+  <ol class="install">
+    <li><span><b>Open GrabAssistant.exe.</b> Windows will probably show a blue “Windows protected your PC” box. That's because the file isn't code-signed, not because anything is wrong with it: click <b>More info</b>, then <b>Run anyway</b>.</span></li>
+    <li><span><b>Click Install.</b> It installs just for you, no administrator rights needed, and starts when you sign in (switch that off if you'd rather).</span></li>
+    <li><span><b>Press Ctrl+Alt+S.</b> That's it. It lives in your system tray from now on.</span></li>
+  </ol>
+  <p class="note">If your PC is managed by your employer, IT may block unsigned apps. For them: <code>GrabAssistant.exe --install --quiet</code> installs it silently for the current user. Rather not install at all? Choose <b>Run without installing</b>. Older versions are on <a href="https://github.com/JonathanShay/GrabAssistant/releases">GitHub</a>.</p>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <h2 style="text-align:center">Questions</h2>
+  <div class="faq">
+    <details open><summary>Is it really free?</summary><p>Yes, and it stays free. If it saves you time, you can chip in whatever you think it's worth from <b>About Grab Assistant</b>, or on <a href="https://ko-fi.com/jonathanshay">Ko-fi</a>.</p></details>
+    <details><summary>Does it send my screenshots anywhere?</summary><p>No. Captures and recordings stay on your PC. It goes online once a day to look for an update (on GitHub), and when you send a wish or a problem, which only includes a picture if you attach one.</p></details>
+    <details><summary>Why does Windows warn me about it?</summary><p>The download isn't code-signed: that needs a paid certificate. Windows warns about every unsigned app. Each release lists its SHA-256 above and on GitHub, so you can check the file is exactly the one published: <code>Get-FileHash .\GrabAssistant.exe</code> in PowerShell.</p></details>
+    <details><summary>Where do my captures go?</summary><p><code>Pictures\Grab Assistant</code>, and recordings to its <code>Recordings</code> folder. You can choose another folder, set a maximum size, or switch saving off under <b>Settings → Storage</b>.</p></details>
+    <details><summary>Print Screen opens the Snipping Tool instead.</summary><p>Switch off <b>Use the Print screen key to open screen capture</b> in Windows Settings (Accessibility → Keyboard), or pick a different shortcut in Grab Assistant.</p></details>
+    <details><summary>How do I uninstall it?</summary><p>Settings → Apps → Grab Assistant → Uninstall. Your captures and settings stay where they are, in case you come back.</p></details>
+  </div>
+</div></section>
+
+<section class="end"><div class="wrap">
+  <h2>Stop describing your screen.<br>Show it.</h2>
+  <p>Free for Windows. On a Mac, or can't install anything? There's a version for that too.</p>
+  <div class="ctas">
+    <a class="btn primary" href="#download">Download for Windows</a>
+    <a class="btn ghost" href="https://mac.grabass.app/">Mac</a><a class="btn ghost" href="https://web.grabass.app/">In your browser</a>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <div><a class="brand" href="#top"><img src="icon.png" alt=""><span>Grab Assistant</span></a>Capture any part of your screen, mark it up and share it. Made by one person who sends a lot of screenshots.</div>
+  <div><h4>Get it</h4><a href="https://windows.grabass.app/">Windows</a><a href="https://mac.grabass.app/">Mac</a><a href="https://web.grabass.app/">Web</a><a href="https://embed.grabass.app/">In your own app</a></div>
+  <div><h4>Learn</h4><a href="https://grabass.app/guide/">The full guide</a><a href="https://github.com/JonathanShay/GrabAssistant/releases">All versions</a><a href="https://ko-fi.com/jonathanshay">Pay what it's worth</a></div>
+  <div><h4>Talk to me</h4><a href="mailto:hello@grabass.app">hello@grabass.app</a><a href="mailto:assist@grabass.app">assist@grabass.app</a></div>
+  <div class="fine"><span>© Grab Assistant</span><span>Don't get caught with your pants down.</span></div>
+</div></footer>
+<script src="site.js" defer></script>
+</body></html>

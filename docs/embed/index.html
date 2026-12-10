@@ -27,6 +27,11 @@ nav .wrap{display:flex;align-items:center;gap:28px;height:62px}
 .logo i{width:26px;height:26px;border-radius:8px;background:var(--grad);display:grid;place-items:center;font-style:normal;font-size:14px}
 .logo small{font-weight:500;color:#9a9db0;font-size:13px;padding:3px 8px;border:1px solid #ffffff22;border-radius:999px}
 nav .links{display:flex;gap:22px;margin-left:auto;font-size:14.5px}
+.switch{display:flex;gap:2px;padding:4px;border-radius:999px;background:#ffffff12;margin-left:-6px}
+.switch a{padding:6px 14px;border-radius:999px;font-size:14px;font-weight:600;color:#c4c6d4;text-decoration:none;white-space:nowrap}
+.switch a:hover{color:#fff}
+.switch a[aria-current]{background:#fff;color:#14151a;box-shadow:0 1px 4px #0003}
+@media (max-width:640px){.logo{display:none}.switch a{padding:6px 9px;font-size:13px}nav .btn{display:none}nav .wrap{justify-content:center}}
 nav .links a{color:#c4c6d4;text-decoration:none} nav .links a:hover{color:#fff}
 nav .btn{padding:9px 16px;font-size:14px}
 
@@ -155,7 +160,8 @@ footer a{color:#a9acbe}
 <body>
 
 <nav><div class="wrap">
-  <a class="logo" href="#top"><i>✦</i>Grab Assistant <small>for your app</small></a>
+  <a class="logo" href="#top"><img src="https://grabass.app/grab-assistant-icon.png" alt="" width="28" height="28" style="border-radius:8px">Grab Assistant</a>
+  <div class="switch" aria-label="Grab Assistant for"><a href="https://windows.grabass.app/">Windows</a><a href="https://mac.grabass.app/">Mac</a><a href="https://web.grabass.app/">Web</a><a href="https://embed.grabass.app/" aria-current="page">Your app</a></div>
   <div class="links"><a href="#showcase">Showcase</a><a href="#theming">Theming</a><a href="#install">Install</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></div>
   <a class="btn primary" href="mailto:jonathan@grabass.app?subject=Grab%20Assistant%20for%20our%20app">Talk to us</a>
 </div></nav>
