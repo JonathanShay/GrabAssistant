@@ -1,6 +1,6 @@
 // History (src/HistoryForm.cs): everything Grab Assistant saved in the save folder, as a gallery: Grid, Compact or
-// List; grouped by day, month or kind; newest, oldest or largest first. Search finds dates, kinds and stars (a page
-// can't read the words in a picture, as the desktop app can); Space shows one full size (Quick Look); Ctrl/Shift-click
+// List; grouped by day, month or kind; newest, oldest or largest first. Search finds the words in the pictures
+// (words.js: read once each, in the background, and outlined where they match), dates, kinds and stars; Space shows one full size (Quick Look); Ctrl/Shift-click
 // or a box dragged over them selects several; a star keeps one from being deleted automatically. Click to open it in
 // the editor (or a recording in its window); drag it out to a folder or another app; Delete has a few seconds to undo.
 // Only Chrome and Edge can save into a folder (and so have a History); elsewhere it says so.
@@ -8,6 +8,7 @@
 import { icon } from './icons.js';
 import { settings, update, isStarred, setStarred, HISTORY_VIEWS, HISTORY_GROUPS, HISTORY_SORTS } from './settings.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, allowFolder, historyFiles } from './savefolder.js';
+import * as words from './words.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const STAMP = /(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})\.(\d{2})/;
@@ -39,6 +40,43 @@ const timeLabel = d => d.toLocaleTimeString(undefined, { hour: 'numeric', minute
 export function duration(sec) {
   const s = Math.round(sec), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+}
+
+// ------------------------------------------------------------------ the words in them (src/HistoryForm.Paint.cs)
+
+/** When searching, the words around the first match in what was read in it: the line it's on, from a couple of words
+ *  before it ("…Revenue $1,284,000"), as [before, match, after]; a short line (a heading, a label) gets the next one. */
+export function snippet(text, terms) {
+  if (!text) return null;
+  const low = text.toLowerCase();
+  for (const term of terms) {
+    const i = low.indexOf(term);
+    if (i < 0) continue;
+    const lineStart = i ? text.lastIndexOf('\n', i - 1) + 1 : 0;
+    let lineEnd = text.indexOf('\n', i);
+    if (lineEnd < 0) lineEnd = text.length;
+    let from = i, n = 0;
+    while (from > lineStart && n < 2) { from--; while (from > lineStart && text[from - 1] !== ' ') from--; n++; }
+    const before = (from > lineStart ? '…' : '') + text.slice(from, i);
+    let after = text.slice(i + term.length, lineEnd);
+    if (after.trim().length < 24 && lineEnd < text.length) {
+      const next = text.indexOf('\n', lineEnd + 1);
+      after += '  ' + text.slice(lineEnd + 1, next < 0 ? text.length : next);
+    }
+    return [before, text.slice(i, i + term.length), after];
+  }
+  return null;
+}
+
+/** The matched words, marked as with a highlighter, over a picture `w` × `h` shown with `fit` (an SVG
+ *  preserveAspectRatio, the same as the picture's object-fit, so the marks sit on the words at any size). */
+function hitsSvg(hits, w, h, fit, cls = 'hi-hits') {
+  const pad = Math.max(2, Math.round(Math.min(w, h) * 0.004));
+  const rects = hits.slice(0, 40).map(x => {
+    const rw = x.w * w + 2 * pad, rh = x.h * h + 2 * pad;
+    return `<rect x="${(x.x * w - pad).toFixed(1)}" y="${(x.y * h - pad).toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="${Math.min(pad * 2, rh / 2).toFixed(1)}"/>`;
+  }).join('');
+  return `<svg class="${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="${fit}" aria-hidden="true">${rects}</svg>`;
 }
 
 // ------------------------------------------------------------------ thumbnails
@@ -98,8 +136,11 @@ export class History {
     this.pending = null;      // { entries, timer } deleted but not yet gone: Undo has its moment
     this.loading = 0;
     this.queue = [];
+    this.hits = new Map();    // key → the words that match the search, where they were read
+    this.terms = [];
     this.state = 'loading';
     this.#build();
+    words.onChange(() => this.#wordsChanged());
   }
 
   get visible() { return !this.root.hidden; }
@@ -109,7 +150,8 @@ export class History {
     r.innerHTML = `
       <header class="hi-head">
         <div class="hi-title">${icon('history')}<h2>History</h2><span class="hi-hint"></span></div>
-        <label class="hi-search">${icon('search', 2)}<input type="search" spellcheck="false" placeholder="Search dates, kinds, or “starred”" aria-label="Search History">
+        <label class="hi-search">${icon('search', 2)}<input type="search" spellcheck="false" placeholder="Search words, dates, kinds, or “starred”" aria-label="Search History">
+          <span class="hi-reading" role="status" hidden></span>
           <button type="button" class="hi-clear" title="Clear (Esc)" aria-label="Clear the search" hidden>${icon('close', 2.2)}</button></label>
         <button type="button" class="tool-btn hi-close" title="Close (Esc)" aria-label="Close History">${icon('close')}</button>
       </header>
@@ -161,7 +203,8 @@ export class History {
     }, { root: this.scroller, rootMargin: '400px 0px' });
 
     r.querySelector('.hi-close').addEventListener('click', () => this.close());
-    this.search.addEventListener('input', () => { this.query = this.search.value; this.scroller.scrollTop = 0; this.#render(); });
+    this.search.addEventListener('input', () => { this.query = this.search.value; this.scroller.scrollTop = 0; this.#render(); this.#readWords(); });
+    this.search.addEventListener('focus', () => this.#readWords());
     r.querySelector('.hi-clear').addEventListener('click', () => { this.search.value = ''; this.query = ''; this.#render(); this.search.focus(); });
     for (const b of r.querySelectorAll('[data-filter]')) b.addEventListener('click', () => { this.filter = b.dataset.filter; this.scroller.scrollTop = 0; this.#render(); });
     for (const b of r.querySelectorAll('[data-view]')) b.addEventListener('click', () => this.#setHistory({ view: b.dataset.view }));
@@ -195,6 +238,7 @@ export class History {
   }
 
   close() {
+    words.pause();
     this.#closeQuickLook(true);
     this.#commit();
     this.#hideMenu();
@@ -216,7 +260,36 @@ export class History {
       ...f, when: whenTaken(f), ext: f.name.slice(f.name.lastIndexOf('.') + 1).toLowerCase(),
     }));
     for (const k of [...this.picked]) if (!this.all.some(e => e.key === k)) this.picked.delete(k);
+    await words.load();
     this.#render();
+    if (words.armed()) this.#readWords();
+  }
+
+  /** Starts (or carries on) reading the words in the pictures: once someone searches, and with History from then on. */
+  #readWords() {
+    if (this.visible && this.state === 'ok' && this.all.length) words.want(this.all);
+  }
+
+  /** A picture has been read: the reading count, and the results if they changed (a batch at once, not per picture). */
+  #wordsChanged() {
+    if (!this.visible) return;
+    this.#renderReading();
+    if (!this.query) return;
+    clearTimeout(this.wordsTimer);
+    this.wordsTimer = setTimeout(() => {
+      const { searched, found } = this.#found();
+      if (this.#signature(searched) !== this.signature) this.#render();
+      else if (!found.length) this.#renderEmpty(found);
+    }, 500);
+  }
+
+  #signature(searched) { return searched.map(e => `${e.key}:${this.hits.get(e.key)?.length ?? 0}`).join('|'); }
+
+  #renderReading() {
+    const n = words.pending(), el = this.root.querySelector('.hi-reading');
+    el.hidden = !n;
+    el.textContent = n ? `Reading words · ${n}` : '';
+    el.title = n ? `Reading the words in ${n} more, so search can find them` : '';
   }
 
   #setHistory(change) {
@@ -237,7 +310,19 @@ export class History {
   /** The search over everything (the filter's counts), then the filter. */
   #found() {
     const terms = this.query.toLowerCase().split(/\s+/).filter(Boolean), now = new Date();
-    const searched = terms.length ? this.all.filter(e => { const a = this.#about(e, now); return terms.every(t => a.includes(t)); }) : this.all;
+    this.terms = terms;
+    this.hits = new Map();
+    // Each word of the search is in what was read in it, or in what it is (src/History.cs Matches).
+    const searched = terms.length ? this.all.filter(e => {
+      const about = this.#about(e, now), read = words.wordsOf(e), text = read?.text.toLowerCase() ?? '', hits = [];
+      const all = terms.every(t => {
+        const inText = text.includes(t);
+        if (inText) hits.push(...read.words.filter(w => w.t.toLowerCase().includes(t)));
+        return inText || about.includes(t);
+      });
+      if (all && hits.length) this.hits.set(e.key, hits);
+      return all;
+    }) : this.all;
     const pass = { all: () => true, pictures: e => e.kind === 'picture', recordings: e => e.kind === 'recording', starred: e => isStarred(e.key) }[this.filter];
     return { searched, found: searched.filter(pass) };
   }
@@ -277,6 +362,8 @@ export class History {
 
     const { searched, found } = this.#found();
     this.searched = searched;
+    this.signature = this.#signature(searched);
+    this.#renderReading();
     const counts = { all: searched.length, pictures: searched.filter(e => e.kind === 'picture').length, recordings: searched.filter(e => e.kind === 'recording').length, starred: searched.filter(e => isStarred(e.key)).length };
     for (const b of r.querySelectorAll('[data-filter]')) { b.classList.toggle('on', b.dataset.filter === this.filter); b.querySelector('i').textContent = counts[b.dataset.filter]; }
     r.querySelector('.hi-hint').textContent = this.query ? (found.length ? `${found.length} ${found.length === 1 ? 'match' : 'matches'}` : 'Nothing matches')
@@ -320,9 +407,14 @@ export class History {
         ${rec ? '' : `<button type="button" data-a="copy" title="Copy (Ctrl+C)" aria-label="Copy">${icon('copy')}</button>`}
         <button type="button" data-a="delete" class="danger" title="Delete (Del)" aria-label="Delete">${icon('trash')}</button>
       </span>
-      <div class="hi-meta"><b>${esc(this.#whenText(e))}</b><span class="hi-desc">${esc(kind)}</span></div>
+      <div class="hi-meta"><b>${esc(this.#whenText(e))}</b><span class="hi-desc">${esc(kind)}</span>${this.#snippetHtml(e)}</div>
       <span class="hi-lencol">${rec ? '' : '–'}</span><span class="hi-size">${esc(this.fileSize(e.size))}</span>
     </div>`;
+  }
+
+  #snippetHtml(e) {
+    const bit = this.hits.has(e.key) && snippet(words.wordsOf(e)?.text, this.terms);
+    return bit ? `<span class="hi-snip">${esc(bit[0])}<mark>${esc(bit[1])}</mark>${esc(bit[2])}</span>` : '';
   }
 
   /** "10:42 AM", or "Yesterday, 10:42 AM" where the day isn't the heading. */
@@ -340,7 +432,13 @@ export class History {
     else if (s === 'no-folder') html = `${icon('folder', 1.5)}<b>Choose where to save, and it all gathers here</b><p>Captures and recordings you save go into that folder, and History shows them, newest first.</p><button type="button" class="primary" data-e="choose">${icon('folder')}Choose a folder</button>`;
     else if (s === 'not-allowed') html = `${icon('folder', 1.5)}<b>Your browser wants your OK first</b><p>Before Grab Assistant looks in ${esc(this.folderName)}.</p><button type="button" class="primary" data-e="allow">Let it look</button>`;
     else if (!this.all.length) html = `<img src="grab-assistant-icon.png" alt="" width="84" height="84"><b>Nothing grabbed yet</b><p>Every capture and recording you save shows up here, newest first.</p>${this.onCapture ? `<button type="button" class="primary" data-e="capture">${icon('camera')}Capture now</button>` : ''}`;
-    else if (this.query && !this.#found().searched.length) html = `${icon('search', 1.5)}<b>Nothing matches “${esc(this.query.trim())}”</b><p>Try a day (“monday”), a month, “recording”, or “starred”.</p>`;
+    else if (this.query && !this.#found().searched.length) {
+      const n = words.pending();
+      html = `${icon('search', 1.5)}<b>Nothing matches “${esc(this.query.trim())}”</b><p>${
+        !words.available ? 'Search finds dates and kinds here: this browser couldn’t start the text reader.'
+        : n ? `Still reading the words in ${n} – it may turn up.`
+        : this.filter !== 'all' ? 'Try All, or other words.' : 'Try other words, a day (“monday”), a month, “recording”, or “starred”.'}</p>`;
+    }
     else html = this.filter === 'starred' ? `${icon('star', 1.5)}<b>Nothing starred yet</b><p>Star a capture (Ctrl+D, or the star on it) and it’s kept when old captures are deleted.</p>`
               : this.filter === 'recordings' ? `${icon('record', 1.5)}<b>No recordings yet</b><p>Record on the start page makes one.</p>`
               : `${icon('image', 1.5)}<b>No pictures yet</b><p>Captures you save show up here.</p>`;
@@ -398,6 +496,10 @@ export class History {
       if (t.dur) { el.querySelector('.hi-len span').textContent = duration(t.dur); el.querySelector('.hi-lencol').textContent = duration(t.dur); }
       desc.textContent = `${e.ext === 'gif' ? 'GIF' : 'Video'} · ${t.w} × ${t.h}`;
     } else desc.textContent = `${e.ext.toUpperCase().replace('JPG', 'JPEG')} · ${t.w} × ${t.h}`;
+    el.querySelector('.hi-hits')?.remove();
+    const hits = this.hits.get(e.key);
+    if (hits) img.insertAdjacentHTML('afterend', hitsSvg(hits, t.w, t.h,
+      img.classList.contains('whole') ? 'xMidYMid meet' : e.kind === 'recording' ? 'xMidYMid slice' : 'xMidYMin slice'));
   }
 
   // ------------------------------------------------------------------ the cards: clicks, drags, the box
@@ -820,6 +922,7 @@ export class History {
     if (t) { media.width = t.w; media.height = t.h; }
     media.className = 'hi-ql-media';
     stage.append(media);
+    this.#qlHits(e, media, stage, t, rec && e.ext !== 'gif');
     // Grown from its card (where it sits now to where it was), unless motion is reduced.
     const thumb = this.cards.get(e.key)?.querySelector('.hi-thumb');
     if (grow && thumb && !reducedMotion()) {
@@ -831,6 +934,19 @@ export class History {
         requestAnimationFrame(() => requestAnimationFrame(() => { media.style.transition = ''; media.style.transform = ''; }));
       }
     }
+  }
+
+  /** The matched words over Quick Look's picture, placed on its box (and kept there as the window changes size). */
+  #qlHits(e, media, stage, t, video) {
+    this.qlHitsObserver?.disconnect();
+    const hits = this.hits.get(e.key);
+    if (!hits || !t || video) return;
+    stage.insertAdjacentHTML('beforeend', hitsSvg(hits, t.w, t.h, 'xMidYMid meet', 'hi-ql-hits'));
+    const svg = stage.lastElementChild;
+    const place = () => Object.assign(svg.style, { left: `${media.offsetLeft}px`, top: `${media.offsetTop}px`, width: `${media.offsetWidth}px`, height: `${media.offsetHeight}px` });
+    place();
+    this.qlHitsObserver = new ResizeObserver(place);
+    this.qlHitsObserver.observe(media);
   }
 
   #qlStep(dir) {
@@ -889,6 +1005,8 @@ export class History {
       sections: [...this.list.querySelectorAll('.hi-sec-head')].map(h => h.textContent),
       filters: [...this.root.querySelectorAll('[data-filter]')].map(b => `${b.querySelector('span').textContent} ${b.querySelector('i').textContent}`),
       quickLook: !this.ql.hidden && this.qlKey, pending: this.pending?.entries.map(e => e.key) ?? [],
+      reading: words.pending(), hits: Object.fromEntries([...this.hits].map(([k, h]) => [k, h.length])),
+      snippets: [...this.list.querySelectorAll('.hi-snip')].map(s => s.textContent), marked: this.list.querySelectorAll('.hi-hits rect').length,
     };
   }
   testSearch(q) { this.search.value = q; this.query = q; this.#render(); }
