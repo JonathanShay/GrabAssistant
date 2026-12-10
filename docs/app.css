@@ -166,6 +166,7 @@ body.dropping .drop-hint { display: grid; }
   .hint, .brand b { display: none; }
 }
 .start .small.support { margin-top: 8px; }
+.start .small.how { margin-top: 8px; }
 
 /* Opened from another page (embed.js), in its dialog: no start page, New or Download; Save hands the picture back to
    the page (Copy becomes the second choice), and × closes without saving. */

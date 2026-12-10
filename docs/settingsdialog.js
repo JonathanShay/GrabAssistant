@@ -32,7 +32,8 @@ const SECTIONS = [
 
 // The desktop app's About (src/AboutForm.cs): the same places.
 const ARTICLE_URL = 'https://jkshay.com/capture-mark-up-and-share-screenshots-with-grab-assistant/';
-const RELEASES_URL = 'https://github.com/JonathanShay/GrabAssistant/releases';
+const WINDOWS_URL = 'https://windows.grabass.app/#download';
+const MAC_URL = 'https://mac.grabass.app/#download';
 const SUPPORT_URL = 'https://ko-fi.com/jonathanshay';
 
 /** "Microsoft Edge 143 on Windows", as well as the browser says. */
@@ -210,7 +211,8 @@ export class SettingsDialog {
           <span class="st-about-what">Capture, mark up, record and share your screen, right in your browser.<br>Also on Windows and the Mac, with shortcuts that work everywhere.</span>
         </div>
         ${card(ARTICLE_URL, 'book', 'How to use Grab Assistant', 'jkshay.com: features, shortcuts and what’s new', 'Read')}
-        ${card(RELEASES_URL, 'download', 'Get it for Windows or Mac', 'github.com/JonathanShay/GrabAssistant', 'Download')}
+        ${card(WINDOWS_URL, 'download', 'Get it for Windows', 'windows.grabass.app: free, with shortcuts that work everywhere', 'Download')}
+        ${card(MAC_URL, 'download', 'Get it for Mac', 'mac.grabass.app: free, in your menu bar', 'Download')}
         ${card(SUPPORT_URL, 'heart', 'Pay what you think it’s worth', 'Free to use. If it saves you time, chip in on Ko-fi.', 'Chip in')}
         <button type="button" class="st-row st-card" data-st="wish">
           <span class="st-card-ico">${icon('sparkle')}</span>
