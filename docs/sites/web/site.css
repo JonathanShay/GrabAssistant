@@ -10,7 +10,9 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { --grad: linear-gradient(100deg, var(--a), var(--b)); margin: 0; font: 17px/1.6 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
-img { max-width: 100%; height: auto; display: block; }   /* height follows the width (the width/height attributes only reserve the space) */
+img { max-width: 100%; height: auto; display: block; }
+/* The app icon's cream crop corner sits on its edge: a shadow that follows its shape keeps it visible on light pages. */
+img[src$="icon.png"] { filter: drop-shadow(0 0 .6px #5a1e1470) drop-shadow(0 1px 2px #5a1e1438); }   /* height follows the width (the width/height attributes only reserve the space) */
 a { color: var(--a); }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
 h1, h2, h3 { letter-spacing: -.025em; line-height: 1.08; margin: 0; }

@@ -7,7 +7,7 @@ import { VideoEditor } from './videoeditor.js';
 import { videoToGif } from './videoexport.js';
 import { icon } from './icons.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
-import { settings, applyTheme, shortcutFor } from './settings.js';
+import { settings, applyTheme, shortcutFor, waitForStart } from './settings.js';
 import { SettingsDialog } from './settingsdialog.js';
 import { FeedbackDialog } from './feedback.js';
 import { History } from './history.js';
@@ -223,6 +223,21 @@ async function record() {
   // 3, 2, 1 (as on the desktop): nothing's recorded until it's done, so it isn't in the recording. Cancelled, the
   // screen and the microphone are let go and nothing is recorded.
   const release = () => { for (const t of [...shared.stream.getTracks(), ...(mic?.getTracks() ?? [])]) t.stop(); };
+  document.querySelector('.rec-what').textContent =
+    `${Math.round(area.w)} × ${Math.round(area.h)} · ${mic ? 'MP4 with narration' : 'silent GIF'}`;
+  recPanel.classList.toggle('narrated', !!mic);
+  // Wish #10: with Wait for Start (the default), nothing starts until Start (or the record shortcut again), so the screen
+  // being shared can be set up first.
+  if (waitForStart()) {
+    const go = await readyToRecord(shared.stream.getVideoTracks()[0]);
+    if (!go) {
+      const stopped = shared.stream.getVideoTracks()[0]?.readyState !== 'live';
+      release();
+      showView(start);
+      if (stopped) toast('Sharing stopped before the recording started.', true);
+      return;
+    }
+  }
   if (!(await countdown(3, { track: shared.stream.getVideoTracks()[0] }))) {
     const stopped = shared.stream.getVideoTracks()[0]?.readyState !== 'live';
     release();
@@ -230,12 +245,34 @@ async function record() {
     if (stopped) toast('Sharing stopped before the recording started.', true);
     return;
   }
-  document.querySelector('.rec-what').textContent =
-    `${Math.round(area.w)} × ${Math.round(area.h)} · ${mic ? 'MP4 with narration' : 'silent GIF'}`;
-  recPanel.classList.toggle('narrated', !!mic);
   showView(recPanel);
   recording = startRecording({ stream: shared.stream, area, mic, onUpdate: showRecording, onEnd: () => stopRecording() });
 }
+
+/** Shows the recording panel waiting for Start; resolves true for Start (or the record shortcut), false for Cancel or
+ *  when sharing stops. */
+let readyAnswer = null;
+function readyToRecord(track) {
+  return new Promise(resolve => {
+    const done = go => {
+      readyAnswer = null;
+      track?.removeEventListener('ended', ended);
+      recPanel.classList.remove('waiting');
+      document.title = pageTitle;
+      resolve(go);
+    };
+    const ended = () => done(false);
+    readyAnswer = done;
+    track?.addEventListener('ended', ended);
+    recPanel.classList.add('waiting');
+    document.querySelector('.rec-time').textContent = 'Ready to record';
+    document.title = 'Ready to record';
+    showView(recPanel);
+    recPanel.querySelector('[data-act="ready-start"]').focus();
+  });
+}
+recPanel.querySelector('[data-act="ready-start"]').addEventListener('click', () => readyAnswer?.(true));
+recPanel.querySelector('[data-act="ready-cancel"]').addEventListener('click', () => readyAnswer?.(false));
 
 function showRecording(st) {
   document.querySelector('.rec-time').textContent = clock(st.elapsedMs);
@@ -572,6 +609,7 @@ addEventListener('keydown', e => {
   e.preventDefault();
   e.stopImmediatePropagation();
   if (which === 'marker') { recording?.marker(); return; }
+  if (which === 'record' && readyAnswer) { readyAnswer(true); return; }   // waiting for Start: the shortcut starts
   if (which === 'record' && countingDown()) { cancelCountdown(); return; }   // pressed again during 3, 2, 1: not after all
   if (which === 'history') { openHistory(); return; }
   if (which === 'record' && recording) { stopRecording(); return; }

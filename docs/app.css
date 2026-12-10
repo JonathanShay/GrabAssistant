@@ -209,6 +209,16 @@ html.unbranded .start .lede { font-size: 20px; color: var(--text); font-weight: 
 .rec-markers { color: var(--dim); font-size: 13px; min-width: 70px; }
 .primary.stop { background: #e5484d; box-shadow: 0 6px 18px rgba(229,72,77,.3); }
 .rec-note { color: var(--faint); font-size: 13px; margin: 18px 0 0; }
+/* Waiting for Start (wish #10): a calm blue dot instead of the red one; Start and Cancel instead of Marker and Stop. */
+.rec-ready { display: none; }
+.recording.waiting .rec-ready { display: block; }
+.recording.waiting .rec-ready p { color: var(--dim); margin: 10px 0 0; }
+.recording.waiting .rec-actions, .recording.waiting .rec-meter, .recording.waiting .rec-note, .recording.waiting .rec-limit { display: none; }
+.recording.waiting .rec-dot { background: #4c8dff; box-shadow: none; animation: ready-breathe 2.2s ease-in-out infinite; }
+@keyframes ready-breathe { 50% { opacity: .45; } }
+.rec-ready-actions { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
+.rec-ready-actions .rec-go { background: #e5484d; box-shadow: 0 6px 18px rgba(229,72,77,.3); }
+.recording.waiting .rec-time { font-size: 28px; letter-spacing: -.5px; }
 .result-card {
   width: min(960px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 12px; padding: 16px;
   border-radius: calc(16px * var(--r)); background: var(--surface); border: 1px solid var(--border);

@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { canRecord } from './recorder.js';
 import {
   settings, update, onChange, SHORTCUTS, DELETE_CHOICES, SIZE_CHOICES, THEMES, shortcutStatus, chordOf, chordParts, keyName, isModifier,
-  mic, setMic, half, setHalf, resetToDefaults, applyTheme, isMac,
+  mic, setMic, half, setHalf, waitForStart, setWaitForStart, resetToDefaults, applyTheme, isMac,
 } from './settings.js';
 import { LEVELS, levelOf, size as gbSize } from './usage.js';
 import {
@@ -194,6 +194,10 @@ export class SettingsDialog {
           <button type="button" class="st-switch" role="switch" data-st="mic" aria-label="Narrate with the microphone"><i></i></button>
         </div>
         <div class="st-row">
+          <div class="st-label"><b>Wait for Start</b><span class="st-fine st-wait-fine"></span></div>
+          <button type="button" class="st-switch" role="switch" data-st="wait" aria-label="Wait for Start before recording"><i></i></button>
+        </div>
+        <div class="st-row">
           <div class="st-label"><b>Save edited copies at half size</b><span class="st-fine st-half-fine"></span></div>
           <button type="button" class="st-switch" role="switch" data-st="half" aria-label="Save edited copies at half size"><i></i></button>
         </div>`;
@@ -325,6 +329,7 @@ export class SettingsDialog {
     // recording
     on('mic', () => setMic(!mic()));
     on('half', () => setHalf(!half()));
+    on('wait', () => setWaitForStart(!waitForStart()));
 
     // appearance: the new theme sweeps across from the card that was clicked
     d.querySelectorAll('.st-theme').forEach(b => b.addEventListener('click', e => {
@@ -468,6 +473,11 @@ export class SettingsDialog {
     const sw = (name, on) => { const b = d.querySelector(`[data-st="${name}"]`); b.setAttribute('aria-checked', String(on)); b.classList.toggle('on', on); };
     sw('mic', m);
     sw('half', h);
+    const w = waitForStart();
+    sw('wait', w);
+    d.querySelector('.st-wait-fine').textContent = w
+      ? 'On: after you choose the area, set things up, then press Start. No rush.'
+      : 'Off: the 3, 2, 1 starts as soon as the area is chosen.';
     d.querySelector('.st-mic-fine').textContent = m
       ? 'On: an MP4 with your voice. Talk them through it. (M switches it in the recording overlay, too.)'
       : 'Off: a silent GIF. Tiny, loops forever, plays anywhere. The strong, silent type.';

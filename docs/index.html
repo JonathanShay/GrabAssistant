@@ -116,6 +116,13 @@ try {
     <div class="rec-what"></div>
     <div class="rec-meter" aria-hidden="true"><i></i></div>
     <div class="rec-warn" role="status" hidden></div>
+    <div class="rec-ready">
+      <p>Nothing is being recorded yet. Get the screen you’re sharing ready, then start.</p>
+      <div class="rec-ready-actions">
+        <button type="button" class="secondary" data-act="ready-cancel">Cancel</button>
+        <button type="button" class="primary rec-go" data-act="ready-start" data-icon="record">Start</button>
+      </div>
+    </div>
     <div class="rec-actions">
       <button type="button" class="secondary" data-act="marker" data-icon="flag" title="Drop a marker (M)">Marker <kbd>M</kbd></button>
       <span class="rec-markers"></span>

@@ -5,6 +5,7 @@
 const KEY = 'grab-assistant-settings';
 export const MIC_KEY = 'grab-assistant-mic';
 export const HALF_KEY = 'grab-assistant-half-size';
+export const WAIT_KEY = 'grab-assistant-wait-for-start';
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -63,6 +64,9 @@ export const mic = () => localStorage.getItem(MIC_KEY) === '1';
 export const setMic = on => { localStorage.setItem(MIC_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
 export const half = () => localStorage.getItem(HALF_KEY) === '1';
 export const setHalf = on => { localStorage.setItem(HALF_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+/** Wait for Start after the area is chosen (wish #10): on unless switched off. */
+export const waitForStart = () => localStorage.getItem(WAIT_KEY) !== '0';
+export const setWaitForStart = on => { localStorage.setItem(WAIT_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
 
 // ------------------------------------------------------------------ starred captures (History's star)
 // Kept apart from the settings (Reset to defaults leaves them), by where the file is in the save folder:

@@ -112,7 +112,7 @@ export class VideoEditor {
     this.original = this.gif ? null : undefined;   // undefined: still reading
     if (!this.gif) {
       const owner = this.player;
-      decodeSound(recording.blob).then(pcm => { if (this.player === owner) this.original = pcm; });
+      decodeSound(recording.blob).then(pcm => { if (this.player === owner) { this.original = pcm; this.invalidate(); } });
     }
     this.base = new OffscreenCanvas(this.player.width, this.player.height);
     this.baseCtx = this.base.getContext('2d');
@@ -127,6 +127,7 @@ export class VideoEditor {
 
   #reset() {
     cancelAnimationFrame(this.frame);
+    this.frame = 0;
     if (this.narrating) this.#finishNarrating(false);
     this.#stopNarrationPlayback();
     this.envFor = null;
@@ -282,8 +283,25 @@ export class VideoEditor {
     this.player.seek(Math.max(0, Math.min(this.player.duration, t)));
   }
 
+  /** Something may look different: paint over the next frames (and keep painting for `ms`, for whatever follows a
+   *  click or a key: a seek landing, a hover fading). Starts the loop if it had stopped. */
+  invalidate(ms = 400) {
+    this.activeUntil = Math.max(this.activeUntil || 0, performance.now() + ms);
+    if (!this.frame && this.player && this.step) this.frame = requestAnimationFrame(this.step);   // (opening: #loop starts it)
+  }
+
+  /** Whether the next frame may differ: playing, narrating, dragging, typing, a seek still landing, or just after any
+   *  input or background result (invalidate). Otherwise the loop stops, and nothing is painted until something happens. */
+  #busy() {
+    const p = this.player;
+    if (!p) return false;
+    if (p.playing || this.narrating || this.drag || this.text || p.video?.seeking) { this.activeUntil = performance.now() + 250; return true; }
+    return performance.now() < (this.activeUntil || 0);
+  }
+
   #loop() {
     const step = () => {
+      this.frame = 0;
       if (!this.player) return;
       if (this.narrating) this.#narratingFrame();
       if (this.player.playing) {
@@ -301,9 +319,11 @@ export class VideoEditor {
       this.#paintStage();
       this.#paintTimeline();
       this.#updateBar();
-      this.frame = requestAnimationFrame(step);
+      if (this.#busy()) this.frame = requestAnimationFrame(step);
     };
-    this.frame = requestAnimationFrame(step);
+    this.step = step;
+    this.frame = 0;
+    this.invalidate();
   }
 
   // ================================================================== the sound: playing it as edited
@@ -566,6 +586,7 @@ export class VideoEditor {
         thumbs.push((owner.frames.find(f => t >= f.start && t < f.start + f.duration) ?? owner.frames.at(-1)).image);
       }
       this.thumbs = thumbs;
+      this.invalidate();
       return;
     }
     // A second, silent copy of the video, sought along the recording.
@@ -580,6 +601,7 @@ export class VideoEditor {
       c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
       thumbs.push(c);
       this.thumbs = [...thumbs];
+      this.invalidate();
     }
     v.removeAttribute('src');
     v.load();
@@ -1331,6 +1353,12 @@ export class VideoEditor {
   }
 
   #wire() {
+    // Anything done in the editor may change what's drawn: it paints again (the loop stops when nothing changes).
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointerleave', 'wheel', 'click', 'input', 'change', 'keydown', 'keyup', 'focusin', 'focusout'])
+      this.root.addEventListener(type, () => this.invalidate(), { capture: true, passive: true });
+    // A new look (Settings' theme, the system's light/dark, a host page's theme): the canvases use its colours.
+    new MutationObserver(() => this.invalidate()).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-host-theme'] });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.invalidate());
     const c = this.canvas;
     c.addEventListener('pointerdown', e => this.#stageDown(e));
     c.addEventListener('pointermove', e => this.#stageMove(e));
@@ -1346,8 +1374,8 @@ export class VideoEditor {
       e.preventDefault();
       this.trackScroll = Math.max(0, Math.min(this.edit.marks.length - 6, this.trackScroll + Math.sign(e.deltaY)));
     }, { passive: false });
-    addEventListener('keydown', e => this.#keyDown(e));
-    new ResizeObserver(() => { if (this.player) { this.#layout(); this.#makeThumbnails(); } }).observe(this.stage);
+    addEventListener('keydown', e => { if (this.player) this.invalidate(); this.#keyDown(e); });
+    new ResizeObserver(() => { if (this.player) { this.#layout(); this.#makeThumbnails(); this.invalidate(); } }).observe(this.stage);
     const act = (name, fn) => this.root.querySelector(`[data-act="${name}"]`).addEventListener('click', fn);
     act('ve-undo', () => this.undo());
     act('ve-redo', () => this.redo());
