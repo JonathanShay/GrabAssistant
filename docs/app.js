@@ -16,6 +16,9 @@ import { showQuickToast } from './quicktoast.js';
 import { countdown, countingDown, cancelCountdown } from './countdown.js';
 import { applyTheme as applyHostTheme } from './theme.js';
 import { licence } from './licence.js';
+import { startDragNames, dragUrl, dropDragUrl } from './dragname.js';
+
+startDragNames();
 
 /** The page embedding the editor gave its own look (index.html put it on before anything was drawn): the editor wears
  *  that, not the one chosen in this browser's Settings. */
@@ -61,7 +64,8 @@ function showView(view) {
 // ------------------------------------------------------------------ dragging out
 // A browser's own picture drag (an <img> dragged out of the page) is what Slack's desktop app accepts: a file attached
 // to a drag by the page, or a video, it refuses (checked). So the editor's header shows the marked-up picture as a
-// small picture to drag, kept up to date; and a recording is offered as a GIF to drag.
+// small picture to drag, kept up to date; and a recording is offered as a GIF to drag. Each is shown at an address
+// ending in its file name (dragname.js), so what's dropped is named as a saved file would be, not a random id.
 
 function refreshPictureThumb() {
   // (Kept on the function: the editor may report a change before the lines below have run.)
@@ -69,10 +73,11 @@ function refreshPictureThumb() {
   clearTimeout(refreshPictureThumb.timer);
   refreshPictureThumb.timer = setTimeout(() => {
     if (!editor.base) return;
-    editor.render().toBlob(b => {
+    editor.render().toBlob(async b => {
       if (!b) return;
-      if (pictureThumb.src.startsWith('blob:')) URL.revokeObjectURL(pictureThumb.src);
-      pictureThumb.src = URL.createObjectURL(b);
+      const was = pictureThumb.getAttribute('src');
+      pictureThumb.src = await dragUrl(b, `Grab Assistant ${stamp()}.png`);
+      dropDragUrl(was);
     }, 'image/png');
   }, 250);
 }
@@ -82,10 +87,20 @@ const resultDrag = resultPanel.querySelector('.result-drag-out');
 const resultGifButton = resultPanel.querySelector('[data-act="result-gif"]');
 
 /** The result view's picture to drag: the GIF itself, or (for an MP4) the GIF made from it, if made yet. */
+let resultDragUrl = null;
 function showResultDrag() {
-  const gif = result?.type === 'image/gif' ? result.url : result?.slackGifUrl;
+  const r = result, gif = r?.type === 'image/gif' ? r.blob : r?.slackGif;
   resultDrag.hidden = !gif;
-  if (gif) resultDrag.querySelector('img').src = gif;
+  if (gif) {
+    // Named as its saved copy would be (taken once per recording, so it doesn't change while it's shown).
+    r.dragName ??= `Grab Assistant ${stamp()}${r.edited ? ' (edited)' : ''}.gif`;
+    (r.dragUrl ??= dragUrl(gif, r.dragName)).then(url => {
+      if (result !== r) return;
+      if (resultDragUrl && resultDragUrl !== url) dropDragUrl(resultDragUrl);
+      resultDragUrl = url;
+      resultDrag.querySelector('img').src = url;
+    });
+  }
   resultDrag.querySelector('.drag-label').textContent = result?.type === 'image/gif' ? 'Drag' : 'Drag GIF';
   resultGifButton.hidden = !result || result.type === 'image/gif' || !!result.slackGifUrl;
 }
