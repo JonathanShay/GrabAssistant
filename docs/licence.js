@@ -13,10 +13,10 @@ export const HOST_ORIGIN = (() => {
 
 const STORE = `grab-assistant-licence:${KEY}|${HOST_ORIGIN}`;
 const FRESH_MS = 6 * 3600 * 1000;   // asked again after this; the copy still covers grabass.app being unreachable
-const FREE = { status: 'free', white_label: false, theming: false, video: false };
+const FREE = { status: 'free', white_label: false, theming: false, video: false, packet: false };
 /** grabass.app can't be reached and there's no copy: a key gets the benefit of the doubt (a paying customer never
  *  gets the badge because of our outage); no key is Free. */
-const UNREACHABLE = { status: 'unverified', white_label: true, theming: true, video: true };
+const UNREACHABLE = { status: 'unverified', white_label: true, theming: true, video: true, packet: true };
 
 /** localhost, 127.0.0.1 and *.local: everything is on there (as grabass.app answers), even when it can't be asked. */
 function devHost() {

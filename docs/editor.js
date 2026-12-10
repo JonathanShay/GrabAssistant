@@ -2,7 +2,7 @@
 // editor does: src/EditorForm*.cs). It knows nothing about where the picture came from.
 
 import {
-  Tool, TOOLS, PALETTE, SIZES, TextMark, StepMark, RectMark, RectKind, ToolColors,
+  Tool, TOOLS, PALETTE, SIZES, TextMark, StepMark, RectMark, RectKind, ToolColors, LineMark, PenMark,
   newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, norm, isLight,
 } from './markup.js';
 import { icon } from './icons.js';
@@ -81,6 +81,41 @@ export class Editor {
   flatten() {
     this.#commitText();
     return this.render();
+  }
+
+  /**
+   * The marks as data, for the capture packet (embed.js): what each one is, its number or words, its colour, and where
+   * it is, in the saved picture's pixels (a crop has already moved them), clipped to the picture. In the order they were
+   * drawn; hidden marks and empty text are left out.
+   *   { kind: 'arrow'|'line'|'box'|'ellipse'|'highlight'|'blur'|'pen'|'text'|'step', box: {x,y,w,h},
+   *     n? (step), text? (text), from?/to? (arrow, line), color? (not for blur) }
+   */
+  describeMarks() {
+    if (!this.base) return [];
+    this.#commitText();
+    const W = this.base.width, H = this.base.height;
+    const box = r => {
+      const x0 = Math.max(0, Math.min(r.x, r.x + r.w)), y0 = Math.max(0, Math.min(r.y, r.y + r.h));
+      const x1 = Math.min(W, Math.max(r.x, r.x + r.w)), y1 = Math.min(H, Math.max(r.y, r.y + r.h));
+      return x1 > x0 && y1 > y0 ? { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) } : null;
+    };
+    const pt = p => ({ x: Math.round(p.x), y: Math.round(p.y) });
+    const out = [];
+    for (const m of this.marks) {
+      if (m.hidden) continue;
+      let d = null;
+      if (m instanceof LineMark) d = { kind: m.arrow ? 'arrow' : 'line', box: box(norm(m.a, m.b)) ?? box({ x: m.a.x, y: m.a.y, w: 1, h: 1 }), from: pt(m.a), to: pt(m.b) };
+      else if (m instanceof RectMark) d = { kind: m.kind, box: box(m.r) };
+      else if (m instanceof PenMark) {
+        const xs = m.points.map(p => p.x), ys = m.points.map(p => p.y);
+        d = { kind: 'pen', box: box({ x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) || 1, h: Math.max(...ys) - Math.min(...ys) || 1 }) };
+      } else if (m instanceof TextMark) { if (!m.text?.trim()) continue; d = { kind: 'text', text: m.text, box: box(m.bounds) }; }
+      else if (m instanceof StepMark) d = { kind: 'step', n: m.number, box: box(m.bounds) };
+      if (!d?.box) continue;
+      if (d.kind !== 'blur') d.color = m.color;
+      out.push(d);
+    }
+    return out;
   }
 
   /** The picture with its finished marks, at full size, leaving any text being typed alone (for a live preview). */

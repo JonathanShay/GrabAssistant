@@ -679,7 +679,10 @@ async function saveToPage() {
   const canvas = editor.flatten();
   const picture = await pngBlob(canvas);
   editor.dirty = false;
-  window.parent.postMessage({ type: 'grab-assistant:save', picture, width: canvas.width, height: canvas.height }, '*');
+  // The marks as data go with it only when the site's licence includes the capture packet (Pro and up): decided here,
+  // so the page can't turn it on.
+  const annotations = embedded && (await licence).packet ? editor.describeMarks() : undefined;
+  window.parent.postMessage({ type: 'grab-assistant:save', picture, width: canvas.width, height: canvas.height, annotations }, '*');
 }
 
 /** Embedded on a site whose licence has no video: says so, until OK. */

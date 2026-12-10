@@ -46,7 +46,7 @@ h1{margin:0;font-size:20px;color:#f0f6fc;display:flex;align-items:center;gap:10p
 .drawer.open{transform:none}
 .drawer h2{margin:0;padding:14px 18px;font-size:14px;color:#f0f6fc;border-bottom:1px solid #21262d;display:flex;justify-content:space-between}
 .drawer h2 button{all:unset;cursor:pointer;color:#7d8590}
-.drawer .body{padding:16px 18px;overflow:auto;flex:1;display:grid;gap:14px;align-content:start}
+.drawer .body{padding:16px 18px;overflow:auto;flex:1;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start}
 .drawer label{display:grid;gap:6px;color:#7d8590;font-size:12px}
 .drawer input,.drawer textarea,.drawer select{font:inherit;font-size:12.5px;background:#010409;color:#c9d1d9;border:1px solid #30363d;border-radius:2px;padding:8px 10px}
 .drawer textarea{min-height:70px;resize:vertical}
@@ -55,6 +55,16 @@ h1{margin:0;font-size:20px;color:#f0f6fc;display:flex;align-items:center;gap:10p
 .drawer .shot small{display:block;color:#7d8590;margin-top:6px}
 .drawer .ctx{border:1px dashed #30363d;padding:8px 10px;color:#7d8590;font-size:12px;line-height:1.7}
 .drawer .ctx b{color:#c9d1d9;font-weight:600}
+.drawer .ctx .h{color:#c9d1d9;font-weight:600;margin-bottom:4px;display:flex;justify-content:space-between}
+.drawer .ctx .h small{color:#7d8590;font-weight:400}
+.drawer .ctx dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:1px 12px}
+.drawer .ctx dt{color:#7d8590}.drawer .ctx dd{margin:0;color:#c9d1d9;overflow-wrap:anywhere}
+.drawer .ctx .diag{margin-top:8px;padding-top:8px;border-top:1px dashed #30363d}
+.drawer .ctx .diag div{color:#f85149;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drawer .ctx .diag div.net{color:#d29922}
+.arts{padding:12px 14px;color:#7d8590;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.arts.bad{color:#f85149}
+.arts button{all:unset;cursor:pointer;color:#58a6ff}
 .drawer .foot{padding:12px 18px;border-top:1px solid #21262d;display:flex;gap:10px;justify-content:flex-end}
 .drawer .foot button{font:inherit;font-size:12.5px;border-radius:2px;padding:7px 12px;cursor:pointer;border:1px solid #30363d;background:#161b22;color:#c9d1d9}
 .drawer .foot .go{background:#22c55e;color:#04120a;border-color:#22c55e;font-weight:600}
@@ -135,6 +145,10 @@ h1{margin:0;font-size:20px;color:#f0f6fc;display:flex;align-items:center;gap:10p
           <div class="legend"><span>● passing</span><span style="color:#f85149">● #4821 failed</span></div>
         </div>
       </div>
+      <div class="panel">
+        <h3><span>Artifacts</span><span style="color:#7d8590">3 from Build</span></h3>
+        <div class="arts" id="arts">Loading…</div>
+      </div>
     </div>
   </div>
 </main>
@@ -145,7 +159,7 @@ h1{margin:0;font-size:20px;color:#f0f6fc;display:flex;align-items:center;gap:10p
     <div class="shot"><img id="shotimg" alt="Picture of the page, marked up"><small id="shotmeta"></small></div>
     <label>What happened?<textarea placeholder="Steps, what you expected, what you saw…"></textarea></label>
     <label>Assign to<select><option>payments team</option><option>platform team</option><option>me</option></select></label>
-    <div class="ctx">Attached for you:<br><b>build</b> #4821 · <b>commit</b> 9f3c2ab · <b>branch</b> main<br><b>stage</b> Test (failed) · <b>page</b> <span id="where"></span></div>
+    <div class="ctx" id="ctx"></div>
   </div>
   <div class="foot"><button id="retake">Retake</button><button class="go" id="file">File issue</button></div>
 </div>
@@ -154,12 +168,18 @@ h1{margin:0;font-size:20px;color:#f0f6fc;display:flex;align-items:center;gap:10p
   <h5>JavaScript API</h5>
   <h3>Its own button, a shortcut, its own issue form</h3>
   <dl><dt>Starts with</dt><dd>The header button or <code>Ctrl+Shift+S</code>. No corner button (<code>data-button="none"</code>).</dd>
-  <dt>Result goes</dt><dd>Into Deploybot's own "New issue" drawer, with the build and commit attached.</dd></dl>
-<pre>const picture = await GrabAssistant.open();
-if (!picture) return;          // cancelled
-img.src = picture.url;         // show it
+  <dt>Result goes</dt><dd>Into Deploybot's own "New issue" drawer. The capture packet fills "Attached for you": the build it was told about, the page, and the failed request and console error from just before.</dd></dl>
+<pre>&lt;script src="https://grabass.app/embed.js" data-key="…" data-button="none"
+  data-diagnostics="console network"
+  data-context='{"build":"#4821","commit":"9f3c2ab"}'&gt;&lt;/script&gt;
+
+const picture = await GrabAssistant.open();
+if (!picture) return;                  // cancelled
+img.src = picture.url;                 // show it
+const { context, diagnostics, annotations } = picture.packet;
+title.value += annotations.find(m =&gt; m.text)?.text ?? '';
 form.append('shot', picture.blob, 'shot.png');
-form.append('build', '4821');  // add context
+form.append('packet', JSON.stringify(picture.packet));
 await fetch('/api/issues', { method: 'POST', body: form });</pre>
 </template>
 <script>
@@ -171,10 +191,41 @@ async function report() {
   current = p;
   $('shotimg').src = p.url;
   $('shotmeta').textContent = `${p.width} × ${p.height} PNG · ${Math.round(p.blob.size / 1024)} KB`;
-  $('where').textContent = location.pathname.split('/').pop();
+  attach(p.packet);
+  const said = p.packet?.annotations.find(m => m.text)?.text;
+  $('title').value = 'Build #4821: ' + (said || '');
   $('drawer').classList.add('open');
   $('title').focus(); $('title').setSelectionRange(99, 99);
 }
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+/** "Attached for you", straight from the capture packet: what the page told Grab Assistant, plus what broke just before. */
+function attach(pk) {
+  if (!pk) { $('ctx').innerHTML = '<div class="h">Attached for you</div>The build and commit.'; return; }
+  const rows = Object.entries(pk.context).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')
+    + `<dt>page</dt><dd>${esc(new URL(pk.page.url).pathname.split('/').pop() || '/')}</dd>`
+    + `<dt>browser</dt><dd>${esc(pk.browser.name)} · ${esc(pk.browser.platform)} · ${pk.viewport.width}×${pk.viewport.height}</dd>`;
+  const d = pk.diagnostics || {};
+  const lines = [...(d.network || []).map(n => `<div class="net">${esc(n.method)} ${esc(new URL(n.url).pathname)} → ${n.status || 'failed'}</div>`),
+                 ...(d.console || []).map(c => `<div>${esc(c.message)}</div>`)];
+  const marks = pk.annotations.length;
+  $('ctx').innerHTML = `<div class="h">Attached for you <small>${marks} mark${marks === 1 ? '' : 's'} · capture packet</small></div><dl>${rows}</dl>`
+    + (lines.length ? `<div class="diag"><div class="h" style="color:#c9d1d9">Just before</div>${lines.slice(-4).join('')}</div>` : '');
+}
+/** The artifacts list, whose request fails: the bug worth reporting. */
+async function loadArtifacts() {
+  $('arts').className = 'arts'; $('arts').textContent = 'Loading…';
+  try {
+    const r = await fetch('api/builds/4821/artifacts?token=dbt_demo_8c1f');
+    if (!r.ok) throw new Error(`artifacts request failed with ${r.status}`);
+  } catch (e) {
+    console.error('Deploybot: couldn\u2019t load the artifacts for build #4821.', e.message);
+    $('arts').className = 'arts bad';
+    $('arts').innerHTML = '<span>✕ Couldn’t load the artifacts</span><button type="button" id="artsRetry">Retry</button>';
+    $('artsRetry').onclick = loadArtifacts;
+  }
+}
+// After embed.js has loaded, so its diagnostics see the failure.
+addEventListener('load', () => setTimeout(loadArtifacts, 400));
 $('mine').onclick = report;
 $('retake').onclick = report;
 document.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); report(); } });
@@ -187,6 +238,7 @@ $('file').onclick = () => {
 };
 </script>
 <script src="how.js" defer></script>
-<script src="https://grabass.app/embed.js" data-key="ga_live_ah769bhgsr9epqa72582m2f2" data-branding="none" data-button="none" data-theme="dark" data-accent="#22c55e" data-gradient="none"
+<script src="https://grabass.app/embed.js" data-key="ga_live_ah769bhgsr9epqa72582m2f2" data-branding="none" data-button="none"
+  data-diagnostics="console network" data-context='{"build":"#4821","commit":"9f3c2ab","branch":"main","stage":"Test (failed)"}' data-theme="dark" data-accent="#22c55e" data-gradient="none"
   data-background="#0d1117" data-text="#c9d1d9" data-font="ui-monospace, 'Cascadia Mono', Consolas, monospace" data-radius="sharp" defer></script>
 </body></html>

@@ -39,6 +39,23 @@
  *   data-drag="none"       no "Drag" button in the editor (dragging the picture out into another app)
  *   data-target="#id"      where the floating button's pictures go: right after this element (any CSS selector)
  *
+ * The capture packet (Pro and up): each saved picture or recording's detail also has `packet`, its story as data, for
+ * filing a ticket that's already triaged. Nothing in it leaves the browser unless your code sends it.
+ *   { version: 1, kind, capturedAt,
+ *     page: { url, title }, browser: { name, platform, language, timeZone },
+ *     viewport: { width, height, dpr }, screen: { width, height }, picture: { width, height, type },
+ *     context,                // yours: data-context='{"account":"acme"}' and GrabAssistant.context({ userId: 42 })
+ *     annotations: [ { kind: 'arrow'|'line'|'box'|'ellipse'|'highlight'|'blur'|'pen'|'text'|'step',
+ *                      box: { x, y, w, h }, n?, text?, from?, to?, color? } ],   // every mark, in the picture's pixels
+ *     markers?, durationMs?,  // recordings
+ *     diagnostics? }          // only with data-diagnostics (below)
+ *   data-context='{…}'     JSON merged into packet.context (GrabAssistant.context(obj) adds more; null clears it)
+ *   data-diagnostics="console network"   also keep the last 25 console errors and warnings, uncaught errors, and failed
+ *                          requests (status 400 and up, or no answer) from the last 5 minutes: packet.diagnostics =
+ *                          { console: [{ at, level, message }], network: [{ at, method, url, status, error?, ms }] }.
+ *                          Addresses lose their query and #fragment; request and response bodies and headers are never
+ *                          kept. To catch the earliest errors, load this script early in <head> without defer.
+ *
  * Its look, to match the page (theme.js works out the rest of the palette, with readable text guaranteed):
  *   data-theme="auto"      the page's own look, read off it: its background, text colour, font, brand colour and how
  *                          round its buttons are (again each time the editor opens, and when the page switches light/dark)
@@ -66,7 +83,7 @@
   const LIC_STORE = `grab-assistant-licence:${KEY}`;
   const devHost = /^(localhost|127\.0\.0\.1|\[::1\])$|\.(localhost|local)$/.test(location.hostname);
   let lic = (() => { try { return JSON.parse(localStorage.getItem(LIC_STORE) || 'null')?.v; } catch { return null; } })()
-    ?? (KEY || devHost ? { status: 'unverified', white_label: true, theming: true, video: true } : { status: 'free', white_label: false, theming: false, video: false });
+    ?? (KEY || devHost ? { status: 'unverified', white_label: true, theming: true, video: true, packet: true } : { status: 'free', white_label: false, theming: false, video: false, packet: false });
   let branded = script?.dataset.branding !== 'none' || !lic.white_label;
   let name = branded ? 'Grab Assistant' : 'The picture editor';
   const appUrl = () => new URL(`index.html?embed=1${branded ? '' : '&brand=0'}${script?.dataset.drag === 'none' ? '&drag=0' : ''}${KEY ? '&key=' + encodeURIComponent(KEY) : ''}`, base);
@@ -87,6 +104,94 @@
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(v => useLicence(v, 'server'))
     .catch(() => { /* can't ask (offline, or the script is hosted somewhere else): the kept answer stands */ });
+
+  // ---- the capture packet (Pro and up; see the top). The editor adds the marks only when the licence allows.
+  let pageContext = (() => {
+    if (!script?.dataset.context) return {};
+    try { const c = JSON.parse(script.dataset.context); return c && typeof c === 'object' ? c : {}; }
+    catch { console.warn('Grab Assistant: data-context isn’t valid JSON, so it’s left out of the capture packet.'); return {}; }
+  })();
+  /** GrabAssistant.context(obj): adds to the packet's context (null: clears it). With nothing: the context now. */
+  function context(more) {
+    if (more === null) pageContext = {};
+    else if (more && typeof more === 'object') pageContext = { ...pageContext, ...more };
+    return structuredClone(pageContext);
+  }
+
+  // Diagnostics (data-diagnostics="console network"): kept from the moment this script runs.
+  const DIAG = new Set((script?.dataset.diagnostics || '').toLowerCase().split(/[\s,]+/).filter(Boolean));
+  const diag = { console: [], network: [] };
+  const KEEP = 25, KEEP_MS = 5 * 60 * 1000;
+  const bare = u => { try { const x = new URL(String(u), location.href); return x.origin + x.pathname; } catch { return String(u).split(/[?#]/)[0]; } };
+  const ours = u => { try { return new URL(String(u), location.href).origin === base.origin; } catch { return false; } };
+  const words = vals => vals.map(v => v instanceof Error ? `${v.name}: ${v.message}`
+    : v && typeof v === 'object' ? (() => { try { return JSON.stringify(v); } catch { return String(v); } })() : String(v)).join(' ').slice(0, 500);
+  const keep = (list, item) => { list.push({ at: new Date().toISOString(), ...item }); if (list.length > KEEP) list.splice(0, list.length - KEEP); };
+  const recent = list => list.filter(i => Date.now() - Date.parse(i.at) <= KEEP_MS);
+  if (DIAG.has('console')) {
+    for (const level of ['error', 'warn']) {
+      const was = console[level];
+      console[level] = function (...vals) {
+        const message = words(vals);
+        if (!message.startsWith('Grab Assistant:')) keep(diag.console, { level, message });   // not its own notes
+        return was.apply(this, vals);
+      };
+    }
+    addEventListener('error', e => {
+      if (e.message) keep(diag.console, { level: 'error', message: `${e.message}${e.filename ? ` (${bare(e.filename)}:${e.lineno})` : ''}` });
+    });
+    addEventListener('unhandledrejection', e => keep(diag.console, { level: 'error', message: `Unhandled rejection: ${words([e.reason])}` }));
+  }
+  if (DIAG.has('network')) {
+    const fetchWas = window.fetch;
+    if (fetchWas) window.fetch = async function (input, init) {
+      const url = input instanceof Request ? input.url : input;
+      const method = String(init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      const t0 = performance.now();
+      try {
+        const r = await fetchWas.apply(this, arguments);
+        if (!r.ok && !ours(url)) keep(diag.network, { method, url: bare(url), status: r.status, ms: Math.round(performance.now() - t0) });
+        return r;
+      } catch (e) {
+        if (!ours(url)) keep(diag.network, { method, url: bare(url), status: 0, error: e?.message || 'No answer', ms: Math.round(performance.now() - t0) });
+        throw e;
+      }
+    };
+    const openWas = XMLHttpRequest.prototype.open, sendWas = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (method, url, ...rest) { this.__ga = { method: String(method).toUpperCase(), url }; return openWas.call(this, method, url, ...rest); };
+    XMLHttpRequest.prototype.send = function (...args) {
+      const info = this.__ga, t0 = performance.now();
+      if (info && !ours(info.url)) this.addEventListener('loadend', () => {
+        if (this.status === 0 || this.status >= 400) keep(diag.network, { method: info.method, url: bare(info.url), status: this.status, ...(this.status ? {} : { error: 'No answer' }), ms: Math.round(performance.now() - t0) });
+      });
+      return sendWas.apply(this, args);
+    };
+  }
+
+  /** The browser, briefly: "Microsoft Edge 159" where the browser says, else its user agent. */
+  function browserName() {
+    const brands = navigator.userAgentData?.brands || [];
+    const b = brands.find(x => !/not.?a.?brand|chromium/i.test(x.brand)) || brands.find(x => /chromium/i.test(x.brand));
+    return b ? `${b.brand} ${b.version}` : navigator.userAgent;
+  }
+
+  /** A saved picture or recording's story (see the top), for sites whose licence includes it. */
+  function packetFor(data, kind, blob) {
+    const p = {
+      version: 1, kind, capturedAt: new Date().toISOString(),
+      page: { url: location.href, title: document.title },
+      browser: { name: browserName(), platform: navigator.userAgentData?.platform || navigator.platform || '',
+        language: navigator.language, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+      viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio || 1 },
+      screen: { width: screen.width, height: screen.height },
+      picture: { width: data.width, height: data.height, type: blob.type },
+      context: structuredClone(pageContext),
+      annotations: Array.isArray(data.annotations) ? data.annotations : [],
+    };
+    if (data.durationMs !== undefined) { p.durationMs = data.durationMs; p.markers = data.markers || []; }
+    if (DIAG.size) p.diagnostics = { ...(DIAG.has('console') ? { console: recent(diag.console) } : {}), ...(DIAG.has('network') ? { network: recent(diag.network) } : {}) };
+    return p;
+  }
   const MIC_KEY = 'grab-assistant-mic';
   let pill = null, busy = false, returnFocus = null;
 
@@ -272,11 +377,12 @@
 
   /** What a dialog's Save hands back, as the page gets it. */
   function saved(data) {
-    const blob = data.picture;
+    const blob = data.picture, kind = data.kind || 'picture';
     return {
-      blob, url: URL.createObjectURL(blob), type: blob.type, kind: data.kind || 'picture',
+      blob, url: URL.createObjectURL(blob), type: blob.type, kind,
       width: data.width, height: data.height,
       ...(data.durationMs !== undefined ? { durationMs: data.durationMs, markers: data.markers || [] } : {}),
+      ...(lic.packet ? { packet: packetFor(data, kind, blob) } : {}),
     };
   }
 
@@ -482,7 +588,7 @@
     (document.body || document.documentElement).append(pill);
   }
 
-  window.GrabAssistant = { open, record, theme };
+  window.GrabAssistant = { open, record, theme, context };
   if (script?.dataset.button !== 'none') {
     if (document.body) addPill();
     else addEventListener('DOMContentLoaded', addPill, { once: true });

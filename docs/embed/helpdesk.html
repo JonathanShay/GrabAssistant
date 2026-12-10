@@ -39,6 +39,7 @@ header .sp{flex:1}header input{width:240px;border:0;border-radius:4px;padding:6p
 .att{display:flex;align-items:center;gap:8px;border:1px solid #d8dbe0;border-radius:6px;padding:5px 8px 5px 5px;font-size:13px;background:#f8f9fb}
 .att img,.att video{width:44px;height:30px;object-fit:cover;border-radius:4px;background:#e5e7eb}
 .att small{color:#6b7280;display:block;font-size:11.5px}
+.att .pk{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:600;color:#4338ca;background:#eef2ff;border-radius:3px;padding:0 5px;cursor:help}
 .att button{all:unset;cursor:pointer;color:#9ca3af;padding:0 2px;font-size:15px}.att button:hover{color:#111}
 </style></head>
 <body>
@@ -88,14 +89,16 @@ header .sp{flex:1}header input{width:240px;border:0;border-radius:4px;padding:6p
   <h5>Attributes + an event on the composer</h5>
   <h3>Picture and video buttons that make attachments</h3>
   <dl><dt>Starts with</dt><dd>"Add a picture" and "Add a video" in the reply box (<code>data-grab-assistant</code> and <code>="video"</code>), or the corner button, whose pictures go to the same place (<code>data-target</code>).</dd>
-  <dt>Result goes</dt><dd>The save event bubbles up to the reply box, which turns each file into an attachment chip that goes out with the reply. No theme is set: this is the default look, white label.</dd></dl>
+  <dt>Result goes</dt><dd>The save event bubbles up to the reply box, which turns each file into an attachment chip that goes out with the reply. The chip's "+ context" is the capture packet: the ticket and customer the page passed in, and the marks as text. No theme is set: this is the default look, white label.</dd></dl>
 <pre>&lt;button data-grab-assistant&gt;Add a picture&lt;/button&gt;
 &lt;button data-grab-assistant="video"&gt;Add a video&lt;/button&gt;
 
 reply.addEventListener('grabassistant:save', e =&gt;
-  attachments.add(e.detail.blob, e.detail.kind));
+  attachments.add(e.detail.blob, e.detail.kind, e.detail.packet));
 
-&lt;script src="…/embed.js" data-drag="none" …&gt;  &lt;!-- no Drag button: it's an attachment --&gt;
+&lt;script src="…/embed.js" data-drag="none" …
+  data-context='{"ticket":"#4821","customer":"Riverside Dental"}'&gt;
+&lt;!-- no Drag button: it's an attachment --&gt;
 
 /* hide the preview it would put after the button */
 .reply .grab-assistant-result { display: none }</pre>
@@ -109,6 +112,15 @@ document.querySelector('.reply').addEventListener('grabassistant:save', e => {
   const name = `${r.kind === 'picture' ? 'picture' : 'recording'}-${++n}.${ext}`;
   const info = document.createElement('div');
   info.innerHTML = `${name}<small>${Math.round(r.blob.size / 1024)} KB${r.durationMs ? ` · ${Math.round(r.durationMs / 1000)}s` : ''}</small>`;
+  if (r.packet) {
+    // The capture packet goes out with the reply: say so, and show what's in it on hover.
+    const pk = r.packet, said = pk.annotations.filter(m => m.text).map(m => `“${m.text}”`);
+    const tag = Object.assign(document.createElement('span'), { className: 'pk', textContent: '+ context' });
+    tag.title = [...Object.entries(pk.context).map(([k, v]) => `${k}: ${v}`),
+      `${pk.browser.name}, ${pk.viewport.width}×${pk.viewport.height}`,
+      `${pk.annotations.length} mark${pk.annotations.length === 1 ? '' : 's'}${said.length ? ': ' + said.join(', ') : ''}`].join('\n');
+    info.querySelector('small').append(tag);
+  }
   const x = Object.assign(document.createElement('button'), { textContent: '×', title: 'Remove' });
   x.onclick = () => chip.remove();
   chip.append(thumb, info, x);
@@ -116,5 +128,6 @@ document.querySelector('.reply').addEventListener('grabassistant:save', e => {
 });
 </script>
 <script src="how.js" defer></script>
-<script src="https://grabass.app/embed.js" data-key="ga_live_ah769bhgsr9epqa72582m2f2" data-branding="none" data-drag="none" data-target="#mine" defer></script>
+<script src="https://grabass.app/embed.js" data-key="ga_live_ah769bhgsr9epqa72582m2f2" data-branding="none" data-drag="none" data-target="#mine"
+  data-context='{"ticket":"#4821","customer":"Riverside Dental","agent":"Sam O."}' defer></script>
 </body></html>

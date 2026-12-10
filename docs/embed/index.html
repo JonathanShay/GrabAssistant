@@ -169,6 +169,54 @@ nav .btn{padding:9px 16px;font-size:14px}
 @media (max-width:960px){.tiers{grid-template-columns:1fr 1fr}}
 @media (max-width:640px){.tiers{grid-template-columns:1fr}}
 
+/* the capture packet */
+.story{background:var(--dark);color:#e9eaf0}
+.story .lede{color:#a9acbe}
+.story .grid{display:grid;grid-template-columns:.9fr 1.3fr;gap:48px;align-items:start;margin-top:10px}
+.story ul.facts{list-style:none;padding:0;margin:26px 0;display:grid;gap:12px}
+.story ul.facts li{display:flex;gap:12px;color:#c4c6d4;font-size:15.5px}
+.story ul.facts b{color:#fff}
+.story ul.facts i{font-style:normal;flex:none;width:28px;height:28px;border-radius:8px;background:#ffffff10;display:grid;place-items:center;font-size:15px}
+.story pre{background:#0b0c10;border:1px solid #ffffff14;border-radius:14px;padding:16px 18px;color:#cfd3e6;font:12.5px/1.6 Consolas,monospace;white-space:pre-wrap;margin:0}
+.story pre .k{color:#9fb0ff}.story pre .c{color:#6f7388}
+.story .incl{display:block;margin-top:14px;font-size:13px;color:#a9acbe}
+.story .incl b{color:#fff}
+.pk-empty{border:1.5px dashed #ffffff2a;border-radius:18px;padding:44px 30px;text-align:center;color:#a9acbe}
+.pk-empty b{display:block;color:#fff;font-size:19px;margin-bottom:6px}
+.pk-empty .btn{margin-top:18px}
+.pk-empty .break{display:block;margin-top:14px;font-size:13.5px;color:#8f92a6}
+.pk-empty .break button,.pk .break button{all:unset;cursor:pointer;color:#9fb0ff;text-decoration:underline;text-underline-offset:3px}
+.pk{background:#fff;color:var(--ink);border-radius:18px;overflow:hidden;box-shadow:0 30px 80px #0008}
+.pk-pic{position:relative;background:#e9ebf0;border-bottom:1px solid var(--line)}
+.pk-pic img{display:block;width:100%}
+.pk-pic svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pk-pic rect{fill:transparent;stroke-width:3;vector-effect:non-scaling-stroke;transition:fill .15s}
+.pk-pic rect.lit{fill:#4c8dff22}
+.pk-pic .num circle{stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}
+.pk-pic .num text{fill:#fff;font:700 13px system-ui;text-anchor:middle;dominant-baseline:central}
+.pk-data{padding:20px 22px 22px}
+.pk-data h4{margin:0 0 12px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.pk-data h4 small{font-weight:500;color:var(--faint);font-size:12.5px}
+.pk-data h5{margin:18px 0 8px;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+.pk-data dl{display:grid;grid-template-columns:92px 1fr;gap:6px 12px;margin:0;font-size:14px}
+.pk-data dt{color:var(--faint)} .pk-data dd{margin:0;overflow-wrap:anywhere}
+.pk-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pk-chips span{background:#f1f2f6;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px}
+.pk-chips span b{color:var(--faint);font-weight:600;margin-right:4px}
+.pk-marks{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.pk-marks li{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;font-size:14px;cursor:default}
+.pk-marks li:hover{background:#f1f2f6}
+.pk-marks .n{flex:none;width:22px;height:22px;border-radius:50%;color:#fff;font:700 12px/22px system-ui;text-align:center}
+.pk-marks small{color:var(--faint);margin-left:auto;font:12px Consolas,monospace}
+.pk-diag{font-size:13.5px;display:grid;gap:4px}
+.pk-diag .ok{color:#0f9d58;font-weight:600}
+.pk-diag code{font:12px Consolas,monospace;color:#b4232c;overflow-wrap:anywhere}
+.pk-json{margin-top:16px;display:flex;gap:10px;align-items:center}
+.pk-json button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font:600 13px inherit;font-family:inherit;cursor:pointer}
+.pk pre.json{margin:12px 0 0;max-height:320px;overflow:auto;background:#0b0c10;color:#cfd3e6;border-radius:10px;padding:12px 14px;font:12px/1.55 Consolas,monospace}
+#packet-view + .grab-assistant-result{display:none}
+@media (max-width:960px){.story .grid{grid-template-columns:1fr}}
+
 /* faq */
 .faq{max-width:820px;margin-top:36px}
 details{border-bottom:1px solid var(--line);padding:18px 0}
@@ -202,7 +250,7 @@ footer a{color:#a9acbe}
 <nav><div class="wrap">
   <a class="logo" href="#top"><img src="https://grabass.app/grab-assistant-icon.png" alt="" width="28" height="28" style="border-radius:8px">Grab Assistant</a>
   <div class="switch" aria-label="Grab Assistant for"><a href="https://windows.grabass.app/">Windows</a><a href="https://mac.grabass.app/">Mac</a><a href="https://web.grabass.app/">Web</a><a href="https://embed.grabass.app/" aria-current="page">Your app</a></div>
-  <div class="links"><a href="#showcase">Showcase</a><a href="#theming">Theming</a><a href="#install">Install</a><a href="#privacy">Privacy</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></div>
+  <div class="links"><a href="#showcase">Showcase</a><a href="#packet">Packet</a><a href="#theming">Theming</a><a href="#install">Install</a><a href="#privacy">Privacy</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></div>
   <a class="btn primary" href="mailto:jonathan@grabass.app?subject=Grab%20Assistant%20for%20our%20app">Talk to us</a>
 </div></nav>
 
@@ -251,6 +299,39 @@ footer a{color:#a9acbe}
       <div class="pic" id="pic"></div>
     </div>
     <div class="about" id="about"></div>
+  </div>
+</div></section>
+
+<section class="story" id="packet"><div class="wrap">
+  <p class="eyebrow" style="color:#9fb0ff">The capture packet · Pro and up</p>
+  <h2>Every capture comes with its story.</h2>
+  <p class="lede">A picture says what's wrong. The packet says where, for whom, and what broke just before. Tickets arrive already triaged, and it all stays in the browser until your code sends it.</p>
+  <div class="grid">
+    <div>
+      <ul class="facts">
+        <li><i>🧭</i><span><b>The page and the browser</b>: address, title, browser, screen and window size, time zone.</span></li>
+        <li><i>🏷️</i><span><b>Your context</b>: account, user, plan, build. Whatever you pass in.</span></li>
+        <li><i>✍️</i><span><b>Every mark as data</b>: each box, arrow, step and note, with its words and where it is on the picture.</span></li>
+        <li><i>🩺</i><span><b>Diagnostics, if you want them</b>: the last console errors and failed requests, addresses stripped of their query strings.</span></li>
+      </ul>
+<pre><span class="c">&lt;!-- opt in to diagnostics, add your own context --&gt;</span>
+&lt;script src="https://grabass.app/embed.js" data-key="…"
+  <span class="k">data-diagnostics</span>="console network"
+  <span class="k">data-context</span>='{"account":"Acme Ltd"}'&gt;&lt;/script&gt;
+
+GrabAssistant.context({ userId: 42 });
+document.addEventListener('grabassistant:save', e =&gt;
+  createTicket(e.detail.blob, <span class="k">e.detail.packet</span>));</pre>
+      <span class="incl">Included in <b>Pro</b>, <b>Business</b> and <b>Enterprise</b>.</span>
+    </div>
+    <div id="packet-view">
+      <div class="pk-empty">
+        <b>See your own packet</b>
+        Take a picture of this page and mark it up: the packet your code would receive appears right here.
+        <div><button class="btn primary" data-try>Try it on this page</button></div>
+        <span class="break">Want diagnostics to show? <button type="button" data-break>Break something first</button></span>
+      </div>
+    </div>
   </div>
 </div></section>
 
@@ -333,7 +414,7 @@ footer a{color:#a9acbe}
       <a class="btn ghost" href="mailto:jonathan@grabass.app?subject=Founding%20spot%3A%20Starter">Reserve Starter</a></div>
     <div class="tier hot"><span class="tag">Most teams</span><h3>Pro</h3><div class="for">One product, your brand, and video.</div>
       <div class="price" data-year="$590" data-month="$59">$590<small data-year="/year" data-month="/month">/year</small></div><div class="sub">1 product, up to 3 domains</div>
-      <ul><li>Everything in Starter</li><li>Narrated video, white label</li><li>Trim, cut, mute and narrate</li><li>Email support</li></ul>
+      <ul><li>Everything in Starter</li><li>Narrated video, white label</li><li>The capture packet: page, browser, your context, every mark as data</li><li>Console and network diagnostics (opt-in)</li><li>Email support</li></ul>
       <a class="btn primary" href="mailto:jonathan@grabass.app?subject=Founding%20spot%3A%20Pro">Reserve Pro</a></div>
     <div class="tier"><h3>Business</h3><div class="for">Several products, or your own copy of the script.</div>
       <div class="price" data-year="$1,490" data-month="$149">$1,490<small data-year="/year" data-month="/month">/year</small></div><div class="sub">up to 5 products, 25 domains</div>
@@ -352,6 +433,7 @@ footer a{color:#a9acbe}
     <details><summary>Do we have to install anything for our customers?</summary><p>No. It runs in the page. Your customers don't install an extension or an app, and don't need an account.</p></details>
     <details><summary>How does the theming work?</summary><p>Give it your brand colour and whether you're light or dark, and it works out the rest of the palette, checking that every piece of text stays readable. You can set the background, surface, text, font and corner shape too, change them live from JavaScript, or let <code>data-theme="auto"</code> read them from your page, including when the page switches between light and dark.</p></details>
     <details><summary>Where do the pictures and videos go?</summary><p>To your code, as a file in the <code>grabassistant:save</code> event. You upload it wherever you already keep attachments. We never receive or store them.</p></details>
+    <details><summary>What's in the capture packet, and where does it go?</summary><p>On Pro and above, every saved picture or recording comes with <code>e.detail.packet</code>: the page's address and title, the browser, window and screen size, the context you pass in (<code>data-context</code> or <code>GrabAssistant.context()</code>), and every mark the customer drew, with its words and position. With <code>data-diagnostics="console network"</code> it also carries the last console errors and failed requests from the last five minutes, with query strings removed and never any request or response bodies. It goes only where your code sends it. <a href="#packet">Try it above</a>.</p></details>
     <details><summary>Can customers record video?</summary><p>Yes, on Pro and above, in Chrome and Edge. They pick an area, optionally turn on the microphone, and record up to 10 minutes as an MP4 with narration, or 2 minutes as a silent GIF. They can drop markers while recording.</p></details>
         <details><summary>What happens if a subscription lapses?</summary><p>Nothing breaks. There are 14 days of grace, then the editor keeps working with the "Grab Assistant" badge back on until you renew. Your colours stay.</p></details>
     <details><summary>Can we pay monthly?</summary><p>Yes. Every plan comes monthly or yearly; yearly is two months free. Founding customers keep 50% off either way, for as long as they stay.</p></details>
@@ -379,7 +461,7 @@ footer a{color:#a9acbe}
 
 <footer><div class="wrap"><span>Grab Assistant · the products shown are made up, with mock data</span><span><a href="mailto:hello@grabass.app">hello@grabass.app</a> · <a href="mailto:assist@grabass.app">assist@grabass.app</a> · Free apps: <a href="https://windows.grabass.app/">Windows</a> · <a href="https://mac.grabass.app/">Mac</a> · <a href="https://web.grabass.app/">Web</a></span></div></footer>
 
-<script src="https://grabass.app/embed.js" data-key="ga_live_ah769bhgsr9epqa72582m2f2" data-target="#tray" data-label="Try it" data-theme="light" defer></script>
+<script src="https://grabass.app/embed.js" data-key="ga_live_ah769bhgsr9epqa72582m2f2" data-target="#packet-view" data-label="Try it" data-theme="light" data-diagnostics="console network" data-context='{"plan":"Pro (demo)","site":"embed.grabass.app"}' defer></script>
 <script>
 const BRANDS = [
   { id: 'deploybot', page: 'deploybot', name: 'Deploybot', dot: '#22c55e', kind: 'A developer dashboard: dark, monospace, sharp.', url: 'app.deploybot.dev/acornlabs/payments-api/builds/4821',
@@ -471,15 +553,79 @@ function apply() {
 $('#copy').onclick = async () => { await navigator.clipboard.writeText($('#snippet').textContent); $('#copy').textContent = 'Copied'; setTimeout(() => $('#copy').textContent = 'Copy', 1400); };
 
 // ---- trying it: the result lands in the tray
+// ---- the capture packet viewer: what a Pro site's code receives, readable
+const KIND = { arrow: 'Arrow', line: 'Line', box: 'Box', ellipse: 'Ellipse', highlight: 'Highlight', blur: 'Blur', pen: 'Pen', text: 'Text', step: 'Step' };
+function describe(a) {
+  if (a.kind === 'step') return `Step ${a.n}`;
+  if (a.kind === 'text') return `Text “${a.text.length > 38 ? a.text.slice(0, 37) + '…' : a.text}”`;
+  return KIND[a.kind] || a.kind;
+}
+function showPacket(r) {
+  const view = $('#packet-view');
+  const pk = r.packet;
+  if (!pk) { view.innerHTML = `<div class="pk-empty"><b>No packet</b>This site's licence doesn't include the capture packet.</div>`; return; }
+  const W = pk.picture.width, H = pk.picture.height;
+  const marks = pk.annotations;
+  const svg = marks.map((a, i) => {
+    const c = a.color || '#64748b', b = a.box;
+    return `<g data-i="${i}"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="4" stroke="${c}"></rect>
+      <g class="num"><circle cx="${b.x}" cy="${b.y}" r="${Math.max(11, W / 90)}" fill="${c}"></circle><text x="${b.x}" y="${b.y}" style="font-size:${Math.max(12, W / 100)}px">${i + 1}</text></g></g>`;
+  }).join('');
+  const ctx = Object.entries(pk.context || {});
+  const dc = pk.diagnostics?.console || [], dn = pk.diagnostics?.network || [];
+  const when = new Date(pk.capturedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  view.innerHTML = `<div class="pk">
+    <div class="pk-pic"><img alt="The picture that was saved"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${svg}</svg></div>
+    <div class="pk-data">
+      <h4>What your code receives <small>packet v${pk.version} · ${when}</small></h4>
+      <dl>
+        <dt>Page</dt><dd>${esc(pk.page.title)} · <span style="color:var(--faint)">${esc(pk.page.url)}</span></dd>
+        <dt>Browser</dt><dd>${esc(pk.browser.name)} · ${esc(pk.browser.platform)} · ${esc(pk.browser.language)} · ${esc(pk.browser.timeZone)}</dd>
+        <dt>Window</dt><dd>${pk.viewport.width} × ${pk.viewport.height} at ${pk.viewport.dpr}× · screen ${pk.screen.width} × ${pk.screen.height}</dd>
+        <dt>Picture</dt><dd>${W} × ${H} ${esc(pk.picture.type.replace('image/', '').toUpperCase())} · ${Math.round(r.blob.size / 1024)} KB</dd>
+      </dl>
+      <h5>Your context</h5>
+      <div class="pk-chips">${ctx.length ? ctx.map(([k, v]) => `<span><b>${esc(k)}</b>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span>`).join('') : '<span>none passed</span>'}</div>
+      <h5>Marks (${marks.length})</h5>
+      ${marks.length ? `<ul class="pk-marks">${marks.map((a, i) => `<li data-i="${i}"><span class="n" style="background:${a.color || '#64748b'}">${i + 1}</span>${esc(describe(a))}<small>${a.box.w}×${a.box.h} at ${a.box.x},${a.box.y}</small></li>`).join('')}</ul>`
+        : '<div class="pk-diag">No marks this time. Draw an arrow or a box next time, and each one arrives as data.</div>'}
+      <h5>Diagnostics</h5>
+      <div class="pk-diag">${dc.length || dn.length
+        ? [...dc.map(c => `<div>${c.level === 'error' ? '⛔' : '⚠️'} <code>${esc(c.message)}</code></div>`), ...dn.map(n => `<div>🌐 <code>${esc(n.method)} ${esc(n.url)} → ${n.status || esc(n.error || 'no answer')}</code></div>`)].join('')
+        : '<span class="ok">✓ Nothing went wrong in the last 5 minutes.</span> <span class="break"><button type="button" data-break>Break something</button> and try again.</span>'}</div>
+      <div class="pk-json"><button type="button" data-json>Show the JSON</button><button type="button" data-copy-json>Copy</button></div>
+      <pre class="json" hidden></pre>
+    </div>
+  </div>`;
+  view.querySelector('img').src = r.url;
+  const json = view.querySelector('pre.json');
+  json.textContent = JSON.stringify(pk, null, 2);
+  view.querySelector('[data-json]').onclick = e => { json.hidden = !json.hidden; e.target.textContent = json.hidden ? 'Show the JSON' : 'Hide the JSON'; };
+  view.querySelector('[data-copy-json]').onclick = async e => { await navigator.clipboard.writeText(json.textContent); e.target.textContent = 'Copied'; setTimeout(() => e.target.textContent = 'Copy', 1400); };
+  // Pointing at a mark in the list lights it up on the picture.
+  for (const li of view.querySelectorAll('.pk-marks li')) {
+    const rect = view.querySelector(`svg g[data-i="${li.dataset.i}"] rect`);
+    li.onmouseenter = () => rect?.classList.add('lit');
+    li.onmouseleave = () => rect?.classList.remove('lit');
+  }
+  $('#packet').scrollIntoView({ behavior: 'smooth' });
+}
+// "Break something": a real failed request and a console error, so the diagnostics have something to show.
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-break]');
+  if (!b) return;
+  console.error('Demo: the order total failed to load', new Error('TypeError: Cannot read properties of undefined (reading "total")'));
+  await fetch('/api/orders?id=1042&session=example-secret').catch(() => {});
+  b.textContent = 'Broken! Now try it';
+  b.disabled = true;
+});
+// The corner button's pictures (it delivers to #packet-view): show their packets too.
+document.addEventListener('grabassistant:save', e => showPacket(e.detail));
+
 async function tryIt() {
   const r = await window.GrabAssistant?.open();
   if (!r) return;
-  const el = document.createElement(r.kind === 'video' ? 'video' : 'img');
-  el.src = r.url; if (r.kind === 'video') el.controls = true;
-  const fig = document.createElement('figure');
-  fig.append(el, Object.assign(document.createElement('figcaption'), { textContent: `What your code receives: a ${r.width}×${r.height} ${r.kind}, ${Math.round(r.blob.size / 1024)} KB` }));
-  $('#tray').prepend(fig);
-  $('#theming').scrollIntoView({ behavior: 'smooth' });
+  showPacket(r);
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-try]')) tryIt(); });
 window.addEventListener('load', apply);
