@@ -15,11 +15,14 @@ import { UsageBar, measureUsage } from './usage.js';
 import { showQuickToast } from './quicktoast.js';
 import { countdown, countingDown, cancelCountdown } from './countdown.js';
 import { applyTheme as applyHostTheme } from './theme.js';
+import { licence } from './licence.js';
 
 /** The page embedding the editor gave its own look (index.html put it on before anything was drawn): the editor wears
  *  that, not the one chosen in this browser's Settings. */
 const hostTheme = (() => { try { return JSON.parse(new URLSearchParams(location.hash.slice(1)).get('theme')); } catch { return null; } })();
-if (hostTheme?.vars) applyHostTheme(hostTheme); else applyTheme();
+// The page's theme, when its licence allows (index.html guessed the same; the licence's answer may still take it off).
+let wearingHostTheme = !!hostTheme?.vars && window.__gaGuess?.theming !== false;
+if (wearingHostTheme) applyHostTheme(hostTheme); else applyTheme();
 
 const start = document.querySelector('.start');
 /** Opened over another page by embed.js (index.html?embed=1, in a frame). */
@@ -641,6 +644,21 @@ async function saveToPage() {
   window.parent.postMessage({ type: 'grab-assistant:save', picture, width: canvas.width, height: canvas.height }, '*');
 }
 
+/** Embedded on a site whose licence has no video: says so, until OK. */
+function noVideoHere() {
+  return new Promise(resolve => {
+    const box = document.createElement('div');
+    box.className = 'licence-note';
+    box.setAttribute('role', 'alertdialog');
+    box.innerHTML = `<div><b>Video isn't available here</b><p>This site can take pictures, but not record videos.</p>
+      <button type="button" class="primary">OK</button></div>`;
+    document.body.append(box);
+    const ok = box.querySelector('button');
+    ok.focus();
+    ok.addEventListener('click', () => { box.remove(); resolve(); });
+  });
+}
+
 if (embedded) {
   document.body.classList.add('embedded');
   start.hidden = true;
@@ -652,13 +670,43 @@ if (embedded) {
       width: result.width, height: result.height, durationMs: result.durationMs, markers: result.markers }, '*');
   });
   resultPanel.querySelector('[data-act="result-close"]').addEventListener('click', () => window.parent.postMessage({ type: 'grab-assistant:close' }, '*'));
+  // The licence's answer (licence.js): tell the page (its button follows), say what's wrong in the console, and take off
+  // what the guess allowed but the licence doesn't.
+  licence.then(v => {
+    window.parent.postMessage({ type: 'grab-assistant:licence', licence: v }, '*');
+    if (v.message) console[v.status === 'dev' ? 'info' : 'warn'](`Grab Assistant: ${v.message}`);
+    if (!v.white_label && document.documentElement.classList.contains('unbranded')) {
+      document.documentElement.classList.remove('unbranded');
+      document.title = 'Grab Assistant';
+      document.querySelector('link[rel="icon"]').href = 'grab-assistant-icon.png';
+    }
+    if (!v.theming && wearingHostTheme) {
+      const root = document.documentElement;
+      for (const k of Object.keys(hostTheme.vars)) root.style.removeProperty(k);
+      root.style.colorScheme = '';
+      delete root.dataset.hostTheme;
+      wearingHostTheme = false;
+      applyTheme();
+      editor.invalidate();
+    }
+  });
   addEventListener('message', async e => {
     if (e.source !== window.parent) return;
     const type = e.data?.type;
     // The page changed its look (GrabAssistant.theme(), or its own light/dark switch): the editor follows at once.
-    if (type === 'grab-assistant:theme' && e.data.theme?.vars) { applyHostTheme(e.data.theme); editor.invalidate(); return; }
+    if (type === 'grab-assistant:theme' && e.data.theme?.vars) {
+      if (!(await licence).theming) return;
+      wearingHostTheme = true;
+      applyHostTheme(e.data.theme); editor.invalidate(); return;
+    }
     if (type === 'grab-assistant:choose-area' && e.data.picture instanceof Blob) {
-      // Recording: the page shared itself; the area (and microphone) are chosen here, then the page records.
+      // Recording: the page shared itself; the area (and microphone) are chosen here, then the page records. Only with
+      // a licence that includes video (Pro and up): the page can't get round this, as it's decided here.
+      if (!(await licence).video) {
+        await noVideoHere();
+        window.parent.postMessage({ type: 'grab-assistant:close' }, '*');
+        return;
+      }
       let still;
       try { still = await canvasFromBlob(e.data.picture); } catch { window.parent.postMessage({ type: 'grab-assistant:close' }, '*'); return; }
       const area = await selectArea(still, { record: true, mic: !!e.data.mic });

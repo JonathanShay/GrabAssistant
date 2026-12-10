@@ -1,7 +1,7 @@
 /*
  * Grab Assistant for any web page. Add one line to the page:
  *
- *   <script src="https://jonathanshay.github.io/GrabAssistant/embed.js" defer></script>
+ *   <script src="https://grabass.app/embed.js" data-key="ga_live_…" defer></script>
  *
  * Pictures: the browser is asked to share this tab (it offers it first; the person can pick another tab, window or
  * screen). One picture is taken, sharing stops, and the editor opens in a dialog over the page: drag out the area to
@@ -30,6 +30,10 @@
  *
  * Options, on the script tag:
  *   data-button="none"     no floating button
+ *   data-key="ga_live_…"   your licence key. It turns on what your plan includes on your domains: white label
+ *                          (data-branding="none"), your look (the data-theme settings below) and, from Pro, video.
+ *                          Without one it's Free: pictures, with the Grab Assistant badge, in the default look. On
+ *                          localhost, 127.0.0.1 and *.local everything is on, so you can build before you buy.
  *   data-branding="none"   white label: no Grab Assistant name or icon anywhere (the floating button says "Capture")
  *   data-label="…"         the floating button's text
  *   data-drag="none"       no "Drag" button in the editor (dragging the picture out into another app)
@@ -55,9 +59,34 @@
   if (window.GrabAssistant) return;   // added twice
   const script = document.currentScript;
   const base = new URL('./', script?.src || 'https://jonathanshay.github.io/GrabAssistant/embed.js');
-  const branded = script?.dataset.branding !== 'none';
-  const appUrl = new URL(`index.html?embed=1${branded ? '' : '&brand=0'}${script?.dataset.drag === 'none' ? '&drag=0' : ''}`, base);
-  const name = branded ? 'Grab Assistant' : 'The picture editor';
+  const KEY = (script?.dataset.key || '').trim();
+
+  // ---- the licence: what this site may use. Asked of grabass.app here (for the button, and to say no to video before
+  // the person shares anything); the editor frame asks too, from the site it's really on, and has the last word.
+  const LIC_STORE = `grab-assistant-licence:${KEY}`;
+  const devHost = /^(localhost|127\.0\.0\.1|\[::1\])$|\.(localhost|local)$/.test(location.hostname);
+  let lic = (() => { try { return JSON.parse(localStorage.getItem(LIC_STORE) || 'null')?.v; } catch { return null; } })()
+    ?? (KEY || devHost ? { status: 'unverified', white_label: true, theming: true, video: true } : { status: 'free', white_label: false, theming: false, video: false });
+  let branded = script?.dataset.branding !== 'none' || !lic.white_label;
+  let name = branded ? 'Grab Assistant' : 'The picture editor';
+  const appUrl = () => new URL(`index.html?embed=1${branded ? '' : '&brand=0'}${script?.dataset.drag === 'none' ? '&drag=0' : ''}${KEY ? '&key=' + encodeURIComponent(KEY) : ''}`, base);
+  /** Takes on an answer (from grabass.app, or from the editor): the button and the look follow. */
+  function useLicence(v, from) {
+    if (!v || typeof v !== 'object') return;
+    const was = JSON.stringify(lic);
+    lic = v;
+    if (from === 'server') try { localStorage.setItem(LIC_STORE, JSON.stringify({ at: Date.now(), v })); } catch { /* storage off */ }
+    branded = script?.dataset.branding !== 'none' || !lic.white_label;
+    name = branded ? 'Grab Assistant' : 'The picture editor';
+    if (was === JSON.stringify(lic)) return;
+    if (lic.message && from === 'server') console[lic.status === 'dev' ? 'info' : 'warn'](`Grab Assistant: ${lic.message}`);
+    if (pill) { pill.remove(); pill = null; if (script?.dataset.button !== 'none') addPill(); }
+    restyle();
+  }
+  fetch(new URL(`api/licence?key=${encodeURIComponent(KEY)}&origin=${encodeURIComponent(location.origin)}`, base))
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(v => useLicence(v, 'server'))
+    .catch(() => { /* can't ask (offline, or the script is hosted somewhere else): the kept answer stands */ });
   const MIC_KEY = 'grab-assistant-mic';
   let pill = null, busy = false, returnFocus = null;
 
@@ -109,7 +138,7 @@
   let worn = null, liveFrame = null;
 
   const setting = key => (key in themeCalls ? themeCalls[key] : script?.dataset[key]);
-  const themed = () => setting('theme') != null || THEME_KEYS.some(k => setting(k) != null) || setting('accentFrom') != null;
+  const themed = () => lic.theming && (setting('theme') != null || THEME_KEYS.some(k => setting(k) != null) || setting('accentFrom') != null);
 
   /** The theme the page asks for: its own look read off it (auto), the mode named, then the colours given. Null: none
    *  asked for (the default look, and theme.js isn't even loaded). */
@@ -143,7 +172,7 @@
     wear(pill, worn);
     if (liveFrame?.contentWindow) {
       const theme = worn || (themeModule ? (await themeModule).deriveTheme({}) : null);
-      if (theme) liveFrame.contentWindow.postMessage({ type: 'grab-assistant:theme', theme }, appUrl.origin);
+      if (theme) liveFrame.contentWindow.postMessage({ type: 'grab-assistant:theme', theme }, appUrl().origin);
     }
   }
 
@@ -195,7 +224,8 @@
         iframe{display:block;width:100%;height:100%;border:0;color-scheme:normal}
       </style><div class="backdrop"></div><div class="dialog" role="dialog" aria-modal="true"></div>`;
       const frame = document.createElement('iframe');
-      frame.src = appUrl.href + (worn ? '#theme=' + encodeURIComponent(JSON.stringify(worn)) : '');
+      const url = appUrl();
+      frame.src = url.href + (worn ? '#theme=' + encodeURIComponent(JSON.stringify(worn)) : '');
       liveFrame = frame;
       frame.title = name;
       frame.allow = 'clipboard-write';   // so its Copy button can put the picture on the clipboard
@@ -203,13 +233,15 @@
       root.querySelector('.dialog').setAttribute('aria-label', name);
       let sent = false;
       const onMessage = e => {
-        if (e.source !== frame.contentWindow || e.origin !== appUrl.origin) return;
+        if (e.source !== frame.contentWindow || e.origin !== url.origin) return;
         const type = e.data?.type;
         if (type === 'grab-assistant:ready' && !sent) {
           sent = true;
-          frame.contentWindow.postMessage(message, appUrl.origin);
+          frame.contentWindow.postMessage(message, url.origin);
           return;
         }
+        // The editor's answer about the licence has the last word.
+        if (type === 'grab-assistant:licence') { useLicence(e.data.licence, 'editor'); return; }
         const answer = type === 'grab-assistant:save' && e.data.picture instanceof Blob ? { type: 'save', data: e.data }
           : type === 'grab-assistant:area' && e.data.area ? { type: 'area', data: e.data.area }
           : type === 'grab-assistant:close' ? { type: 'close' } : null;
@@ -285,6 +317,12 @@
   async function record() {
     if (busy) return null;
     if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaStreamTrackProcessor !== 'function') return unsupported('Recording the page');
+    // Video is from Pro up (the editor refuses too): say so before the person shares anything.
+    if (!lic.video) {
+      console.warn('Grab Assistant: recording video needs a Pro licence (or above) for this site. See https://embed.grabass.app/#pricing');
+      alert('Video isn’t available here. This site can take pictures, but not record videos.');
+      return null;
+    }
     begin();
     let stream = null;
     const stopSharing = () => { for (const t of stream?.getTracks() ?? []) t.stop(); };

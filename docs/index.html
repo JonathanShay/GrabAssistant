@@ -7,9 +7,24 @@
 <meta name="description" content="Capture any part of your screen, mark it up and copy it – in your browser. Nothing leaves your computer.">
 <link rel="icon" href="grab-assistant-icon.png">
 <script>
-// White label (?brand=0, also what embed.js data-branding="none" opens): no name, logo or tab icon, and no links to
-// Grab Assistant's article or Ko-fi page. Set before anything is drawn.
-if (new URLSearchParams(location.search).get('brand') === '0') {
+// Embedded (?embed=1): the licence, guessed before anything is drawn so nothing flashes; licence.js then asks grabass.app
+// and app.js puts right anything guessed wrong. The guess: the copy kept from last time, else everything when there's a
+// key (or on a development host), else Free (the badge, the default look, no video).
+window.__gaGuess = (() => {
+  const q = new URLSearchParams(location.search);
+  if (q.get('embed') !== '1') return { white_label: true, theming: true, video: true };
+  const key = (q.get('key') || '').trim();
+  let origin = location.ancestorOrigins?.[0] || '';
+  try { origin ||= document.referrer ? new URL(document.referrer).origin : ''; } catch { }
+  try { const c = JSON.parse(localStorage.getItem(`grab-assistant-licence:${key}|${origin}`) || 'null'); if (c?.v) return c.v; } catch { }
+  let host = '';
+  try { host = new URL(origin).hostname; } catch { }
+  const dev = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost') || host.endsWith('.local');
+  return key || dev ? { white_label: true, theming: true, video: true } : { white_label: false, theming: false, video: false };
+})();
+// White label (?brand=0, also what embed.js data-branding="none" opens, when the licence allows it): no name, logo or
+// tab icon, and no links to Grab Assistant's article or Ko-fi page. Set before anything is drawn.
+if (new URLSearchParams(location.search).get('brand') === '0' && window.__gaGuess.white_label) {
   document.documentElement.classList.add('unbranded');
   document.title = 'Picture editor';
   document.querySelector('link[rel="icon"]').href = 'data:image/svg+xml,' + encodeURIComponent(
@@ -25,7 +40,7 @@ if (new URLSearchParams(location.search).get('drag') === '0') document.documentE
 try {
   const passed = new URLSearchParams(location.hash.slice(1)).get('theme');
   const t = passed ? JSON.parse(passed) : null;
-  if (t && t.vars) {
+  if (t && t.vars && window.__gaGuess.theming) {
     const root = document.documentElement;
     for (const [k, v] of Object.entries(t.vars)) if (/^--[a-z0-9-]+$/.test(k) && typeof v === 'string') root.style.setProperty(k, v);
     if (t.scheme === 'light' || t.scheme === 'dark') root.style.colorScheme = t.scheme;
