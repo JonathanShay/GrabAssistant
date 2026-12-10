@@ -4,6 +4,7 @@
 
 import { GifEncoder } from './gif.js';
 import { RATE } from './narration.js';
+import { yuvReader } from './yuv.js';
 
 const even = v => Math.max(2, Math.floor(v / 2) * 2);
 
@@ -45,7 +46,64 @@ export async function decodeGif(blob) {
   return frames;
 }
 
-const tick = () => new Promise(r => setTimeout(r, 0));
+// Lets the page breathe while a long save runs: at most every 50 ms. (A zero-delay timer after every frame costs more
+// than it looks: browsers stretch repeated ones to 4 ms, which was seconds on a long recording.)
+let breathed = 0;
+const tick = () => {
+  if (performance.now() - breathed < 50) return;
+  return new Promise(r => setTimeout(() => { breathed = performance.now(); r(); }, 0));
+};
+
+/**
+ * A GifEncoder in a worker, so encoding one frame overlaps reading the next (#19: about a fifth of "Make GIF"'s time
+ * was the encoder, the rest reading frames). Made from a small module, not a file of its own, so it also runs on any
+ * page that embeds Grab Assistant (as recorder.js does). Falls back to encoding here if the worker can't start.
+ */
+function gifWriter(width, height) {
+  let worker = null;
+  try {
+    const gifUrl = new URL('./gif.js', import.meta.url).href;
+    const src = `import { GifEncoder } from ${JSON.stringify(gifUrl)};
+const enc = new GifEncoder(${width}, ${height});
+onmessage = e => {
+  const m = e.data;
+  if (m.rgba) { enc.addFrame(m.rgba, m.delay); postMessage({ type: 'added' }); }
+  else postMessage({ type: 'done', blob: enc.finish() });
+};`;
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    worker = new Worker(url, { type: 'module' });
+    URL.revokeObjectURL(url);
+  } catch { worker = null; }
+  if (!worker) {
+    const enc = new GifEncoder(width, height);
+    return { add: async (rgba, delay) => enc.addFrame(rgba, delay), finish: async () => enc.finish(), close() {} };
+  }
+  // At most a few frames wait for the worker, so a slow encoder can't pile up the memory of a whole recording.
+  let waiting = 0, failed = null, wake = null, done = null;
+  const settle = () => { const w = wake; wake = null; w?.(); };
+  worker.onmessage = e => {
+    if (e.data.type === 'added') { waiting--; settle(); }
+    else if (e.data.type === 'done') done?.resolve(e.data.blob);
+  };
+  worker.onerror = e => { e.preventDefault?.(); failed = new Error('the GIF encoder stopped'); settle(); done?.reject(failed); };
+  return {
+    async add(rgba, delay) {
+      while (waiting >= 3 && !failed) await new Promise(r => { wake = r; });
+      if (failed) throw failed;
+      waiting++;
+      worker.postMessage({ rgba, delay }, [rgba.buffer]);
+    },
+    finish() {
+      if (failed) { worker.terminate(); return Promise.reject(failed); }
+      return new Promise((resolve, reject) => {
+        done = { resolve: b => { worker.terminate(); resolve(b); }, reject: e => { worker.terminate(); reject(e); } };
+        worker.postMessage({});
+      });
+    },
+    /** Stops the worker (after finish, or when the save fails part-way). */
+    close() { worker.terminate(); },
+  };
+}
 
 /** Saves an edited GIF. `frames` from decodeGif. Resolves to a Blob. */
 export async function exportGif(frames, edit, { half = false, onProgress = () => {} } = {}) {
@@ -55,32 +113,36 @@ export async function exportGif(frames, edit, { half = false, onProgress = () =>
   const comp = new OffscreenCanvas(W, H), compCtx = comp.getContext('2d');
   const out = new OffscreenCanvas(size.width, size.height), outCtx = out.getContext('2d', { willReadFrequently: true });
   outCtx.imageSmoothingQuality = 'high';
-  const gif = new GifEncoder(size.width, size.height);
+  const gif = gifWriter(size.width, size.height);
   const total = edit.outputDuration;
   // Every moment a mark appears or goes, so each piece of a frame shows exactly the marks of its stretch.
   const changes = [...new Set(edit.marks.flatMap(m => [m.start, m.end]))].sort((a, b) => a - b);
   let done = 0;
-  for (const f of frames) {
-    const fs = f.start, fe = f.start + f.duration;
-    baseCtx.clearRect(0, 0, W, H);
-    baseCtx.drawImage(f.image, 0, 0);
-    for (const k of edit.kept) {
-      const a = Math.max(fs, k.start), b = Math.min(fe, k.end);
-      if (b - a < 0.001) continue;
-      const cuts = [a, ...changes.filter(c => c > a && c < b), b];
-      for (let i = 0; i + 1 < cuts.length; i++) {
-        const delayMs = (cuts[i + 1] - cuts[i]) * 1000;
-        if (delayMs < 1) continue;
-        compose(compCtx, base, edit.marks, cuts[i]);
-        outCtx.drawImage(comp, 0, 0, size.width, size.height);
-        gif.addFrame(outCtx.getImageData(0, 0, size.width, size.height).data, delayMs);
-        done += delayMs / 1000;
+  try {
+    for (const f of frames) {
+      const fs = f.start, fe = f.start + f.duration;
+      baseCtx.clearRect(0, 0, W, H);
+      baseCtx.drawImage(f.image, 0, 0);
+      for (const k of edit.kept) {
+        const a = Math.max(fs, k.start), b = Math.min(fe, k.end);
+        if (b - a < 0.001) continue;
+        const cuts = [a, ...changes.filter(c => c > a && c < b), b];
+        for (let i = 0; i + 1 < cuts.length; i++) {
+          const delayMs = (cuts[i + 1] - cuts[i]) * 1000;
+          if (delayMs < 1) continue;
+          compose(compCtx, base, edit.marks, cuts[i]);
+          outCtx.drawImage(comp, 0, 0, size.width, size.height);
+          await gif.add(outCtx.getImageData(0, 0, size.width, size.height).data, delayMs);
+          done += delayMs / 1000;
+        }
       }
+      onProgress(Math.min(1, done / total));
+      await tick();
     }
-    onProgress(Math.min(1, done / total));
-    await tick();
+    return await gif.finish();
+  } finally {
+    gif.close();
   }
-  return gif.finish();
 }
 
 /** Adds the made sound track `sound` (mono at RATE) from output time a to b. */
@@ -226,6 +288,7 @@ export async function exportGifAsVideo(frames, edit, sound, { half = false, onPr
 export async function videoToGif(blob, { fps = 10, maxWidth = 800, onProgress = () => {} } = {}) {
   const M = await import('./vendor/mediabunny/mediabunny.min.js');
   const input = new M.Input({ formats: M.ALL_FORMATS, source: new M.BlobSource(blob) });
+  let gif = null;
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track) throw new Error('the recording has no picture');
@@ -234,25 +297,37 @@ export async function videoToGif(blob, { fps = 10, maxWidth = 800, onProgress = 
     const w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
     const canvas = new OffscreenCanvas(w, h), ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.imageSmoothingQuality = 'high';
-    const gif = new GifEncoder(w, h);
+    gif = gifWriter(w, h);
     const duration = await track.computeDuration();
     const step = 1 / fps;
     let next = 0, held = null;
-    const frames = new M.VideoSampleSink(track);
+    // Decoded in software when the browser can: its frames are then in ordinary memory, and yuv.js reads each one
+    // there about twice as fast as drawing it on a canvas, which sends it to the graphics card and back (#19).
+    const config = await track.getDecoderConfig().catch(() => null);
+    const soft = !!config && typeof VideoDecoder === 'function' &&
+      !!(await VideoDecoder.isConfigSupported({ ...config, hardwareAcceleration: 'prefer-software' }).catch(() => null))?.supported;
+    const read = yuvReader(w, h);
+    const frames = new M.VideoSampleSink(track, soft ? { hardwareAcceleration: 'prefer-software' } : {});
     for await (const s of frames.samples()) {
       const t = s.timestamp;
       if (t + (s.duration || 0) < next) { s.close(); continue; }   // between the GIF's frames
-      s.draw(ctx, 0, 0, w, h);
+      let data = null;
+      if (soft && !s.rotation) {
+        const vf = s.toVideoFrame();
+        try { data = await read(vf); } catch { data = null; } finally { vf.close(); }
+      }
+      if (!data) { s.draw(ctx, 0, 0, w, h); data = ctx.getImageData(0, 0, w, h).data; }
       s.close();
-      if (held !== null) gif.addFrame(held.data, Math.max(20, (t - held.t) * 1000));
-      held = { data: ctx.getImageData(0, 0, w, h).data, t };
+      if (held !== null) await gif.add(held.data, Math.max(20, (t - held.t) * 1000));
+      held = { data, t };
       next = t + step;
       onProgress(duration ? Math.min(1, t / duration) : 0);
       await tick();
     }
-    if (held) gif.addFrame(held.data, Math.max(20, (duration - held.t) * 1000 || step * 1000));
-    return gif.finish();
+    if (held) await gif.add(held.data, Math.max(20, (duration - held.t) * 1000 || step * 1000));
+    return await gif.finish();
   } finally {
+    gif?.close();
     input.dispose?.();
   }
 }
