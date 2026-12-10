@@ -1,6 +1,6 @@
 // A decoded video frame's picture as RGBA at any size, read straight from the decoder's own memory (#19). Drawing a
 // frame on a canvas instead sends it to the graphics card and back, and that round trip was most of "Make GIF"'s wait.
-// Handles plain 8-bit 4:2:0 frames (I420, I420A, NV12) with a colour matrix it knows; anything else returns null and
+// Handles plain 8-bit 4:2:0 frames (I420, I420A, NV12) with a color matrix it knows; anything else returns null and
 // the caller draws the frame on a canvas as before.
 
 const LITTLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
@@ -8,7 +8,7 @@ const MATRIX = { bt709: [0.2126, 0.0722], bt470bg: [0.299, 0.114], smpte170m: [0
 
 /**
  * For each output position along one axis, the source samples that cover it and how much (an area average: each
- * source sample counts by how much of the output pixel it covers; when growing, plain linear between neighbours).
+ * source sample counts by how much of the output pixel it covers; when growing, plain linear between neighbors).
  * Weights are whole numbers out of 256, and every position gets the same number of taps so the loops stay simple.
  */
 function axis(src, dst) {
@@ -30,7 +30,7 @@ function axis(src, dst) {
     taps = Math.max(taps, list.length);
     lists.push(list);
   }
-  // Taps are neighbours, so each position keeps only its first (moved back at the far edge so all stay inside).
+  // Taps are neighbors, so each position keeps only its first (moved back at the far edge so all stay inside).
   const idx = new Int32Array(dst), wt = new Int32Array(dst * taps);
   lists.forEach((list, o) => {
     const first = Math.max(0, Math.min(list[0][0], src - taps));
@@ -111,7 +111,7 @@ export function yuvReader(w, h) {
   };
 }
 
-/** Brightness and colour (65536 times too big, as resample leaves them) to RGBA. */
+/** Brightness and color (65536 times too big, as resample leaves them) to RGBA. */
 function convert(Y, U, V, rgba, px, yo, ys, rv, gu, gv, bu) {
   for (let i = 0; i < Y.length; i++) {
     const y = (Y[i] - yo) * ys + 0.5, u = U[i] - 8388608, v = V[i] - 8388608;

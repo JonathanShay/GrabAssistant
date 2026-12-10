@@ -14,7 +14,7 @@ export const countingDown = () => !!active;
 export function cancelCountdown() { active?.cancel(); }
 
 /**
- * Counts down from `seconds`. Resolves true when it reaches zero, false when cancelled (Cancel, Esc, the Record
+ * Counts down from `seconds`. Resolves true when it reaches zero, false when canceled (Cancel, Esc, the Record
  * shortcut, or `track` ending: the sharing was stopped meanwhile).
  */
 export function countdown(seconds = 3, { track } = {}) {

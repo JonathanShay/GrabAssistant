@@ -607,7 +607,7 @@ export class VideoEditor {
     v.load();
   }
 
-  /** A theme colour as a canvas can use it: the variable's light-dark() resolved by the browser to an rgb() colour. */
+  /** A theme color as a canvas can use it: the variable's light-dark() resolved by the browser to an rgb() color. */
   #css(name) {
     if (!this.probe) { this.probe = document.createElement('i'); this.probe.hidden = true; this.root.append(this.probe); }
     this.probe.style.color = `var(${name})`;
@@ -1320,8 +1320,8 @@ export class VideoEditor {
     }
     const custom = document.createElement('label');
     custom.className = 'swatch custom';
-    custom.title = 'Any colour';
-    custom.innerHTML = `<input type="color" aria-label="Any colour"><span>${icon('plus', 3)}</span>`;
+    custom.title = 'Any color';
+    custom.innerHTML = `<input type="color" aria-label="Any color"><span>${icon('plus', 3)}</span>`;
     const input = custom.querySelector('input');
     input.addEventListener('input', () => this.setColor(input.value));
     swatches.append(custom);
@@ -1356,7 +1356,7 @@ export class VideoEditor {
     // Anything done in the editor may change what's drawn: it paints again (the loop stops when nothing changes).
     for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointerleave', 'wheel', 'click', 'input', 'change', 'keydown', 'keyup', 'focusin', 'focusout'])
       this.root.addEventListener(type, () => this.invalidate(), { capture: true, passive: true });
-    // A new look (Settings' theme, the system's light/dark, a host page's theme): the canvases use its colours.
+    // A new look (Settings' theme, the system's light/dark, a host page's theme): the canvases use its colors.
     new MutationObserver(() => this.invalidate()).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-host-theme'] });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.invalidate());
     const c = this.canvas;

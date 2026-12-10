@@ -235,7 +235,7 @@ export class SettingsDialog {
       </div>`;
   }
 
-  // ================================================================== behaviour
+  // ================================================================== behavior
 
   #wire() {
     const d = this.dlg;
@@ -570,7 +570,7 @@ export class SettingsDialog {
         const u = await folderUsage();
         const total = u.pictures.bytes + u.recordings.bytes, files = u.pictures.count + u.recordings.count;
         this.usageText = files ? this.fileSize(total) : '';
-        // With a Maximum size, the bar is the limit: how much of it each kind takes, and the total in its level's colour.
+        // With a Maximum size, the bar is the limit: how much of it each kind takes, and the total in its level's color.
         const limit = settings.maxGB * 1024 ** 3;
         const text = d.querySelector('.st-usage-text');
         if (limit) {

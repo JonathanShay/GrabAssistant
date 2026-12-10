@@ -289,7 +289,7 @@ footer a{color:#a9acbe}
   <p class="lede">Support tickets stall while people try to describe a screen in words. Give them a button that captures it, lets them mark it up, and attaches the result to the message they were already writing.</p>
   <div class="why">
     <div><div class="ic">⚡</div><h3>One click, one picture</h3><p>The browser asks to share the tab, takes one picture and stops sharing at once. The customer drags out the part that matters and adds arrows, boxes, text, numbered steps and blur.</p></div>
-    <div><div class="ic">🎨</div><h3>Your look, not ours</h3><p>Colours, gradient, font and corner shape follow your product. Text contrast is checked for you, so a pale brand colour still gives readable buttons. Or set <code>data-theme="auto"</code> and it reads your page.</p></div>
+    <div><div class="ic">🎨</div><h3>Your look, not ours</h3><p>Colors, gradient, font and corner shape follow your product. Text contrast is checked for you, so a pale brand color still gives readable buttons. Or set <code>data-theme="auto"</code> and it reads your page.</p></div>
     <div><div class="ic">🔒</div><h3>Nothing leaves the browser</h3><p>Capture, editing and recording all happen on the customer's machine. You get a file in a <code>grabassistant:save</code> event and upload it to your own system. We never see it.</p></div>
   </div>
   <div class="flow"><span>Customer clicks your button</span><i>→</i><span>Shares the tab</span><i>→</i><span>Marks it up, or records a video with narration</span><i>→</i><span>Your code gets a PNG, GIF or MP4</span></div>
@@ -345,11 +345,11 @@ document.addEventListener('grabassistant:save', e =&gt;
 
 <section id="theming"><div class="wrap">
   <p class="eyebrow">Theming</p>
-  <h2>Pick a colour. Watch it follow.</h2>
+  <h2>Pick a color. Watch it follow.</h2>
   <p class="lede">Every choice here goes straight to the editor on this page through <code>GrabAssistant.theme()</code>. Pick a look, then open the editor and see it wearing it.</p>
   <div class="play">
     <div class="panel">
-      <div class="row"><h4>Brand colour</h4>
+      <div class="row"><h4>Brand color</h4>
         <div class="sw" id="sw"><label><input type="color" id="custom" value="#0ea5e9"> Your own</label></div></div>
       <div class="row"><h4>Mode</h4><div class="seg" id="mode"></div></div>
       <div class="row"><h4>Corners</h4><div class="seg" id="radius"></div></div>
@@ -414,7 +414,7 @@ document.addEventListener('grabassistant:save', e =&gt;
   <div class="tiers">
     <div class="tier"><h3>Free</h3><div class="for">Pictures and markup, with our badge on.</div>
       <div class="price">$0</div><div class="sub">for ever</div>
-      <ul><li>Pictures and markup</li><li>Unlimited users</li><li>"Grab Assistant" badge and name</li><li class="no">Your colours</li><li class="no">Video recording (<a href="https://web.grabass.app/">try it at grabass.app</a>)</li></ul>
+      <ul><li>Pictures and markup</li><li>Unlimited users</li><li>"Grab Assistant" badge and name</li><li class="no">Your colors</li><li class="no">Video recording (<a href="https://web.grabass.app/">try it at grabass.app</a>)</li></ul>
       <a class="btn ghost" href="#install">Add the script</a></div>
     <div class="tier"><h3>Starter</h3><div class="for">One product on one domain, under your brand.</div>
       <div class="price" data-year="$249" data-month="$25">$249<small data-year="/year" data-month="/month">/year</small></div><div class="sub">1 product, 1 domain</div>
@@ -439,14 +439,14 @@ document.addEventListener('grabassistant:save', e =&gt;
   <div class="faq">
     <details open><summary>Which browsers does it work in?</summary><p>Pictures and markup work in Chrome, Edge, Firefox and Safari on a computer. Video recording needs Chrome or Edge; in other browsers the video button says so when it's clicked, instead of failing silently.</p></details>
     <details><summary>Do we have to install anything for our customers?</summary><p>No. It runs in the page. Your customers don't install an extension or an app, and don't need an account.</p></details>
-    <details><summary>How does the theming work?</summary><p>Give it your brand colour and whether you're light or dark, and it works out the rest of the palette, checking that every piece of text stays readable. You can set the background, surface, text, font and corner shape too, change them live from JavaScript, or let <code>data-theme="auto"</code> read them from your page, including when the page switches between light and dark.</p></details>
+    <details><summary>How does the theming work?</summary><p>Give it your brand color and whether you're light or dark, and it works out the rest of the palette, checking that every piece of text stays readable. You can set the background, surface, text, font and corner shape too, change them live from JavaScript, or let <code>data-theme="auto"</code> read them from your page, including when the page switches between light and dark.</p></details>
     <details><summary>Where do the pictures and videos go?</summary><p>To your code, as a file in the <code>grabassistant:save</code> event. You upload it wherever you already keep attachments. We never receive or store them.</p></details>
     <details><summary>What's in the capture packet, and where does it go?</summary><p>On Pro and above, every saved picture or recording comes with <code>e.detail.packet</code>: the page's address and title, the browser, window and screen size, the context you pass in (<code>data-context</code> or <code>GrabAssistant.context()</code>), and every mark the customer drew, with its words and position. With <code>data-diagnostics="console network"</code> it also carries the last console errors and failed requests from the last five minutes, with query strings removed and never any request or response bodies. It goes only where your code sends it. <a href="#packet">Try it above</a>.</p></details>
     <details><summary>Can customers record video?</summary><p>Yes, on Pro and above, in Chrome and Edge. They pick an area, optionally turn on the microphone, and record up to 10 minutes as an MP4 with narration, or 2 minutes as a silent GIF. They can drop markers while recording.</p></details>
-        <details><summary>What happens if a subscription lapses?</summary><p>Nothing breaks. There are 14 days of grace, then the editor keeps working with the "Grab Assistant" badge back on until you renew. Your colours stay.</p></details>
+        <details><summary>What happens if a subscription lapses?</summary><p>Nothing breaks. There are 14 days of grace, then the editor keeps working with the "Grab Assistant" badge back on until you renew. Your colors stay.</p></details>
     <details><summary>Can we pay monthly?</summary><p>Yes. Every plan comes monthly or yearly; yearly is two months free. Founding customers keep 50% off either way, for as long as they stay.</p></details>
     <details><summary>How do we get it without the badge?</summary><p>Email <a href="mailto:jonathan@grabass.app?subject=Grab%20Assistant%20for%20our%20app">jonathan@grabass.app</a> and tell us about your product. For help with something you've already added, write to <a href="mailto:assist@grabass.app">assist@grabass.app</a>.</p></details>
-    <details><summary>Can we put our customers' brands on it?</summary><p>Yes. If your product is itself white-labelled, set the theme per customer at runtime with <code>GrabAssistant.theme()</code>.</p></details>
+    <details><summary>Can we put our customers' brands on it?</summary><p>Yes. If your product is itself white-labeled, set the theme per customer at runtime with <code>GrabAssistant.theme()</code>.</p></details>
   </div>
 </div></section>
 
@@ -463,7 +463,7 @@ document.addEventListener('grabassistant:save', e =&gt;
 
 <section class="end"><div class="wrap">
   <h2>Stop asking for screenshots.<br>Start getting them.</h2>
-  <p>Add one script tag today. Upgrade when you want it in your colours.</p>
+  <p>Add one script tag today. Upgrade when you want it in your colors.</p>
   <div class="ctas"><button class="btn primary" data-try>Try it on this page</button><a class="btn ghost" href="mailto:jonathan@grabass.app?subject=Grab%20Assistant%20for%20our%20app">Talk to us</a></div>
 </div></section>
 
@@ -571,7 +571,7 @@ function describe(a) {
 function showPacket(r) {
   const view = $('#packet-view');
   const pk = r.packet;
-  if (!pk) { view.innerHTML = `<div class="pk-empty"><b>No packet</b>This site's licence doesn't include the capture packet.</div>`; return; }
+  if (!pk) { view.innerHTML = `<div class="pk-empty"><b>No packet</b>This site's license doesn't include the capture packet.</div>`; return; }
   const W = pk.picture.width, H = pk.picture.height;
   const marks = pk.annotations;
   const svg = marks.map((a, i) => {

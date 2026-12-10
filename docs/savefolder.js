@@ -45,7 +45,7 @@ export async function saveFolder() {
   return cached;
 }
 
-/** Asks for a folder (must be called from a click). Resolves to its handle, or null if the user cancelled. */
+/** Asks for a folder (must be called from a click). Resolves to its handle, or null if the user canceled. */
 export async function chooseSaveFolder() {
   let handle;
   try {

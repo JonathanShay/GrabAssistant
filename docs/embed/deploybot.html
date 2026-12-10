@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,">
 <title>Build #4821 failed · deploybot</title>
-<!-- Mock data: an invented CI service, organisation, repositories, commits and log. -->
+<!-- Mock data: an invented CI service, organization, repositories, commits and log. -->
 <style>
 *{box-sizing:border-box}
 body{margin:0;font:13.5px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace;background:#0d1117;color:#c9d1d9;height:100vh;display:grid;grid-template:"top top" 52px "side main" 1fr/232px 1fr}
@@ -174,7 +174,7 @@ h1{margin:0;font-size:20px;color:#f0f6fc;display:flex;align-items:center;gap:10p
   data-context='{"build":"#4821","commit":"9f3c2ab"}'&gt;&lt;/script&gt;
 
 const picture = await GrabAssistant.open();
-if (!picture) return;                  // cancelled
+if (!picture) return;                  // canceled
 img.src = picture.url;                 // show it
 const { context, diagnostics, annotations } = picture.packet;
 title.value += annotations.find(m =&gt; m.text)?.text ?? '';

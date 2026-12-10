@@ -25,12 +25,12 @@
  *      with neither, listen for "grabassistant:save" on document.
  *
  *   3. JavaScript, from a click (browsers only start a capture in answer to one):
- *        const picture = await GrabAssistant.open();     // the detail above, or null if cancelled
+ *        const picture = await GrabAssistant.open();     // the detail above, or null if canceled
  *        const video = await GrabAssistant.record();
  *
  * Options, on the script tag:
  *   data-button="none"     no floating button
- *   data-key="ga_live_…"   your licence key. It turns on what your plan includes on your domains: white label
+ *   data-key="ga_live_…"   your license key. It turns on what your plan includes on your domains: white label
  *                          (data-branding="none"), your look (the data-theme settings below) and, from Pro, video.
  *                          Without one it's Free: pictures, with the Grab Assistant badge, in the default look. On
  *                          localhost, 127.0.0.1 and *.local everything is on, so you can build before you buy.
@@ -57,12 +57,12 @@
  *                          kept. To catch the earliest errors, load this script early in <head> without defer.
  *
  * Its look, to match the page (theme.js works out the rest of the palette, with readable text guaranteed):
- *   data-theme="auto"      the page's own look, read off it: its background, text colour, font, brand colour and how
+ *   data-theme="auto"      the page's own look, read off it: its background, text color, font, brand color and how
  *                          round its buttons are (again each time the editor opens, and when the page switches light/dark)
  *   data-theme="light" or "dark"
- *   data-accent="#0a7"     the brand colour (data-accent2 for the gradient's second colour; data-gradient="none": flat)
- *   data-accent-from="…"   a CSS selector: the brand colour is that element's (with data-theme="auto")
- *   data-background, data-surface, data-text     the page's colours
+ *   data-accent="#0a7"     the brand color (data-accent2 for the gradient's second color; data-gradient="none": flat)
+ *   data-accent-from="…"   a CSS selector: the brand color is that element's (with data-theme="auto")
+ *   data-background, data-surface, data-text     the page's colors
  *   data-font="Inter, sans-serif"   data-font-url="https://fonts.googleapis.com/css2?family=Inter"   (the editor runs
  *                          in a frame of its own, so a web font needs its stylesheet's address)
  *   data-radius="sharp" | "rounded" | "round" | a number (1 = rounded)
@@ -78,7 +78,7 @@
   const base = new URL('./', script?.src || 'https://jonathanshay.github.io/GrabAssistant/embed.js');
   const KEY = (script?.dataset.key || '').trim();
 
-  // ---- the licence: what this site may use. Asked of grabass.app here (for the button, and to say no to video before
+  // ---- the license: what this site may use. Asked of grabass.app here (for the button, and to say no to video before
   // the person shares anything); the editor frame asks too, from the site it's really on, and has the last word.
   const LIC_STORE = `grab-assistant-licence:${KEY}`;
   const devHost = /^(localhost|127\.0\.0\.1|\[::1\])$|\.(localhost|local)$/.test(location.hostname);
@@ -105,7 +105,7 @@
     .then(v => useLicence(v, 'server'))
     .catch(() => { /* can't ask (offline, or the script is hosted somewhere else): the kept answer stands */ });
 
-  // ---- the capture packet (Pro and up; see the top). The editor adds the marks only when the licence allows.
+  // ---- the capture packet (Pro and up; see the top). The editor adds the marks only when the license allows.
   let pageContext = (() => {
     if (!script?.dataset.context) return {};
     try { const c = JSON.parse(script.dataset.context); return c && typeof c === 'object' ? c : {}; }
@@ -175,7 +175,7 @@
     return b ? `${b.brand} ${b.version}` : navigator.userAgent;
   }
 
-  /** A saved picture or recording's story (see the top), for sites whose licence includes it. */
+  /** A saved picture or recording's story (see the top), for sites whose license includes it. */
   function packetFor(data, kind, blob) {
     const p = {
       version: 1, kind, capturedAt: new Date().toISOString(),
@@ -245,7 +245,7 @@
   const setting = key => (key in themeCalls ? themeCalls[key] : script?.dataset[key]);
   const themed = () => lic.theming && (setting('theme') != null || THEME_KEYS.some(k => setting(k) != null) || setting('accentFrom') != null);
 
-  /** The theme the page asks for: its own look read off it (auto), the mode named, then the colours given. Null: none
+  /** The theme the page asks for: its own look read off it (auto), the mode named, then the colors given. Null: none
    *  asked for (the default look, and theme.js isn't even loaded). */
   async function deriveWorn() {
     if (!themed()) return null;
@@ -259,7 +259,7 @@
     return T.deriveTheme(spec);
   }
 
-  /** The embed's own parts (the button, the dialog, the recording bar) wear the theme too: its colours as variables of
+  /** The embed's own parts (the button, the dialog, the recording bar) wear the theme too: its colors as variables of
    *  their own (--ga-…, so the page's own variables can't reach in), which their styles use with today's look as the
    *  fallback. */
   function wear(host, theme) {
@@ -294,7 +294,7 @@
   // attribute on <html> or <body>).
   if (script?.dataset.theme === 'auto') {
     // Read once soon, and again once the page's own fade has finished (many fade their background when switching:
-    // read mid-fade, a dark page looks grey).
+    // read mid-fade, a dark page looks gray).
     let pending = 0, settled = 0;
     const soon = () => {
       clearTimeout(pending); clearTimeout(settled);
@@ -345,7 +345,7 @@
           frame.contentWindow.postMessage(message, url.origin);
           return;
         }
-        // The editor's answer about the licence has the last word.
+        // The editor's answer about the license has the last word.
         if (type === 'grab-assistant:licence') { useLicence(e.data.licence, 'editor'); return; }
         const answer = type === 'grab-assistant:save' && e.data.picture instanceof Blob ? { type: 'save', data: e.data }
           : type === 'grab-assistant:area' && e.data.area ? { type: 'area', data: e.data.area }
@@ -419,13 +419,13 @@
   // ------------------------------------------------------------------ a video
 
   /** Records the page (or what the person shares). Resolves to the saved recording ({ blob, url, type, kind ('video' or
-   *  'gif'), width, height, durationMs, markers }), or null if cancelled. Call it from a click. */
+   *  'gif'), width, height, durationMs, markers }), or null if canceled. Call it from a click. */
   async function record() {
     if (busy) return null;
     if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaStreamTrackProcessor !== 'function') return unsupported('Recording the page');
     // Video is from Pro up (the editor refuses too): say so before the person shares anything.
     if (!lic.video) {
-      console.warn('Grab Assistant: recording video needs a Pro licence (or above) for this site. See https://embed.grabass.app/#pricing');
+      console.warn('Grab Assistant: recording video needs a Pro license (or above) for this site. See https://embed.grabass.app/#pricing');
       alert('Video isn’t available here. This site can take pictures, but not record videos.');
       return null;
     }

@@ -84,7 +84,7 @@ export class Editor {
   }
 
   /**
-   * The marks as data, for the capture packet (embed.js): what each one is, its number or words, its colour, and where
+   * The marks as data, for the capture packet (embed.js): what each one is, its number or words, its color, and where
    * it is, in the saved picture's pixels (a crop has already moved them), clipped to the picture. In the order they were
    * drawn; hidden marks and empty text are left out.
    *   { kind: 'arrow'|'line'|'box'|'ellipse'|'highlight'|'blur'|'pen'|'text'|'step', box: {x,y,w,h},
@@ -205,7 +205,7 @@ export class Editor {
     this.invalidate();
   }
 
-  /** The colour the palette shows: the selected mark's, or the tool's. */
+  /** The color the palette shows: the selected mark's, or the tool's. */
   get shownColor() {
     if (this.text) return this.text.color;
     return this.selected?.usesColor ? this.selected.color : this.color;
@@ -245,7 +245,7 @@ export class Editor {
   zoomBy(f) { this.setZoom(this.zoom * f); }
   actualSize() { this.setZoom(1 / (devicePixelRatio || 1)); }
 
-  /** Keeps the picture in view: centred when it fits, its edges no further in than the margin when it doesn't. */
+  /** Keeps the picture in view: centered when it fits, its edges no further in than the margin when it doesn't. */
   #clampOrigin() {
     const W = this.stage.clientWidth, H = this.stage.clientHeight, pad = 28;
     const pw = this.base.width * this.zoom, ph = this.base.height * this.zoom;
@@ -559,7 +559,7 @@ export class Editor {
     this.#updatePalette();
   }
 
-  /** Puts the box over where the text will be, in its font and colour (dark text on light, light on dark). */
+  /** Puts the box over where the text will be, in its font and color (dark text on light, light on dark). */
   #styleTextBox() {
     const t = this.text;
     if (!t) return;
@@ -673,8 +673,8 @@ export class Editor {
     }
     const custom = document.createElement('label');
     custom.className = 'swatch custom';
-    custom.title = 'Any colour';
-    custom.innerHTML = `<input type="color" aria-label="Any colour"><span>${icon('plus', 3)}</span>`;
+    custom.title = 'Any color';
+    custom.innerHTML = `<input type="color" aria-label="Any color"><span>${icon('plus', 3)}</span>`;
     const input = custom.querySelector('input');
     input.addEventListener('input', () => this.setColor(input.value));
     swatches.append(custom);

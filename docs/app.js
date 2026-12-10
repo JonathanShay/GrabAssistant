@@ -23,7 +23,7 @@ startDragNames();
 /** The page embedding the editor gave its own look (index.html put it on before anything was drawn): the editor wears
  *  that, not the one chosen in this browser's Settings. */
 const hostTheme = (() => { try { return JSON.parse(new URLSearchParams(location.hash.slice(1)).get('theme')); } catch { return null; } })();
-// The page's theme, when its licence allows (index.html guessed the same; the licence's answer may still take it off).
+// The page's theme, when its license allows (index.html guessed the same; the license's answer may still take it off).
 let wearingHostTheme = !!hostTheme?.vars && window.__gaGuess?.theming !== false;
 if (wearingHostTheme) applyHostTheme(hostTheme); else applyTheme();
 
@@ -235,7 +235,7 @@ async function record() {
     mic = opened.stream;
   }
   if (shared.stream.getVideoTracks()[0]?.readyState !== 'live') { toast('Sharing stopped before the recording started.', true); return; }
-  // 3, 2, 1 (as on the desktop): nothing's recorded until it's done, so it isn't in the recording. Cancelled, the
+  // 3, 2, 1 (as on the desktop): nothing's recorded until it's done, so it isn't in the recording. Canceled, the
   // screen and the microphone are let go and nothing is recorded.
   const release = () => { for (const t of [...shared.stream.getTracks(), ...(mic?.getTracks() ?? [])]) t.stop(); };
   document.querySelector('.rec-what').textContent =
@@ -694,13 +694,13 @@ async function saveToPage() {
   const canvas = editor.flatten();
   const picture = await pngBlob(canvas);
   editor.dirty = false;
-  // The marks as data go with it only when the site's licence includes the capture packet (Pro and up): decided here,
+  // The marks as data go with it only when the site's license includes the capture packet (Pro and up): decided here,
   // so the page can't turn it on.
   const annotations = embedded && (await licence).packet ? editor.describeMarks() : undefined;
   window.parent.postMessage({ type: 'grab-assistant:save', picture, width: canvas.width, height: canvas.height, annotations }, '*');
 }
 
-/** Embedded on a site whose licence has no video: says so, until OK. */
+/** Embedded on a site whose license has no video: says so, until OK. */
 function noVideoHere() {
   return new Promise(resolve => {
     const box = document.createElement('div');
@@ -726,8 +726,8 @@ if (embedded) {
       width: result.width, height: result.height, durationMs: result.durationMs, markers: result.markers }, '*');
   });
   resultPanel.querySelector('[data-act="result-close"]').addEventListener('click', () => window.parent.postMessage({ type: 'grab-assistant:close' }, '*'));
-  // The licence's answer (licence.js): tell the page (its button follows), say what's wrong in the console, and take off
-  // what the guess allowed but the licence doesn't.
+  // The license's answer (licence.js): tell the page (its button follows), say what's wrong in the console, and take off
+  // what the guess allowed but the license doesn't.
   licence.then(v => {
     window.parent.postMessage({ type: 'grab-assistant:licence', licence: v }, '*');
     if (v.message) console[v.status === 'dev' ? 'info' : 'warn'](`Grab Assistant: ${v.message}`);
@@ -757,7 +757,7 @@ if (embedded) {
     }
     if (type === 'grab-assistant:choose-area' && e.data.picture instanceof Blob) {
       // Recording: the page shared itself; the area (and microphone) are chosen here, then the page records. Only with
-      // a licence that includes video (Pro and up): the page can't get round this, as it's decided here.
+      // a license that includes video (Pro and up): the page can't get round this, as it's decided here.
       if (!(await licence).video) {
         await noVideoHere();
         window.parent.postMessage({ type: 'grab-assistant:close' }, '*');

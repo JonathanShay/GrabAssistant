@@ -1,6 +1,6 @@
-// The embed's licence, as the editor frame sees it. The frame is served from grabass.app, so the page around it can't
+// The embed's license, as the editor frame sees it. The frame is served from grabass.app, so the page around it can't
 // reach in: it decides, from the site it is really on (location.ancestorOrigins; the referrer where a browser has no
-// ancestorOrigins), whether the white label, the page's colours and video recording are allowed.
+// ancestorOrigins), whether the white label, the page's colors and video recording are allowed.
 // index.html's first script already guessed (from the copy kept here, or hopefully when there's a key) so nothing
 // flashes; `licence` is the real answer.
 

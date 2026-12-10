@@ -3,7 +3,7 @@ import { themeColor } from './theme.js';
 
 /**
  * Asks the browser for a screen, window or tab, takes one frame of it and stops sharing at once. Resolves to a canvas
- * with the frame, or null when the picker was cancelled. Must be called from a click or key press.
+ * with the frame, or null when the picker was canceled. Must be called from a click or key press.
  */
 export async function grabScreen() {
   const stream = await share();
@@ -17,7 +17,7 @@ export async function grabScreen() {
 
 /**
  * Asks the browser for a screen, window or tab to record, and keeps sharing it. Resolves to { stream, still } (still: a
- * canvas with the first frame, to choose the area on), or null when the picker was cancelled. From a click or key press.
+ * canvas with the first frame, to choose the area on), or null when the picker was canceled. From a click or key press.
  */
 export async function shareForRecording() {
   const stream = await share();
@@ -30,7 +30,7 @@ export async function shareForRecording() {
   }
 }
 
-/** The browser's picker: a screen, window or tab (not this one: it would only show Grab Assistant). Null if cancelled. */
+/** The browser's picker: a screen, window or tab (not this one: it would only show Grab Assistant). Null if canceled. */
 async function share() {
   const controller = 'CaptureController' in window ? new CaptureController() : undefined;
   let stream;
@@ -42,7 +42,7 @@ async function share() {
       ...(controller ? { controller } : {}),
     });
   } catch (e) {
-    if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') return null;   // cancelled
+    if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') return null;   // canceled
     throw e;
   }
   // Stay in front after a window or tab is picked, to choose the area (and mark the picture up) straight away.

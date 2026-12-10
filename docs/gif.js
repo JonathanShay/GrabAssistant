@@ -1,5 +1,5 @@
 // Streaming animated-GIF writer tuned for screen content, ported from the desktop app (src/Gif.cs): each frame stores
-// only the rectangle that changed, unchanged pixels inside it are transparent, and every colour keeps the same shade
+// only the rectangle that changed, unchanged pixels inside it are transparent, and every color keeps the same shade
 // across frames. Frames that don't change at all just lengthen the previous frame.
 
 class ByteSink {
@@ -40,7 +40,7 @@ export class GifEncoder {
     o.ascii('GIF89a');
     o.u16(width);
     o.u16(height);
-    o.byte(0x00);   // no global colour table
+    o.byte(0x00);   // no global color table
     o.byte(0x00);   // background index
     o.byte(0x00);   // pixel aspect
     o.bytes([0x21, 0xFF, 0x0B]);   // NETSCAPE2.0: loop forever
@@ -78,7 +78,7 @@ export class GifEncoder {
     const transparency = prev !== null;
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
 
-    // Colours already encoded keep exactly the shade they were given; only new colours are quantized.
+    // Colors already encoded keep exactly the shade they were given; only new colors are quantized.
     const maxColors = transparency ? 255 : 256;
     const known = new Set();
     const fresh = new Map();
@@ -155,7 +155,7 @@ export class GifEncoder {
     const ms = new ByteSink();
     ms.byte(0x2C);
     ms.u16(x0); ms.u16(y0); ms.u16(bw); ms.u16(bh);
-    ms.byte(0x80 | (bits - 1));   // local colour table
+    ms.byte(0x80 | (bits - 1));   // local color table
     for (let i = 0; i < (1 << bits); i++) {
       const c = i < palette.length ? palette[i] : 0;
       ms.byte((c >> 16) & 255); ms.byte((c >> 8) & 255); ms.byte(c & 255);
@@ -253,7 +253,7 @@ function lzw(s, data, minCode) {
   if (blockLen > 0) writeBlock();
 }
 
-/** Classic octree colour quantizer. */
+/** Classic octree color quantizer. */
 class Octree {
   #root = newNode();
   #reducible = new Array(9).fill(null);

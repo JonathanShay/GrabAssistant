@@ -7,7 +7,7 @@
 <meta name="description" content="Capture any part of your screen, mark it up and copy it – in your browser. Nothing leaves your computer.">
 <link rel="icon" href="grab-assistant-icon.png">
 <script>
-// Embedded (?embed=1): the licence, guessed before anything is drawn so nothing flashes; licence.js then asks grabass.app
+// Embedded (?embed=1): the license, guessed before anything is drawn so nothing flashes; licence.js then asks grabass.app
 // and app.js puts right anything guessed wrong. The guess: the copy kept from last time, else everything when there's a
 // key (or on a development host), else Free (the badge, the default look, no video).
 window.__gaGuess = (() => {
@@ -22,7 +22,7 @@ window.__gaGuess = (() => {
   const dev = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost') || host.endsWith('.local');
   return key || dev ? { white_label: true, theming: true, video: true } : { white_label: false, theming: false, video: false };
 })();
-// White label (?brand=0, also what embed.js data-branding="none" opens, when the licence allows it): no name, logo or
+// White label (?brand=0, also what embed.js data-branding="none" opens, when the license allows it): no name, logo or
 // tab icon, and no links to Grab Assistant's article or Ko-fi page. Set before anything is drawn.
 if (new URLSearchParams(location.search).get('brand') === '0' && window.__gaGuess.white_label) {
   document.documentElement.classList.add('unbranded');
@@ -104,7 +104,7 @@ try {
   <nav class="rail" aria-label="Tools"></nav>
   <div class="stage" tabindex="-1"><canvas></canvas></div>
   <footer>
-    <div class="swatches" role="group" aria-label="Colour"></div>
+    <div class="swatches" role="group" aria-label="Color"></div>
     <span class="sep"></span>
     <div class="sizes" role="group" aria-label="Size"></div>
   </footer>
@@ -168,7 +168,7 @@ try {
   </header>
   <nav class="rail ve-rail" aria-label="Tools"></nav>
   <div class="ve-stage" tabindex="-1"><canvas></canvas></div>
-  <div class="ve-palette"><div class="swatches" role="group" aria-label="Colour"></div><span class="sep"></span><div class="sizes" role="group" aria-label="Size"></div></div>
+  <div class="ve-palette"><div class="swatches" role="group" aria-label="Color"></div><span class="sep"></span><div class="sizes" role="group" aria-label="Size"></div></div>
   <div class="ve-timeline"><canvas></canvas></div>
   <footer class="ve-bar">
     <button type="button" class="ve-play" data-act="ve-play" aria-label="Play" title="Play or pause (Space)"></button>

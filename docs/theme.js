@@ -1,5 +1,5 @@
 // The editor's look, from a few choices: a page embedding Grab Assistant (embed.js) gives its mode, accent, background,
-// text colour, font and roundness, or asks for its own look to be read off the page; the rest of the palette is worked
+// text color, font and roundness, or asks for its own look to be read off the page; the rest of the palette is worked
 // out from those, with readable text guaranteed (WCAG contrast). Nothing given, nothing changes: the default look.
 //
 // A theme as a page gives it (every field optional):
@@ -7,15 +7,15 @@
 //     radius: 'sharp' | 'rounded' | 'round' | a number (1 = rounded) }
 // deriveTheme() turns it into CSS variables (app.css's), applyTheme() sets them on a page.
 
-// ------------------------------------------------------------------ colours
+// ------------------------------------------------------------------ colors
 
 let probe = null;
 
-/** Any CSS colour as [r, g, b, a] (0-255, a 0-1), or null when it isn't one. */
+/** Any CSS color as [r, g, b, a] (0-255, a 0-1), or null when it isn't one. */
 export function rgbOf(css) {
   if (typeof css !== 'string' || !css.trim()) return null;
   if (!probe) { probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); probe.canvas.width = probe.canvas.height = 1; }
-  // Two different starting colours: a value the browser refuses leaves each as it was, so they disagree.
+  // Two different starting colors: a value the browser refuses leaves each as it was, so they disagree.
   const read = start => { probe.fillStyle = start; probe.fillStyle = css; return probe.fillStyle; };
   if (read('#010203') !== read('#030201')) return null;
   probe.clearRect(0, 0, 1, 1);
@@ -51,11 +51,11 @@ function readable(fg, bg, min) {
   return toward;
 }
 
-/** The colour `deg` degrees round the colour wheel (a gradient's second colour, from the first). */
+/** The color `deg` degrees round the color wheel (a gradient's second color, from the first). */
 function turn(rgb, deg) {
   const [r, g, b] = rgb.map(v => v / 255);
   const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
-  if (d < 0.02) return rgb;   // grey: nothing to turn
+  if (d < 0.02) return rgb;   // gray: nothing to turn
   const s = d / (1 - Math.abs(2 * l - 1));
   let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
   h = ((h * 60 + deg) % 360 + 360) % 360;
@@ -76,7 +76,7 @@ const DEFAULTS = {
 
 const RADII = { sharp: [0.3, '6px'], rounded: [1, '999px'], round: [1.5, '999px'] };
 
-/** One mode's palette from the page's choices (colours already read). */
+/** One mode's palette from the page's choices (colors already read). */
 function palette(mode, c) {
   const D = Object.fromEntries(Object.entries(DEFAULTS[mode]).map(([k, v]) => [k, rgbOf(v)]));
   const own = c.background || c.surface || c.text;   // the page chose its own neutrals: work the rest out from them
@@ -97,7 +97,7 @@ function palette(mode, c) {
     p.accent = c.accent;
     p.accent2 = c.gradient === false ? c.accent : c.accent2 || turn(c.accent, 30);
   } else if (c.accent2) p.accent2 = c.accent2;
-  // Links and accent-coloured words: the accent, made readable on this background.
+  // Links and accent-colored words: the accent, made readable on this background.
   p.accentText = readable(c.accent ? p.accent : p.accentText, p.surface, 4.5);
   // Words on the accent's gradient: white, or near-black where white wouldn't read.
   const middle = mix(p.accent, p.accent2, 0.5);
@@ -107,7 +107,7 @@ function palette(mode, c) {
 
 /**
  * The CSS variables for `theme` (see the top), and the color-scheme to set: the mode it chose, or (none chosen and no
- * colours of its own) '' to keep following the computer's light or dark, each variable light-dark() of the two.
+ * colors of its own) '' to keep following the computer's light or dark, each variable light-dark() of the two.
  */
 export function deriveTheme(theme = {}) {
   const c = {};
@@ -149,7 +149,7 @@ export function applyTheme(derived, doc = document) {
   }
 }
 
-/** A theme colour as a canvas can use it (a variable's light-dark() worked out by the browser): '#4c8dff' if unset. */
+/** A theme color as a canvas can use it (a variable's light-dark() worked out by the browser): '#4c8dff' if unset. */
 export function themeColor(name, within = document.documentElement) {
   const i = document.createElement('i');
   i.hidden = true;
@@ -162,15 +162,15 @@ export function themeColor(name, within = document.documentElement) {
 
 // ------------------------------------------------------------------ the page's own look (data-theme="auto")
 
-/** A colour that's really there (not transparent). */
+/** A color that's really there (not transparent). */
 const solid = css => { const c = rgbOf(css); return c && c[3] > 0.5 ? c : null; };
-/** Colourful enough to be a brand colour (not white, black or grey). */
+/** Colorful enough to be a brand color (not white, black or gray). */
 const colourful = c => { const max = Math.max(...c.slice(0, 3)), min = Math.min(...c.slice(0, 3)); return max - min > 40; };
 
 /**
- * The page's own look, read off it: its background and text colour, its font (and Google Fonts stylesheet, which the
- * editor's frame can't see otherwise), its brand colour, and how round its buttons are. `accentFrom` (a CSS selector)
- * names an element whose colour is the brand's.
+ * The page's own look, read off it: its background and text color, its font (and Google Fonts stylesheet, which the
+ * editor's frame can't see otherwise), its brand color, and how round its buttons are. `accentFrom` (a CSS selector)
+ * names an element whose color is the brand's.
  */
 export function readPageTheme(doc = document, accentFrom = null) {
   const css = el => getComputedStyle(el);
@@ -180,7 +180,7 @@ export function readPageTheme(doc = document, accentFrom = null) {
   const fontLink = doc.querySelector('link[rel="stylesheet"][href^="https://fonts.googleapis.com/"]');
   if (fontLink) theme.fontUrl = fontLink.href;
 
-  // The brand colour: the element named, a brand variable, a primary button, or the links' colour.
+  // The brand color: the element named, a brand variable, a primary button, or the links' color.
   let accent = null;
   const fromEl = el => el && (solid(css(el).backgroundColor) && colourful(solid(css(el).backgroundColor)) ? solid(css(el).backgroundColor) : solid(css(el).color));
   if (accentFrom) { try { accent = fromEl(doc.querySelector(accentFrom)); } catch { /* not a selector */ } }

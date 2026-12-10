@@ -1,4 +1,4 @@
-// The markup: tools, colours, sizes and the marks themselves, ported from the Windows app (src/Markup.cs,
+// The markup: tools, colors, sizes and the marks themselves, ported from the Windows app (src/Markup.cs,
 // src/Annotations.cs) so a mark looks the same in every Grab Assistant. Marks are stored in picture pixels.
 
 export const Tool = {
@@ -58,7 +58,7 @@ export function square(a, p) {
   return { x: a.x + Math.sign(dx || 1) * d, y: a.y + Math.sign(dy || 1) * d };
 }
 
-/** Whether text on this colour should be dark (the same test as Windows: Gfx.IsLight). */
+/** Whether text on this color should be dark (the same test as Windows: Gfx.IsLight). */
 export function isLight(hex) {
   const { r, g, b } = rgb(hex);
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
@@ -207,7 +207,7 @@ export class RectMark extends Mark {
     if (!contains(inflate(this.r, tol + this.width / 2), p)) return false;
     if (this.kind === RectKind.Highlight || this.kind === RectKind.Blur) return true;
     if (this.kind === RectKind.Ellipse) {
-      // Near the outline: the distance from the centre, measured in the ellipse's own (stretched) units.
+      // Near the outline: the distance from the center, measured in the ellipse's own (stretched) units.
       const cx = this.r.x + this.r.w / 2, cy = this.r.y + this.r.h / 2, rx = this.r.w / 2, ry = this.r.h / 2;
       const band = tol + this.width / 2;
       const outer = ((p.x - cx) / (rx + band)) ** 2 + ((p.y - cy) / (ry + band)) ** 2;
@@ -394,7 +394,7 @@ export function nextStep(marks) {
   return marks.filter(m => m instanceof StepMark).reduce((n, s) => Math.max(n, s.number), 0) + 1;
 }
 
-/** Each tool's last colour: the highlighter stays yellow while arrows stay red. */
+/** Each tool's last color: the highlighter stays yellow while arrows stay red. */
 export class ToolColors {
   #colors = new Map([[Tool.Highlight, '#ffd60a']]);
   get(tool) { return this.#colors.get(tool) ?? DEFAULT_COLOR; }

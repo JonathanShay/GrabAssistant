@@ -104,7 +104,7 @@ onmessage = e => {
         if (t - lastFrameUs < frameGapUs * 0.9) { frame.close(); continue; }
         lastFrameUs = t;
         // Cropped by copying the area onto a canvas the area's size. (Marking the area as the frame's visibleRect
-        // instead records black frames: the browser's encoder doesn't honour it.)
+        // instead records black frames: the browser's encoder doesn't honor it.)
         let cropped;
         try {
           cropCtx.drawImage(frame, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.width, crop.height);

@@ -114,12 +114,12 @@ header{display:flex;align-items:center;gap:16px;padding:12px 28px 16px}
   <h5>JavaScript API · pictures and video</h5>
   <h3>Its own report sheet, with a narrated recording</h3>
   <dl><dt>Starts with</dt><dd>"Something's wrong with this question?" opens Quizzly's own sheet. From there: <code>open()</code> for a picture, <code>record()</code> for a video with the learner's voice.</dd>
-  <dt>Result goes</dt><dd>Into the sheet, played back, with the markers the learner dropped while recording. Only <code>data-theme="auto"</code> is set: colours, font, round corners and the dark switch are read off the page.</dd></dl>
+  <dt>Result goes</dt><dd>Into the sheet, played back, with the markers the learner dropped while recording. Only <code>data-theme="auto"</code> is set: colors, font, round corners and the dark switch are read off the page.</dd></dl>
 <pre>showUs.onclick  = async () =&gt; show(await GrabAssistant.open());
 explain.onclick = async () =&gt; show(await GrabAssistant.record());
 
 function show(r) {
-  if (!r) return;                         // cancelled
+  if (!r) return;                         // canceled
   // r.kind: 'picture' | 'video' (MP4 with voice) | 'gif'
   // r.durationMs, r.markers (seconds) for recordings
   report.attach(r.blob, { question: 4, lesson: 'fractions-3' });
