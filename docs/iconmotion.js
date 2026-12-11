@@ -3,7 +3,9 @@
 //   - the entrance (icon/grab-assistant-icon-rotate-pinch.svg: a "G" turning into the icon, then a pinch) the first time
 //     a page shows the icon on a given day (per site), and
 //   - now and then, every 1 to 4 minutes at random, the pinch alone (icon/grab-assistant-icon-pinch.svg),
-// then goes back to its own still picture. Both end on the still icon, so the swap back doesn't show. Nothing plays
+// then shows the still icon again. While the script runs, every one shows the still icon as SVG (icon/
+// grab-assistant-icon.svg), drawn exactly as the animations are, so starting and ending one doesn't show (the PNG,
+// drawn by Windows, places the outline's dashes a little differently). Under reduced motion the PNG stays. Nothing plays
 // when the system asks for reduced motion, while the page is hidden or not focused, while a pointer button is held
 // down (drawing), while the page says it's busy (document.body.dataset.gaBusy, e.g. recording), or in the embed
 // (a customer's product: ?embed=1). Load it with
@@ -17,6 +19,8 @@
   if (reduce.matches) return;
   const base = new URL('icon/', script.src);
   const ENTRANCE = 'grab-assistant-icon-rotate-pinch.svg', PINCH = 'grab-assistant-icon-pinch.svg';
+  const STILL = new URL('grab-assistant-icon.svg', base).href;
+  const still = () => { for (const img of document.querySelectorAll('img[data-ga-icon]')) if (img.getAttribute('src') !== STILL && !img.src.startsWith('data:')) img.src = STILL; };
   const DAY_KEY = 'grab-assistant-icon-entrance';
   const PINCH_MIN = 60000, PINCH_SPAN = 180000;        // 1 to 4 minutes apart
 
@@ -27,15 +31,16 @@
 
   /** Plays `name` on every icon on the page, then puts each back as it was. */
   async function play(name) {
+    still();
     const icons = [...document.querySelectorAll('img[data-ga-icon]')];
     if (!icons.length || playing) return;
     let svg;
     try { svg = await load(name); } catch { return; }
     playing = true;
     const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('</svg>', `<!-- ${++plays} --></svg>`));
-    for (const img of icons) { img.dataset.gaStill ??= img.getAttribute('src'); img.src = url; }
+    for (const img of icons) img.src = url;
     setTimeout(() => {
-      for (const img of icons) if (img.dataset.gaStill) img.src = img.dataset.gaStill;
+      for (const img of icons) img.src = STILL;
       playing = false;
     }, seconds(svg) * 1000 + 100);
   }
@@ -44,6 +49,9 @@
   addEventListener('pointerdown', () => { pressed = true; }, true);
   addEventListener('pointerup', () => { pressed = false; }, true);
   addEventListener('pointercancel', () => { pressed = false; }, true);
+
+  // the still icon as SVG from the start (and for icons added later, such as Settings', before each play)
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', still); else still();
 
   // the entrance: once a day per site
   const today = new Date().toLocaleDateString('en-CA');   // YYYY-MM-DD, in local time
