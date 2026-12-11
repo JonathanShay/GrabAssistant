@@ -73,7 +73,7 @@ footer .in { max-width: 1280px; margin: 0 auto; padding: 28px; display: flex; fl
 </head>
 <body>
 <nav class="top"><div class="in">
-  <a class="brand" href="https://grabass.app/"><img src="../grab-assistant-icon.png" alt="" width="26" height="26">Grab Assistant</a>
+  <a class="brand" href="https://grabass.app/"><img src="../grab-assistant-icon.png" alt="" width="26" height="26" data-ga-icon>Grab Assistant</a>
   <span class="tag">Technical specification</span>
   <div class="right"><a href="https://windows.grabass.app/">Windows</a><a href="https://mac.grabass.app/">Mac</a><a href="https://web.grabass.app/">Browser</a></div>
 </div></nav>
@@ -358,5 +358,6 @@ const io = new IntersectionObserver(entries => {
 }, { rootMargin: '-80px 0px -70% 0px' });
 document.querySelectorAll('main > section').forEach(sec => io.observe(sec));
 </script>
+<script src="https://grabass.app/iconmotion.js" defer></script>
 </body>
 </html>

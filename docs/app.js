@@ -262,6 +262,7 @@ async function record() {
   }
   showView(recPanel);
   recording = startRecording({ stream: shared.stream, area, mic, onUpdate: showRecording, onEnd: () => stopRecording() });
+  document.body.dataset.gaBusy = '1';   // the icon keeps still while recording (iconmotion.js)
 }
 
 /** Shows the recording panel waiting for Start; resolves true for Start (or the record shortcut), false for Cancel or
@@ -304,6 +305,7 @@ async function stopRecording() {
   if (!recording) return;
   const rec = recording;
   recording = null;
+  delete document.body.dataset.gaBusy;
   document.querySelector('[data-act="stop"]').disabled = true;
   document.querySelector('.rec-time').textContent = 'Saving…';
   const r = await rec.stop();

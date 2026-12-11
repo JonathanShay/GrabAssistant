@@ -1,5 +1,5 @@
 /* Grab Assistant's product sites (windows., mac., web.grabass.app): one design system, each site sets its own
-   colours on <body> (--a/--b the brand gradient, and a light or dark hero). */
+   colors on <body> (--a/--b the brand gradient, and a light or dark hero). */
 :root {
   --ink: #14151a; --dim: #5b5f6b; --faint: #8b8f9a; --line: #e5e7ec; --bg: #fbfbfd; --card: #fff; --dark: #0d0e13;
   --a: #4f6bff; --b: #a855f7; --grad: linear-gradient(100deg, var(--a), var(--b));

@@ -101,7 +101,7 @@ export class SettingsDialog {
     d.setAttribute('aria-labelledby', 'st-title');
     d.innerHTML = `
       <header class="st-titlebar">
-        <img class="st-logo" src="grab-assistant-icon.png" alt="" width="20" height="20">
+        <img class="st-logo" src="grab-assistant-icon.png" alt="" width="20" height="20" data-ga-icon>
         <span id="st-title"><span class="st-brand">Grab Assistant </span>Settings</span>
         <button type="button" class="st-x" data-st="close" aria-label="Close">${icon('close')}</button>
       </header>
@@ -209,7 +209,7 @@ export class SettingsDialog {
           <span class="st-card-go">${action}${icon('external', 2)}</span></a>`;
       return `
         <div class="st-about">
-          <img class="st-about-logo" src="grab-assistant-icon.png" alt="" width="84" height="84">
+          <img class="st-about-logo" src="grab-assistant-icon.png" alt="" width="84" height="84" data-ga-icon>
           <b class="st-about-name">Grab Assistant</b>
           <span class="st-about-where">For the web · <span class="st-about-browser"></span></span>
           <span class="st-about-what">Capture, mark up, record and share your screen, right in your browser.<br>Also on Windows and the Mac, with shortcuts that work everywhere.</span>

@@ -53,13 +53,14 @@ try {
 </script>
 <link rel="stylesheet" href="app.css">
 <script type="module" src="app.js"></script>
+<script src="iconmotion.js" defer></script>
 </head>
 <body>
 
 <main class="start">
   <button type="button" class="gear history-btn" data-act="history" data-icon="history" title="History (Ctrl+Alt+H)" aria-label="History"></button>
   <button type="button" class="gear" data-act="settings" data-icon="settings" title="Settings (Ctrl+,)" aria-label="Settings"></button>
-  <img class="logo" src="grab-assistant-icon.png" alt="" width="88" height="88">
+  <img class="logo" src="grab-assistant-icon.png" alt="" width="88" height="88" data-ga-icon>
   <h1>Grab Assistant</h1>
   <p class="lede">Capture any part of your screen, mark it up and copy it.</p>
   <p class="quip" aria-hidden="true"><span>Don’t get caught with your pants down.</span></p>
@@ -81,7 +82,7 @@ try {
 
 <section class="editor" hidden>
   <header>
-    <div class="brand"><img src="grab-assistant-icon.png" alt="" width="22" height="22"><b>Grab Assistant</b><span class="title-size"></span></div>
+    <div class="brand"><img src="grab-assistant-icon.png" alt="" width="22" height="22" data-ga-icon><b>Grab Assistant</b><span class="title-size"></span></div>
     <div class="hint" aria-live="polite"></div>
     <div class="actions">
       <button type="button" class="tool-btn" data-act="undo" data-icon="undo" title="Undo (Ctrl+Z)" aria-label="Undo"></button>
@@ -154,7 +155,7 @@ try {
 
 <section class="video-editor" hidden>
   <header>
-    <div class="brand"><img src="grab-assistant-icon.png" alt="" width="22" height="22"><b>Edit recording</b><span class="ve-name title-size"></span></div>
+    <div class="brand"><img src="grab-assistant-icon.png" alt="" width="22" height="22" data-ga-icon><b>Edit recording</b><span class="ve-name title-size"></span></div>
     <div class="hint ve-hint" aria-live="polite"></div>
     <div class="actions">
       <button type="button" class="tool-btn" data-act="ve-undo" data-icon="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled></button>

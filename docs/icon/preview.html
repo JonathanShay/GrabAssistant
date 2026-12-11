@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grab Assistant: the animated icon</title>
+<style>
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f6f7fa;color:#14151a;padding:32px}
+h2{font-size:18px;margin:28px 0 4px}
+.row{display:flex;gap:32px;align-items:flex-end;flex-wrap:wrap;margin:14px 0 8px}
+.row figure{margin:0;text-align:center;font-size:13px;color:#5b5f6b}
+.dark{background:#0d0e13;border-radius:16px;padding:24px}
+button{font:inherit;font-weight:600;border:0;border-radius:999px;padding:9px 18px;color:#fff;background:linear-gradient(90deg,#fb923c,#ec4899);cursor:pointer}
+p{margin:0;color:#5b5f6b}
+</style></head><body>
+<h1 style="margin:0 0 4px">The animated icon</h1>
+<p>Made by website/icon/make-animated-icon.mjs. Each plays once, as an ordinary image, and ends on the still icon (grab-assistant-icon.svg).</p>
+<section data-file="grab-assistant-icon-rotate-pinch.svg"><h2>Rotate and pinch</h2><p>The entrance: a G, turning into place and closing, then the pinch.</p>
+  <p style="margin-top:10px"><button>Play again</button></p><div class="row"></div><div class="row dark"></div></section>
+<section data-file="grab-assistant-icon-pinch.svg"><h2>Pinch</h2><p>The squeeze alone, from the icon and back.</p>
+  <p style="margin-top:10px"><button>Play again</button></p><div class="row"></div><div class="row dark"></div></section>
+<script>
+const sizes = [256, 128, 64, 32];
+for (const sec of document.querySelectorAll('section')) {
+  const show = () => sec.querySelectorAll('.row').forEach(row => row.replaceChildren(...sizes.map(s => {
+    const f = document.createElement('figure');
+    const img = new Image(s, s); img.alt = 'Grab Assistant'; img.src = `${sec.dataset.file}?${Date.now()}`;   // a fresh load plays it from the start
+    f.append(img, Object.assign(document.createElement('figcaption'), { textContent: `${s} px` }));
+    return f;
+  })));
+  sec.querySelector('button').addEventListener('click', show);
+  show();
+}
+</script>
+</body></html>
