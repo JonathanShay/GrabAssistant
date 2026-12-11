@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grab Assistant: technical specification</title>
+<meta name="description" content="How Grab Assistant captures the screen, records and encodes video, builds GIFs, edits recordings and draws marks into them, on Windows, macOS and in the browser.">
+<link rel="icon" href="../grab-assistant-icon.png">
+<style>
+:root {
+  --ink: #e8eaf3; --dim: #a3a8bd; --faint: #6f7590; --line: #23263a; --bg: #0b0c14; --card: #12141f; --code: #0f1120;
+  --a: #4f6bff; --b: #a855f7; --grad: linear-gradient(100deg, var(--a), var(--b)); --ok: #34d399; --warm: #ff9a62;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "SF Pro Text", sans-serif;
+  --mono: "Cascadia Code", "SF Mono", ui-monospace, Consolas, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: #8fa2ff; }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+code { background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+nav.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+nav.top .in { max-width: 1280px; margin: 0 auto; padding: 0 28px; height: 60px; display: flex; align-items: center; gap: 14px; }
+nav.top a.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 700; }
+nav.top .tag { font: 600 11.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+nav.top .right { margin-left: auto; display: flex; gap: 18px; font-size: 14px; }
+nav.top .right a { color: var(--dim); text-decoration: none; } nav.top .right a:hover { color: var(--ink); }
+header.hero { max-width: 1280px; margin: 0 auto; padding: 72px 28px 40px; }
+.eyebrow { font: 600 12.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--warm); margin: 0 0 16px; }
+h1 { font-size: clamp(36px, 5vw, 62px); line-height: 1.04; letter-spacing: -.03em; margin: 0 0 18px; }
+h1 .g { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lede { font-size: 19px; color: var(--dim); max-width: 820px; margin: 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.meta span { font: 12.5px var(--mono); color: var(--dim); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; }
+.layout { max-width: 1280px; margin: 0 auto; padding: 0 28px 120px; display: grid; grid-template-columns: 250px 1fr; gap: 56px; }
+aside.toc { position: sticky; top: 84px; align-self: start; max-height: calc(100vh - 100px); overflow: auto; font-size: 14px; }
+aside.toc p { font: 600 11.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin: 0 0 10px; }
+aside.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: t; }
+aside.toc li { counter-increment: t; }
+aside.toc a { display: block; color: var(--dim); text-decoration: none; padding: 5px 0 5px 12px; border-left: 2px solid var(--line); }
+aside.toc a::before { content: "§" counter(t) "  "; font-family: var(--mono); font-size: 12px; color: var(--faint); }
+aside.toc a:hover, aside.toc a.on { color: var(--ink); border-left-color: var(--a); }
+main { min-width: 0; counter-reset: s; }
+main > section { padding: 36px 0 12px; border-top: 1px solid var(--line); counter-increment: s; }
+main > section:first-child { border-top: 0; padding-top: 0; }
+h2 { font-size: 30px; letter-spacing: -.02em; line-height: 1.15; margin: 0 0 14px; }
+h2::before { content: "§" counter(s); display: block; font: 600 13px var(--mono); color: var(--a); letter-spacing: .08em; margin-bottom: 6px; }
+h3 { font-size: 18.5px; margin: 28px 0 8px; letter-spacing: -.01em; }
+p { margin: 0 0 14px; max-width: 860px; }
+ul.facts { margin: 0 0 16px; padding: 0 0 0 20px; max-width: 880px; }
+ul.facts li { margin: 4px 0; }
+ul.facts li::marker { color: var(--a); }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin: 8px 0 22px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font: 600 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); background: #0e101a; }
+tr:last-child td { border-bottom: 0; }
+td:first-child { color: var(--dim); white-space: nowrap; }
+.tablewrap { overflow-x: auto; }
+.pipe { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 10px 0 24px; counter-reset: p; }
+.pipe .st { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13.5px; min-width: 120px; max-width: 220px; }
+.pipe .st b { display: block; font: 600 11.5px var(--mono); color: var(--warm); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+.pipe .st b::before { counter-increment: p; content: counter(p) " › "; color: var(--faint); }
+pre { background: var(--code); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; overflow-x: auto; font: 13.5px/1.6 var(--mono); color: #cdd3ec; margin: 8px 0 22px; }
+pre .k { color: #c792ea; } pre .s { color: #a5e3a1; } pre .c { color: #6f7590; } pre .n { color: #ffb86b; }
+.plat { display: inline-block; font: 600 11px var(--mono); letter-spacing: .06em; padding: 1px 7px; border-radius: 6px; margin-right: 6px; vertical-align: 1px; }
+.win { background: #11264a; color: #8fb6ff; } .mac { background: #2a1d3d; color: #d6b6ff; } .web { background: #10302a; color: #7ee2c2; }
+footer { border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; }
+footer .in { max-width: 1280px; margin: 0 auto; padding: 28px; display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; }
+@media (max-width: 960px) { .layout { grid-template-columns: 1fr; } aside.toc { position: static; max-height: none; }
+  code { white-space: normal; overflow-wrap: anywhere; } td:first-child { white-space: normal; } td, th { padding: 8px 10px; }
+  nav.top .right { display: none; } header.hero, .layout { padding-left: 18px; padding-right: 18px; } .pipe .st { max-width: none; flex: 1 1 140px; } }
+</style>
+</head>
+<body>
+<nav class="top"><div class="in">
+  <a class="brand" href="https://grabass.app/"><img src="../grab-assistant-icon.png" alt="" width="26" height="26">Grab Assistant</a>
+  <span class="tag">Technical specification</span>
+  <div class="right"><a href="https://windows.grabass.app/">Windows</a><a href="https://mac.grabass.app/">Mac</a><a href="https://web.grabass.app/">Browser</a></div>
+</div></nav>
+
+<header class="hero">
+  <p class="eyebrow">Revision 2026-12-10 · version 1.2.5</p>
+  <h1>How Grab Assistant <span class="g">works</span></h1>
+  <p class="lede">Grab Assistant has three implementations: C# on .NET 8 for Windows, Swift and AppKit for macOS 14 and later, and plain JavaScript modules for the browser. They share an edit model and a GIF encoder. This page covers capture, recording, encoding, editing and text recognition on all three.</p>
+  <div class="meta"><span>Windows: GDI+ · Media Foundation · WASAPI · Windows.Media.Ocr</span><span>macOS: ScreenCaptureKit · AVFoundation · VideoToolbox · Vision</span><span>Browser: Screen Capture API · WebCodecs · WebAssembly</span></div>
+</header>
+
+<div class="layout">
+<aside class="toc"><p>Contents</p><ol>
+  <li><a href="#capture">Still capture</a></li>
+  <li><a href="#select">Selecting an area</a></li>
+  <li><a href="#record">Recording</a></li>
+  <li><a href="#encode">Encoder settings</a></li>
+  <li><a href="#sync">Timing and sync</a></li>
+  <li><a href="#gif">GIF encoding</a></li>
+  <li><a href="#edit">The edit model</a></li>
+  <li><a href="#seek">Seeking</a></li>
+  <li><a href="#composite">Drawing marks into video</a></li>
+  <li><a href="#export">Export</a></li>
+  <li><a href="#narration">Narration</a></li>
+  <li><a href="#markup">Markup</a></li>
+  <li><a href="#ocr">Text recognition</a></li>
+  <li><a href="#sidecar">The edit file</a></li>
+</ol></aside>
+
+<main>
+
+<section id="capture">
+<h2>Still capture</h2>
+<p>The screen is captured before the selection overlay appears. You select from that frozen image, and the overlay never ends up in the picture.</p>
+<h3><span class="plat win">WIN</span>GDI+</h3>
+<ul class="facts">
+  <li>One <code>Graphics.CopyFromScreen</code> call copies the whole virtual screen into a single <code>Format32bppArgb</code> bitmap. Every monitor's overlay draws from that bitmap, so a selection can cross monitors.</li>
+  <li>Coordinates stay in virtual-screen space, which goes negative on some layouts. The final crop is a 1:1 nearest-neighbor copy.</li>
+  <li>The app runs Per-Monitor V2 DPI aware. On a desktop with mixed scaling, one screen pixel is still one picture pixel.</li>
+</ul>
+<h3><span class="plat mac">MAC</span>ScreenCaptureKit</h3>
+<ul class="facts">
+  <li>Each display is captured with <code>SCScreenshotManager.captureImage</code> at <code>contentRect × pointPixelScale</code>, which is full Retina resolution, without the cursor.</li>
+  <li>A selection inside one display is cropped without resampling. A selection across displays is drawn into one RGBA8 image at the highest scale of the displays it touches. Areas no display covers are transparent.</li>
+  <li>The app doesn't call <code>CGPreflightScreenCaptureAccess()</code>, which can report false on macOS 26 while capture works. It tries the capture, and asks for permission only if the capture fails.</li>
+</ul>
+<h3><span class="plat web">WEB</span>Screen Capture API</h3>
+<ul class="facts">
+  <li><code>getDisplayMedia</code> with <code>selfBrowserSurface: 'exclude'</code>, and where supported a <code>CaptureController</code> set to <code>no-focus-change</code>, so the shared window stays where it is.</li>
+  <li>The stream plays into a muted <code>&lt;video&gt;</code>. After <code>requestVideoFrameCallback</code> fires, one frame is drawn at <code>videoWidth × videoHeight</code> and every track is stopped.</li>
+  <li>The selection canvas is backed at <code>devicePixelRatio</code> and never shows the picture larger than one device pixel per image pixel.</li>
+</ul>
+</section>
+
+<section id="select">
+<h2>Selecting an area</h2>
+<div class="tablewrap"><table>
+<tr><th></th><th>Windows</th><th>macOS</th></tr>
+<tr><td>Windows to snap to</td><td><code>EnumWindows</code>, skipping hidden, minimized, cloaked, transparent and tool windows and the desktop. Bounds come from <code>DWMWA_EXTENDED_FRAME_BOUNDS</code>, the visible frame without the resize border. Windows under 20×20 are ignored.</td><td><code>CGWindowListCopyWindowInfo</code>: on-screen, layer 0, not its own, at least 40×40, not fully transparent. Read before the overlay opens.</td></tr>
+<tr><td>Loupe</td><td>15×15 source pixels, nearest-neighbor, in a 136 px circle with a pixel grid</td><td>15×15 source pixels in a 136 pt circle with a pixel grid, the center pixel outlined</td></tr>
+<tr><td>Color under the pointer</td><td><code>#RRGGBB</code> from the frozen frame, with x, y</td><td><code>#RRGGBB</code> in sRGB, with x, y</td></tr>
+<tr><td>Drag threshold</td><td>3 px; smallest selection 3×3</td><td>4 pt; a click takes the window under the pointer, or the display</td></tr>
+</table></div>
+<p>On both desktops a capture cancels itself when another app or Space comes to the front. While a full-screen Remote Desktop session is in front, the global shortcuts unregister so the keys reach the remote PC.</p>
+</section>
+
+<section id="record">
+<h2>Recording</h2>
+<p>Only the selected area is captured and encoded. The recording frame and control bar are excluded at the compositor: <code>SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)</code> on Windows, an <code>SCContentFilter</code> that excludes the app on macOS.</p>
+<h3><span class="plat win">WIN</span>A paced capture thread</h3>
+<div class="pipe">
+  <div class="st"><b>Pace</b>Own thread, 1 ms timer resolution, fixed schedule</div>
+  <div class="st"><b>Grab</b><code>CopyFromScreen</code>, or <code>StretchBlt</code> with HALFTONE when scaling down</div>
+  <div class="st"><b>Cursor</b>Drawn at its hotspot, with a ring while the button is down</div>
+  <div class="st"><b>Queue</b>At most about 300 MB (2–60 frames)</div>
+  <div class="st"><b>Encode</b>Media Foundation sink writer</div>
+</div>
+<ul class="facts">
+  <li>Frame <em>n</em> is due at <code>start + n × 1000 / fps</code>. If capture falls behind, the schedule restarts from the current time. Missed frames aren't made up with a burst of extra ones.</li>
+  <li>Each frame is stamped with the <code>Stopwatch</code> time of its grab. A frame lasts until the next one was grabbed.</li>
+  <li>Frame rate depends on the area. With sound: 30 fps, 24 fps above 2.1 megapixels, 15 fps above 4. As a GIF: 15 fps, 12 above 1.5 megapixels, 8 above 4.</li>
+</ul>
+<h3><span class="plat mac">MAC</span>SCStream</h3>
+<ul class="facts">
+  <li><code>minimumFrameInterval</code> 1/30 s, <code>32BGRA</code> pixels, <code>queueDepth</code> 6, cursor shown. On macOS 15 and later, the microphone comes from the same stream, on the same queue and clock as the screen.</li>
+  <li>Only frames whose status is <code>complete</code> are written.</li>
+  <li>An area that spans displays is recorded on the display holding most of it.</li>
+</ul>
+<h3><span class="plat web">WEB</span>Cropping in the frame path</h3>
+<div class="pipe">
+  <div class="st"><b>Read</b><code>MediaStreamTrackProcessor</code> gives <code>VideoFrame</code>s</div>
+  <div class="st"><b>Throttle</b>Frames closer than 0.9 of the frame interval are dropped</div>
+  <div class="st"><b>Crop</b>Drawn onto an <code>OffscreenCanvas</code>, with even origin and size</div>
+  <div class="st"><b>Wrap</b>A new <code>VideoFrame</code> carrying the original timestamp</div>
+  <div class="st"><b>Write</b>A <code>MediaStreamTrackGenerator</code> into <code>MediaRecorder</code>, or a GIF worker</div>
+</div>
+<ul class="facts">
+  <li><code>MediaRecorder</code> uses the first of these the browser supports: <code>video/mp4;codecs=avc1.42E01F,mp4a.40.2</code> (H.264 Constrained Baseline, level 3.1, with AAC), <code>video/mp4</code>, <code>video/webm;codecs=vp9,opus</code>, <code>video/webm</code>.</li>
+  <li>A recording without sound goes to a worker that builds the GIF while recording. Frames are transferred to it, not copied.</li>
+</ul>
+</section>
+
+<section id="encode">
+<h2>Encoder settings</h2>
+<div class="tablewrap"><table>
+<tr><th></th><th>Windows</th><th>macOS</th></tr>
+<tr><td>Video</td><td>H.264 through a Media Foundation sink writer, hardware encoders allowed</td><td>H.264, High profile, level chosen by the encoder</td></tr>
+<tr><td>Bit rate</td><td colspan="2"><code>width × height × fps ÷ 24</code>, kept between 1 and 12 Mbit/s</td></tr>
+<tr><td>Keyframes</td><td>One every second (<code>CODECAPI_AVEncMPVGOPSize</code> = fps)</td><td>At least one every second (<code>AVVideoMaxKeyFrameIntervalDurationKey</code> = 1)</td></tr>
+<tr><td>Frame size</td><td colspan="2">Even sides, at most 36,864 macroblocks, the H.264 level 5.1 limit (4096×2304, for example). Larger areas are scaled down to fit.</td></tr>
+<tr><td>Audio</td><td>WASAPI, any input format, mixed to mono, resampled to 48 kHz. AAC, 128 kbit/s.</td><td>From the capture stream. AAC, mono, 48 kHz, 128 kbit/s.</td></tr>
+<tr><td>Length</td><td colspan="2">Up to 10 minutes with sound (MP4), 2 minutes without (GIF)</td></tr>
+</table></div>
+</section>
+
+<section id="sync">
+<h2>Timing and sync</h2>
+<ul class="facts">
+  <li><span class="plat win">WIN</span>Sound and pictures run on one <code>Stopwatch</code>. If the microphone stops delivering for more than 250 ms, its clock is reset to the current time. Gaps in the sound are filled with silence, and overlaps are dropped. Sound may run up to 500 ms ahead of the video. Sound more than 500 ms behind it is written as silence.</li>
+  <li><span class="plat win">WIN</span>If the encoder makes no progress for 20 seconds after Stop, the file is closed anyway.</li>
+  <li><span class="plat mac">MAC</span>The file starts at the first complete frame's timestamp, and earlier microphone samples are dropped. On Stop, the last frame is written again with a timestamp at the moment you stopped, so a still screen at the end lasts as long as it was on screen.</li>
+  <li>The microphone counts as silent only when every sample is exactly zero, which means a muted or dead input. Quiet speech doesn't count. The recording bar warns after 2 seconds of it. Both desktops also read the system's mute setting.</li>
+</ul>
+</section>
+
+<section id="gif">
+<h2>GIF encoding</h2>
+<p>All three versions use the same GIF89a encoder, written for this app; the Swift and JavaScript ones are ports of the C#. It suits screen content: flat areas, sharp text, and small changes from frame to frame.</p>
+<div class="pipe">
+  <div class="st"><b>Diff</b>The box around the changed pixels</div>
+  <div class="st"><b>Mask</b>Unchanged pixels become transparent</div>
+  <div class="st"><b>Palette</b>Exact colors, then an octree</div>
+  <div class="st"><b>Map</b>Weighted nearest color, cached</div>
+  <div class="st"><b>LZW</b>Up to 12-bit codes</div>
+</div>
+<h3>Between frames</h3>
+<ul class="facts">
+  <li>Each frame stores only the box around the pixels that changed, with disposal method 1 (leave in place). Pixels inside the box that didn't change are written as the transparent index. LZW compresses long runs of one index well.</li>
+  <li>A frame with no changes isn't written; its time is added to the previous frame. Delays are in hundredths of a second, at least 2.</li>
+  <li>The file loops forever. There is no global color table; each frame has its own.</li>
+</ul>
+<h3>Palettes</h3>
+<ul class="facts">
+  <li>Once a color has appeared, it keeps the same shade for the rest of the animation.</li>
+  <li>A frame can use 255 colors, plus one transparent index (the first frame gets all 256). New colors go in exactly while there is room. When there isn't, and at least 32 slots are free, the most frequent new ones go in exactly (up to a third of the free slots, at most 80) and the rest go through an octree weighted by pixel count. With fewer than 32 free, the most frequent colors take the slots.</li>
+  <li>The octree is eight levels deep and merges its deepest nodes first.</li>
+  <li>Each pixel gets the nearest palette color by <code>3·Δr² + 4·Δg² + 2·Δb²</code>, with results cached in a 2<sup>18</sup>-entry table (6 bits per channel). There is no dithering.</li>
+  <li>LZW codes start at the palette's bit size (at least 2) and grow to 12 bits. When the dictionary reaches 4,096 entries, a clear code is written. The data goes out in 255-byte sub-blocks.</li>
+</ul>
+<h3><span class="plat web">WEB</span>Making a GIF from a video</h3>
+<ul class="facts">
+  <li>When <code>VideoDecoder.isConfigSupported</code> confirms a software decoder, frames are decoded in software and converted straight from their YUV planes, without a canvas.</li>
+  <li>The encoder runs in a worker with at most three frames in flight. On a 60-second recording, this cut the time from 23.7 to 12.4 seconds.</li>
+  <li>The YUV conversion reads <code>I420</code>, <code>I420A</code> and <code>NV12</code>. Scaling is separable. Shrinking averages each output pixel's area; enlarging is linear. Weights are integers that sum to 256, so rows don't drift. The color matrix is BT.709 or BT.601, whichever the frame specifies (BT.709 if none). Limited range is expanded to full.</li>
+</ul>
+</section>
+
+<section id="edit">
+<h2>The edit model</h2>
+<p>Editing never changes the recording. The edit is a small structure saved next to it, and it's rendered into a new file only when you save a copy.</p>
+<ul class="facts">
+  <li>Cuts are a sorted list of removed spans in the recording's own time, merged where they touch. Trimming an end is a cut that touches 0 or the end. Spans under 1 ms are ignored, and a trim always leaves at least 100 ms.</li>
+  <li>From the cuts come the kept stretches and two mappings, <code>toOutput(t)</code> and <code>toSource(t)</code>. Marks, markers, muted spans and narration are all stored in recording time and mapped through these, so a new cut moves nothing else.</li>
+  <li>Each mark has a start and an end in recording time, 3 seconds by default.</li>
+  <li>Undo restores a copy of the whole edit, so every change undoes the same way. The browser keeps the last 100, with redo.</li>
+  <li>Time is 100 ns ticks on Windows, <code>CMTime</code> at a timescale of 600 on macOS, and seconds in the browser.</li>
+</ul>
+</section>
+
+<section id="seek">
+<h2>Seeking</h2>
+<p>Most H.264 frames depend on earlier ones, so showing an arbitrary frame means decoding from the keyframe before it. With a keyframe every second, that is at most one second of video.</p>
+<h3><span class="plat win">WIN</span>Media Foundation, plus a preview cache</h3>
+<ul class="facts">
+  <li>The source reader jumps to the keyframe at or before the target, then decodes forward to the last frame at or before the target plus 1 ms.</li>
+  <li>A new seek cancels one still in progress, so dragging the playhead never builds a queue.</li>
+  <li>When the editor opens, one pass through the file saves every frame as a JPEG (quality 82, at most 1280×720) and makes the 24 timeline thumbnails. The cache is capped at 200 MB. If it overflows, it keeps frames at least 100 ms apart, then twice that, and so on.</li>
+  <li>A click on the timeline shows the nearest cached frame at once. The exact decoded frame replaces it a moment later.</li>
+</ul>
+<h3><span class="plat mac">MAC</span>AVPlayer</h3>
+<ul class="facts">
+  <li>Every seek has zero tolerance either side, so it always lands on the exact frame. Playback steps over cut spans, and frame stepping moves by one frame at the file's frame rate.</li>
+  <li>Timeline thumbnails come from <code>AVAssetImageGenerator</code> with ±0.5 s tolerance, which lets it return a nearby frame that's cheaper to decode.</li>
+</ul>
+</section>
+
+<section id="composite">
+<h2>Drawing marks into video</h2>
+<p>A mark can begin or end partway through a frame's display time. The renderers split frames at those points, so each piece shows exactly the marks alive during it.</p>
+<ul class="facts">
+  <li><span class="plat win">WIN</span>Each mark is mapped to output time, and any held frame is split wherever a mark starts or ends.</li>
+  <li><span class="plat web">WEB</span>For GIFs, each frame is split the same way. A blur mark pixelates the frame underneath it, not a cached image.</li>
+  <li><span class="plat mac">MAC</span>A custom <code>AVVideoCompositing</code> compositor takes each frame as BGRA, converts it with <code>VTCreateCGImageFromCVPixelBuffer</code>, and draws the visible marks with Core Graphics.</li>
+</ul>
+<h3><span class="plat win">WIN</span>Drawing in YUV</h3>
+<p>When an MP4 is saved as an MP4, decoded frames go back to the encoder in NV12, retimed, without converting the whole frame to RGB. Only the box around the visible marks, widened to whole 2×2 blocks to match the 4:2:0 color, is converted to RGB, drawn on, and written back, and only changed pixels are written. The conversion uses the file's own matrix (BT.709 or BT.601) and range, and assumes BT.709 from 720 lines up when the file doesn't say.</p>
+</section>
+
+<section id="export">
+<h2>Export</h2>
+<p>Saving always re-encodes. Output sides are always even, as 4:2:0 color needs. Half size is half of each side, rounded down to even.</p>
+<ul class="facts">
+  <li><span class="plat win">WIN</span>Frame rate comes from the source, and bit rate from the same formula as recording.</li>
+  <li><span class="plat mac">MAC</span>The kept stretches go into an <code>AVMutableComposition</code>, which is read with <code>AVAssetReader</code> and written with <code>AVAssetWriter</code>. Muted spans are an <code>AVMutableAudioMix</code> that sets the volume to 0 for each span.</li>
+  <li><span class="plat web">WEB</span>Mediabunny writes the MP4: H.264 from a canvas at 30 fps and AAC. The source is read in 2-second windows. Each frame is drawn, its marks are added, it's scaled, and it's written at its output time.</li>
+</ul>
+<p>A GIF that gains narration is saved as an MP4, since GIF has no sound.</p>
+</section>
+
+<section id="narration">
+<h2>Narration</h2>
+<p>Narration is recorded while the recording plays without sound, and you can pause or scrub during the take. The microphone is therefore matched to the video's timeline, not the clock.</p>
+<ul class="facts">
+  <li>Each frame shown during a take logs a pair: the audio clock and the video time. When they drift more than 0.12 s apart (after a seek, a pause or a cut), a new segment starts. Segments of 20 ms or less are dropped.</li>
+  <li>A segment is stored as where it plays in the recording and where its sound starts in the narration file. A new take replaces earlier narration only where it overlaps.</li>
+  <li>The desktop apps store narration as 48 kHz, 16-bit mono WAV. The browser records at 48 kHz mono through an <code>AudioWorklet</code>.</li>
+  <li>When saved, narration replaces the recording's own sound. Muted spans are written as silence.</li>
+</ul>
+</section>
+
+<section id="markup">
+<h2>Markup</h2>
+<ul class="facts">
+  <li>Marks are stored as shapes in image pixels and drawn only on output, so zoom and screen scaling don't affect them. Windows draws with GDI+ antialiasing, macOS with Core Graphics, the browser with a 2D canvas.</li>
+  <li>Tools: arrow, line, box, ellipse, pen, highlight, text, numbered step and blur, plus select and crop, in four widths (2, 4, 7, 12). On Windows and in the browser, an arrowhead is <code>max(3.2·w, 12)</code>, but never more than 60% of the arrow. A step badge's radius is <code>10 + 2.5·w</code>, and its number is one above the highest so far. On all three, highlights are filled at 105/255 opacity.</li>
+  <li>Blur is pixelation. Blocks are <code>max(4, round(2.5·w))</code> pixels. The area is shrunk to one pixel per block with smoothing, then enlarged with smoothing off. The original pixels aren't kept in the saved picture.</li>
+  <li>Undo keeps the image and its marks together, so crop undoes like anything else.</li>
+</ul>
+</section>
+
+<section id="ocr">
+<h2>Text recognition</h2>
+<p>History finds pictures and recordings by the words in them. Recognition runs on the device.</p>
+<div class="tablewrap"><table>
+<tr><th></th><th>Engine</th><th>Details</th></tr>
+<tr><td><span class="plat win">WIN</span></td><td><code>Windows.Media.Ocr</code></td><td>Called through WinRT directly, with no extra package. One background worker at the lowest priority, newest first.</td></tr>
+<tr><td><span class="plat mac">MAC</span>Vision</td><td><code>VNRecognizeTextRequest</code></td><td>Accurate mode with language correction. Boxes for each word.</td></tr>
+<tr><td><span class="plat web">WEB</span>Tesseract</td><td>WebAssembly</td><td>tesseract.js 7, LSTM engine, English model. The plain, SIMD or relaxed-SIMD build is chosen by what the browser supports. About 4.4 MB, downloaded the first time you search. Pictures up to 2 megapixels are scaled up 2× first. Words below 50% confidence are dropped.</td></tr>
+</table></div>
+<ul class="facts">
+  <li>A recording is read from its first frame (the frame at 0.1 s in the browser).</li>
+  <li>Results are cached by file path, modification time and size. Word boxes are stored as fractions of the picture, so highlights fit any thumbnail.</li>
+</ul>
+</section>
+
+<section id="sidecar">
+<h2>The edit file</h2>
+<p>A recording's edits are kept in a JSON file next to it, with the same name and the extension <code>.grab</code>. Windows and macOS read and write the same format and are both tested against the same sample files. An excerpt of one:</p>
+<pre>{
+  <span class="s">"version"</span>: <span class="n">1</span>,
+  <span class="s">"recording"</span>: <span class="s">"all-marks.mp4"</span>,
+  <span class="s">"duration"</span>: <span class="n">10</span>,
+  <span class="s">"markers"</span>: [<span class="n">4.25</span>, <span class="n">1.5</span>, <span class="n">12</span>],
+  <span class="s">"cuts"</span>: [[<span class="n">0</span>, <span class="n">1</span>], [<span class="n">6</span>, <span class="n">7</span>], [<span class="n">6.5</span>, <span class="n">8</span>], [<span class="n">9.5</span>, <span class="n">12</span>]],
+  <span class="s">"marks"</span>: [
+    { <span class="s">"start"</span>: <span class="n">2</span>, <span class="s">"end"</span>: <span class="n">5</span>, <span class="s">"type"</span>: <span class="s">"arrow"</span>, <span class="s">"color"</span>: <span class="s">"#FF3B30"</span>, <span class="s">"width"</span>: <span class="n">4.8</span>, <span class="s">"points"</span>: [<span class="n">100</span>, <span class="n">200</span>, <span class="n">300</span>, <span class="n">250</span>] },
+    { <span class="s">"start"</span>: <span class="n">4</span>, <span class="s">"end"</span>: <span class="n">9</span>, <span class="s">"type"</span>: <span class="s">"highlight"</span>, <span class="s">"color"</span>: <span class="s">"#FFD60A80"</span>, <span class="s">"width"</span>: <span class="n">4.8</span>, <span class="s">"rect"</span>: [<span class="n">20</span>, <span class="n">500</span>, <span class="n">600</span>, <span class="n">40</span>] },
+    { <span class="s">"start"</span>: <span class="n">1</span>, <span class="s">"end"</span>: <span class="n">4</span>, <span class="s">"type"</span>: <span class="s">"step"</span>, <span class="s">"color"</span>: <span class="s">"#FF3B30"</span>, <span class="s">"width"</span>: <span class="n">4.8</span>, <span class="s">"points"</span>: [<span class="n">32</span>, <span class="n">128</span>], <span class="s">"number"</span>: <span class="n">2</span> }
+  ]
+}</pre>
+<ul class="facts">
+  <li>Times are in seconds, rounded to 4 decimals. Shapes are in recording pixels. Colors are <code>#RRGGBB</code> or <code>#RRGGBBAA</code>.</li>
+  <li>Version 2 adds <code>muted</code> spans and <code>narration</code> segments. The narration's sound is a 48 kHz, 16-bit mono WAV with the same name and the extension <code>.narration</code>.</li>
+  <li>An app leaves alone any edit file with a version newer than it understands.</li>
+</ul>
+</section>
+
+</main>
+</div>
+
+<footer><div class="in">
+  <span>Grab Assistant technical specification · revision 2026-12-10 · version 1.2.5</span>
+  <span><a href="https://grabass.app/">Browser</a> · <a href="https://windows.grabass.app/">Windows</a> · <a href="https://mac.grabass.app/">Mac</a></span>
+</div></footer>
+
+<script>
+// Highlight the section in view in the contents list.
+const links = [...document.querySelectorAll('aside.toc a')];
+const byId = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+const io = new IntersectionObserver(entries => {
+  for (const e of entries) if (e.isIntersecting) { links.forEach(a => a.classList.remove('on')); byId.get(e.target.id)?.classList.add('on'); }
+}, { rootMargin: '-80px 0px -70% 0px' });
+document.querySelectorAll('main > section').forEach(sec => io.observe(sec));
+</script>
+</body>
+</html>
