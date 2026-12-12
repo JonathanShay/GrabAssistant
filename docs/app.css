@@ -210,6 +210,11 @@ html.unbranded .start .lede { font-size: 20px; color: var(--text); font-weight: 
 .rec-markers { color: var(--dim); font-size: 13px; min-width: 70px; }
 .primary.stop { background: #e5484d; box-shadow: 0 6px 18px rgba(229,72,77,.3); }
 .rec-note { color: var(--faint); font-size: 13px; margin: 18px 0 0; }
+/* Record sound (wish #30): the live wave instead of the meter, a wider card, its own note. */
+.rec-wave { display: none; width: 100%; height: 76px; margin: 2px 0 12px; }
+.rec-note-sound, .recording.sound .rec-note:not(.rec-note-sound), .recording.sound .rec-meter { display: none; }
+.recording.sound .rec-wave, .recording.sound .rec-note-sound { display: block; }
+.recording.sound .rec-card { width: min(560px, 100%); }
 /* Waiting for Start (wish #10): a calm blue dot instead of the red one; Start and Cancel instead of Marker and Stop. */
 .rec-ready { display: none; }
 .recording.waiting .rec-ready { display: block; }
@@ -226,6 +231,23 @@ html.unbranded .start .lede { font-size: 20px; color: var(--text); font-weight: 
 }
 .result-media { min-height: 0; flex: 1 1 auto; display: grid; place-items: center; background: #0b0c10; border-radius: calc(10px * var(--r)); overflow: hidden; }
 .result-media video, .result-media img { max-width: 100%; max-height: 70vh; display: block; }
+/* A sound recording's result: played on its own wave, on a soft card. */
+.result.sound .result-card { width: min(820px, 100%); }
+.result.sound .result-media { place-items: stretch; padding: 34px 32px 26px; background: linear-gradient(135deg, light-dark(#eef1fd, #1c1e2d), light-dark(#f8eef8, #261a2f)); }
+.sound-card { display: flex; align-items: center; gap: 24px; width: 100%; }
+.sound-play {
+  flex: none; width: 66px; height: 66px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+  background: var(--grad); color: #fff; box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 38%, transparent); transition: transform .15s, box-shadow .15s;
+}
+.sound-play:hover { transform: scale(1.05); box-shadow: 0 12px 30px color-mix(in srgb, var(--accent) 48%, transparent); }
+.sound-play:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 3px; }
+.sound-play svg { width: 26px; height: 26px; }
+.sound-card:not(.playing) .sound-play svg { margin-left: 3px; }
+.sound-body { flex: 1; min-width: 0; }
+.sound-wave { display: block; width: 100%; height: 118px; cursor: pointer; border-radius: calc(8px * var(--r)); touch-action: none; }
+.sound-wave:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.sound-times { display: flex; justify-content: space-between; margin-top: 10px; color: var(--dim); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sound-card.playing .sound-at { color: var(--text); }
 .result-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .result-info { color: var(--dim); flex: 1; min-width: 200px; }
 .result-actions { display: flex; align-items: center; gap: 8px; }
@@ -559,6 +581,11 @@ html.unbranded .start .quip { display: none; }
 .ve-sound { display: inline-flex; padding: 3px; border-radius: calc(10px * var(--r)); background: var(--surface-hi); }
 .ve-sound button { border: 0; background: none; padding: 0 12px; height: 30px; border-radius: calc(8px * var(--r)); font-weight: 700; color: var(--dim); cursor: pointer; }
 .ve-sound button.on { background: var(--peach); color: #fff; box-shadow: 0 4px 12px rgba(236,72,153,.3); }
+/* Sound alone (Record sound): nothing to draw on, no picture to resize, no narration over it. */
+.video-editor.sound-only :is(.ve-rail, .ve-palette, .ve-half, .ve-sound, [data-act="ve-narrate"], [data-act="ve-nosound"]) { display: none !important; }
+.video-editor.sound-only .ve-stage canvas { cursor: pointer; }
+.ve-nosound.on { background: color-mix(in srgb, var(--text) 10%, var(--surface-hi)); border-color: var(--text); color: var(--text); }
+.ve-nosound.on .ico { color: #ff6b6b; }
 .ve-sound button[data-sound="original"].on { background: var(--grad); box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent); }
 .ve-narrate { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(10,12,18,.42); }
 .ve-narrate[data-phase="recording"] { background: transparent; place-items: end center; padding-bottom: 16px; pointer-events: none; }

@@ -6,7 +6,7 @@
 import { Tool, TOOLS, PALETTE, SIZES, ToolColors, TextMark, StepMark, RectMark, RectKind, LineMark,
   newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, isLight } from './markup.js';
 import { VideoEdit, VideoMark } from './videoedit.js';
-import { exportVideo, exportGif, exportGifAsVideo, decodeGif, compose, outputSize } from './videoexport.js';
+import { exportVideo, exportGif, exportGifAsVideo, exportSound, decodeGif, compose, outputSize } from './videoexport.js';
 import { listen, segmentsFrom, mergeTake, decodeSound, soundTrack, envelope, narrationAt, RATE } from './narration.js';
 import { openMicrophone } from './recorder.js';
 import { icon } from './icons.js';
@@ -103,9 +103,14 @@ export class VideoEditor {
     this.#reset();
     this.root.querySelector('.ve-name').textContent = recording.name || '';
     this.gif = recording.type === 'image/gif';
+    // Sound alone (Record sound, wish #30): no picture to draw on; the stage shows the sound, the strip its shape.
+    this.soundOnly = !!recording.sound;
+    this.root.classList.toggle('sound-only', this.soundOnly);
+    this.root.querySelector('.brand b').textContent = this.soundOnly ? 'Edit sound' : 'Edit recording';
     this.url = URL.createObjectURL(recording.blob);
     this.player = this.gif ? new GifPlayer(await decodeGif(recording.blob)) : new VideoPlayer(this.url);
     await this.player.ready();
+    if (this.soundOnly) { this.player.width = 1600; this.player.height = 520; }   // the stage's own shape for the sound
     this.edit = new VideoEdit(this.player.duration);
     this.edit.markers = (recording.markers || []).filter(m => m >= 0 && m <= this.player.duration).sort((a, b) => a - b);
     // The recording's own sound, read in the background (for the timeline's picture of it, and for saving mutes).
@@ -197,7 +202,9 @@ export class VideoEditor {
   setTool(t) {
     this.#commitText();
     this.tool = t;
-    this.root.querySelector('.ve-hint').textContent = VIDEO_TOOLS.find(d => d.tool === t).hint + ' · new marks show for 3 s';
+    this.root.querySelector('.ve-hint').textContent = this.soundOnly
+      ? 'Click the sound to move through it · drag across the timeline to select a stretch'
+      : VIDEO_TOOLS.find(d => d.tool === t).hint + ' · new marks show for 3 s';
     for (const b of this.root.querySelectorAll('.ve-rail button')) b.classList.toggle('on', b.dataset.tool === t);
     this.canvas.style.cursor = t === Tool.Select ? 'default' : t === Tool.Text ? 'text' : 'crosshair';
     this.#updatePalette();
@@ -332,8 +339,8 @@ export class VideoEditor {
   #previewSound() {
     const p = this.player, t = this.time;
     const playing = p.playing && !this.narrating;
-    if (p.video) p.video.muted = !!this.narrating || this.edit.narrated || this.edit.isMuted(t);
-    const n = this.edit.narrated ? this.edit.narration : null;
+    if (p.video) p.video.muted = !!this.narrating || this.edit.noSound || this.edit.narrated || this.edit.isMuted(t);
+    const n = this.edit.narrated && !this.edit.noSound ? this.edit.narration : null;
     const seg = n && playing && !this.edit.isMuted(t) ? n.segments.find(s => t >= s.start && t < s.end) : null;
     if (!seg) { this.#stopNarrationPlayback(); return; }
     const want = seg.offset + (t - seg.start);
@@ -363,10 +370,19 @@ export class VideoEditor {
   /** Whether there's any sound to mute: the narration, or the recording's own (while it's still being read: assume so). */
   get #hasSound() { return this.edit.narrated || this.original !== null; }
 
+  /** Remove sound: the saved copy has no sound track at all; again, the sound comes back as it was (mutes and all). */
+  toggleNoSound() {
+    if (!this.player || this.narrating || this.saving) return;
+    if (!this.edit.noSound && !this.#hasSound) return;
+    this.pushUndo();
+    this.edit.noSound = !this.edit.noSound;
+    this.toast(this.edit.noSound ? 'Sound removed: no sound track' : 'The sound is back');
+  }
+
   /** Mute the selected stretch, or bring its sound back when all of it is muted (U). */
   toggleMute() {
     const s = this.selection;
-    if (!s || s.b - s.a < 0.05 || !this.#hasSound) return;
+    if (!s || s.b - s.a < 0.05 || !this.#hasSound || this.edit.noSound) return;
     this.pushUndo();
     if (this.edit.allMuted(s.a, s.b)) this.edit.unmute(s.a, s.b);
     else this.edit.mute(s.a, s.b);
@@ -383,7 +399,7 @@ export class VideoEditor {
 
   /** Narrate…: the microphone first, then a panel over the video that starts the take. */
   async narrate() {
-    if (!this.player || this.narrating || this.saving) return;
+    if (!this.player || this.narrating || this.saving || this.edit.noSound) return;
     this.#commitText();
     this.player.pause();
     // From the playhead too, when it's somewhere in the middle: to redo one line without the rest.
@@ -525,6 +541,7 @@ export class VideoEditor {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, this.canvas.width, this.canvas.height);
     if (!this.player || !this.view) return;
+    if (this.soundOnly) { this.#paintSoundStage(g, dpr); return; }
     const { k, x, y } = this.view, t = this.time;
     this.baseCtx.clearRect(0, 0, this.base.width, this.base.height);
     try { this.baseCtx.drawImage(this.player.image, 0, 0, this.base.width, this.base.height); } catch { /* not ready yet */ }
@@ -561,6 +578,110 @@ export class VideoEditor {
     }
   }
 
+  /** The sound's loudness in `buckets` steps along the whole recording (0..1, loudest 1), cached per size. */
+  #soundShape(buckets) {
+    if (!this.original) return null;
+    const key = `${buckets}`;
+    if (this.shapeFor !== this.original || this.shapeKey !== key) {
+      const D = this.player.duration, pcm = this.original, per = Math.max(1, Math.floor(pcm.length / buckets));
+      const env = new Float32Array(buckets);
+      let top = 0;
+      for (let b = 0; b < buckets; b++) {
+        let sum = 0;
+        const a = b * per, e = Math.min(pcm.length, a + per);
+        for (let i = a; i < e; i += 4) sum += pcm[i] * pcm[i];
+        env[b] = Math.sqrt(sum / Math.max(1, (e - a) / 4));
+        top = Math.max(top, env[b]);
+      }
+      if (top > 0) for (let b = 0; b < buckets; b++) env[b] = Math.min(1, Math.pow(env[b] / top, 0.8));
+      this.shape = env; this.shapeFor = this.original; this.shapeKey = key;
+      void D;
+    }
+    return this.shape;
+  }
+
+  /**
+   * Sound alone, on the stage: the whole recording as tall rounded bars on a soft card. Played (before the playhead)
+   * in the accent colors, the rest quiet; cut stretches faded and outlined, muted ones in red; markers as numbered
+   * flags; the playhead a bright line. Click or drag on it to move through.
+   */
+  #paintSoundStage(g, dpr) {
+    const { k, x, y } = this.view, t = this.time, D = this.player.duration;
+    const w = this.player.width * k, h = this.player.height * k;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // the card
+    g.save();
+    g.beginPath(); g.roundRect(x, y, w, h, 18);
+    const bg = g.createLinearGradient(x, y, x + w, y + h);
+    bg.addColorStop(0, this.#css('--surface')); bg.addColorStop(1, this.#css('--surface-hi'));
+    g.fillStyle = bg; g.fill();
+    g.strokeStyle = this.#css('--border'); g.lineWidth = 1; g.stroke();
+    g.restore();
+    const padX = 34, top = y + 54, bh = h - 54 - 40, left = x + padX, width = w - padX * 2;
+    // what it is, top left; the time, top right
+    g.font = '700 13px "Segoe UI", system-ui, sans-serif';
+    g.textBaseline = 'middle';
+    g.fillStyle = this.#css('--dim');
+    g.fillText('SOUND', left, y + 28);
+    g.textAlign = 'right';
+    g.fillStyle = this.#css('--text');
+    g.font = '800 20px "Segoe UI", system-ui, sans-serif';
+    g.fillText(`${fmt(this.edit.toOutput(t))} / ${fmt(this.edit.outputDuration)}`, left + width, y + 28);
+    g.textAlign = 'left';
+    const slot = 6, n = Math.max(20, Math.floor(width / slot));
+    const env = this.#soundShape(n);
+    if (!env) {
+      g.fillStyle = this.#css('--faint');
+      g.font = '600 14px "Segoe UI", system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.fillText(this.original === null ? 'This recording has no sound' : 'Reading the sound…', left + width / 2, top + bh / 2);
+      g.textAlign = 'left';
+      return;
+    }
+    const accent = this.#css('--accent'), px = left + (t / D) * width;
+    const accent2 = this.#css('--accent2'), quiet = this.#css('--border');
+    const grad = g.createLinearGradient(left, 0, left + width, 0);
+    grad.addColorStop(0, accent); grad.addColorStop(1, accent2);
+    const sw = width / n, bw = Math.max(1.5, sw - 2);
+    for (let i = 0; i < n; i++) {
+      const at = (i + 0.5) / n * D, bx = left + i * sw + (sw - bw) / 2;
+      const v = Math.max(0.05, env[i]) * bh;
+      const cut = this.edit.isRemoved(at), muted = this.edit.isMuted(at);
+      g.globalAlpha = cut ? 0.18 : 1;
+      g.fillStyle = muted ? 'rgba(255,107,107,0.75)' : bx + bw / 2 <= px ? grad : quiet;
+      g.beginPath(); g.roundRect(bx, top + (bh - v) / 2, bw, v, Math.min(bw / 2, 3)); g.fill();
+    }
+    g.globalAlpha = 1;
+    // cut stretches: a dashed outline and what it means
+    for (const r of this.edit.removed) {
+      const a = left + (r.start / D) * width, b = left + (r.end / D) * width;
+      g.save();
+      g.setLineDash([5, 4]); g.strokeStyle = this.#css('--faint'); g.lineWidth = 1;
+      g.beginPath(); g.roundRect(a, top - 6, b - a, bh + 12, 8); g.stroke();
+      g.restore();
+      if (b - a > 40) { g.fillStyle = this.#css('--dim'); g.font = '700 11px "Segoe UI", system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('CUT', (a + b) / 2, top + bh + 18); g.textAlign = 'left'; }
+    }
+    // the selected stretch
+    if (this.selection) {
+      const a = left + (this.selection.a / D) * width, b = left + (this.selection.b / D) * width;
+      g.save(); g.globalAlpha = 0.16; g.fillStyle = accent; g.fillRect(a, top - 6, b - a, bh + 12); g.restore();
+    }
+    // markers
+    g.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    this.edit.markers.forEach((m, i) => {
+      const mx = left + (m / D) * width;
+      g.strokeStyle = 'rgba(245,165,36,0.85)'; g.setLineDash([2, 3]); g.lineWidth = 1;
+      g.beginPath(); g.moveTo(mx, top - 4); g.lineTo(mx, top + bh + 4); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#f5a524'; g.beginPath(); g.roundRect(mx - 9, top - 24, 18, 16, 4); g.fill();
+      g.fillStyle = '#1b1b1b'; g.textAlign = 'center'; g.fillText(String(i + 1), mx, top - 16); g.textAlign = 'left';
+    });
+    // the playhead
+    g.fillStyle = this.#css('--text');
+    g.fillRect(px - 1, top - 10, 2, bh + 20);
+    g.beginPath(); g.arc(px, top - 10, 5, 0, Math.PI * 2); g.fill();
+    g.textBaseline = 'alphabetic';
+  }
+
   // ================================================================== painting: the timeline
 
   get #tlGeom() {
@@ -573,6 +694,7 @@ export class VideoEditor {
   #tt(x) { const g = this.#tlGeom; return Math.max(0, Math.min(this.player.duration, ((x - g.x0) / (g.x1 - g.x0)) * this.player.duration)); }
 
   async #makeThumbnails() {
+    if (this.soundOnly) { this.thumbs = []; return; }   // the strip shows the sound's shape instead
     const g = this.#tlGeom;
     const aspect = this.player.width / this.player.height;
     const tw = Math.max(24, Math.round(g.stripH * aspect));
@@ -645,6 +767,16 @@ export class VideoEditor {
     if (n) {
       const cw = (g.x1 - g.x0) / Math.max(n, this.thumbCount || n);
       for (let i = 0; i < n; i++) ctx.drawImage(this.thumbs[i], g.x0 + i * cw, sy, cw - 1, sh);
+    }
+    if (this.soundOnly) {   // sound alone: the strip is its shape
+      const m = Math.max(20, Math.floor((g.x1 - g.x0) / 4)), env = this.#soundShape(m);
+      if (env) {
+        const grad = ctx.createLinearGradient(g.x0, 0, g.x1, 0);
+        grad.addColorStop(0, '#4c8dff'); grad.addColorStop(1, '#8b5cf6');
+        ctx.fillStyle = grad;
+        const cw = (g.x1 - g.x0) / m;
+        for (let i = 0; i < m; i++) { const v = Math.max(0.06, env[i]) * (sh - 12); ctx.beginPath(); ctx.roundRect(g.x0 + i * cw + 0.5, sy + (sh - v) / 2, Math.max(1, cw - 1.5), v, 1.5); ctx.fill(); }
+      }
     }
     // removed stretches: darkened and hatched
     for (const r of this.edit.removed) {
@@ -723,7 +855,8 @@ export class VideoEditor {
     if (!this.edit.marks.length) {
       ctx.fillStyle = faint;
       ctx.font = '13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('Pause where something should appear, then draw on the video: each mark gets a track here.', g.x0, g.tracksY + 11);
+      ctx.fillText(this.soundOnly ? 'Drag across the timeline to select a stretch: Cut takes it out (Delete), Mute silences it (U). M drops a marker.'
+        : 'Pause where something should appear, then draw on the video: each mark gets a track here.', g.x0, g.tracksY + 11);
     }
 
     // the playhead
@@ -783,12 +916,46 @@ export class VideoEditor {
     ctx.restore();
     // what it is, on the left
     ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    if (this.edit.noSound) { this.#paintNoSound(ctx, g); return; }
     const label = n ? 'NARRATION' : this.original === undefined ? 'SOUND' : this.original ? 'ORIGINAL SOUND' : 'NO SOUND · Narrate… to add some';
     const lw = ctx.measureText(label).width + 12;
     ctx.fillStyle = 'rgba(10,12,18,0.55)';
     ctx.beginPath(); ctx.roundRect(g.x0 + 4, y + 4, lw, h - 8, 4); ctx.fill();
     ctx.fillStyle = n ? '#ffb38a' : this.original ? '#a3c2ff' : faint;
     ctx.fillText(label, g.x0 + 10, y + h / 2 + 0.5);
+  }
+
+  /** Remove sound, on the sound lane: the sound it had, faded under a quiet veil, and what saving will do. */
+  #paintNoSound(ctx, g) {
+    const y = g.soundY, h = g.soundH, w = g.x1 - g.x0;
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(g.x0, y, w, h, 6); ctx.clip();
+    ctx.fillStyle = this.#css('--surface');
+    ctx.fillRect(g.x0, y, w, h);
+    ctx.strokeStyle = 'rgba(127,127,140,0.16)'; ctx.lineWidth = 1;
+    for (let x = g.x0 - h; x < g.x1; x += 6) { ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x + h, y); ctx.stroke(); }
+    ctx.restore();
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = 'rgba(127,127,140,0.55)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(g.x0 + 0.5, y + 0.5, w - 1, h - 1, 6); ctx.stroke();
+    ctx.restore();
+    // in the middle: the struck-through speaker and what it means
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    const text = 'SOUND REMOVED', sub = ' · the copy you save has no sound track';
+    const tw = ctx.measureText(text).width;
+    ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+    const sw = w > 520 ? ctx.measureText(sub).width : 0;
+    const iw = 16, total = iw + 8 + tw + sw, x = g.x0 + (w - total) / 2, cy = y + h / 2;
+    ctx.save();
+    ctx.translate(x, cy - 8); ctx.scale(16 / 24, 16 / 24);
+    ctx.strokeStyle = this.#css('--text'); ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.stroke(new Path2D('M4 9.5h3.5L12 5.5v13l-4.5-4H4z')); ctx.stroke(new Path2D('M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11')); ctx.stroke(new Path2D('M3.5 3.5l17 17'));
+    ctx.restore();
+    ctx.fillStyle = this.#css('--text');
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(text, x + iw + 8, cy + 0.5);
+    if (sw) { ctx.fillStyle = this.#css('--dim'); ctx.font = '600 11px "Segoe UI", system-ui, sans-serif'; ctx.fillText(sub, x + iw + 8 + tw, cy + 0.5); }
   }
 
   // ================================================================== the bar below
@@ -804,8 +971,8 @@ export class VideoEditor {
       Math.abs(total - this.player.duration) > 0.05 ? `edited from ${fmt(this.player.duration)}` : null,
       marks ? `${marks} mark${marks === 1 ? '' : 's'}` : null,
       markers ? `${markers} marker${markers === 1 ? '' : 's'}` : null,
-      this.edit.narrated ? 'narrated' : null,
-      muted ? `${muted} muted` : null,
+      this.edit.noSound ? 'no sound' : this.edit.narrated ? 'narrated' : null,
+      muted && !this.edit.noSound ? `${muted} muted` : null,
     ].filter(Boolean).join(' · ');
     const playBtn = bar.querySelector('[data-act="ve-play"]');
     const playing = this.player.playing;
@@ -821,13 +988,24 @@ export class VideoEditor {
     bar.querySelector('[data-act="ve-restore"]').disabled = !sel || !this.edit.removed.some(r => r.end > sel.a && r.start < sel.b);
     const muteBtn = bar.querySelector('[data-act="ve-mute"]');
     const unmute = !!sel && this.edit.allMuted(sel.a, sel.b);
-    muteBtn.disabled = !sel || sel.b - sel.a < 0.05 || !this.#hasSound;
+    muteBtn.disabled = !sel || sel.b - sel.a < 0.05 || !this.#hasSound || this.edit.noSound;
     if (muteBtn.lastChild.nodeValue !== (unmute ? 'Unmute' : 'Mute')) muteBtn.lastChild.nodeValue = unmute ? 'Unmute' : 'Mute';
     const nb = bar.querySelector('[data-act="ve-narrate"]');
     const nl = this.edit.narration ? 'Re-narrate…' : 'Narrate…';
     if (nb.lastChild.nodeValue !== nl) nb.lastChild.nodeValue = nl;
+    nb.disabled = this.edit.noSound;
+    // Remove sound: pressed while the copy is to have no sound; only offered when there's some to remove
+    const ns = bar.querySelector('[data-act="ve-nosound"]'), off = this.edit.noSound;
+    const nsl = off ? 'Sound removed' : 'Remove sound';
+    if (ns.lastChild.nodeValue !== nsl) ns.lastChild.nodeValue = nsl;
+    ns.setAttribute('aria-pressed', String(off));
+    ns.classList.toggle('on', off);
+    ns.disabled = !off && !this.#hasSound;
+    ns.title = off ? 'The copy you save will have no sound track. Click to bring the sound back'
+      : this.#hasSound ? 'Save the copy with no sound at all: not muted, gone (no sound track). Click again to bring it back'
+      : 'This recording has no sound to remove';
     const sw = bar.querySelector('.ve-sound');
-    sw.hidden = !this.edit.narration;
+    sw.hidden = !this.edit.narration || off;
     if (this.edit.narration) {
       sw.querySelector('[data-sound="original"]').textContent = this.original === null ? 'No sound' : 'Original';
       for (const b of sw.querySelectorAll('[data-sound]')) b.classList.toggle('on', (b.dataset.sound === 'narration') === this.edit.useNarration);
@@ -844,6 +1022,7 @@ export class VideoEditor {
 
   #stageDown(e) {
     if (!this.player || e.button !== 0) return;
+    if (this.soundOnly) { this.#scrubSound(e); this.canvas.setPointerCapture(e.pointerId); this.drag = { kind: 'scrub' }; return; }
     const hadText = !!this.text;
     // Playing (or it was when the text box this click finishes was opened): carry on once the mark is made. The
     // text is finished without resuming, so it doesn't play for a moment and pause again.
@@ -895,7 +1074,17 @@ export class VideoEditor {
     }
   }
 
+  /** Sound alone: the stage's wave moves the playhead to where it's clicked (or dragged). */
+  #scrubSound(e) {
+    const r = this.canvas.getBoundingClientRect(), { k, x } = this.view;
+    const left = x + 34, width = this.player.width * k - 68;
+    this.player.pause();
+    this.seek(Math.max(0, Math.min(1, (e.clientX - r.left - left) / width)) * this.player.duration);
+    this.invalidate();
+  }
+
   #stageMove(e) {
+    if (this.soundOnly) { if (this.drag?.kind === 'scrub') this.#scrubSound(e); return; }
     if (!this.player) return;
     const p = this.#toPicture(e);
     if (!this.drag) {
@@ -917,6 +1106,7 @@ export class VideoEditor {
   }
 
   #stageUp() {
+    if (this.soundOnly) { this.drag = null; return; }
     const kind = this.drag?.kind;
     if (kind === 'draw') {
       if (isKeepable(this.draft)) {
@@ -1227,13 +1417,26 @@ export class VideoEditor {
       const options = { half: this.half, onProgress: progress };
       // The sound, when it was changed: the narration, or the recording's own with its muted stretches silent.
       let sound = null;
-      if (this.edit.soundChanged) {
+      if (this.edit.soundChanged && !this.edit.noSound) {
         const original = this.edit.narrated ? null : (this.original === undefined ? await decodeSound(this.recording.blob) : this.original);
         if (this.edit.narrated || original) sound = soundTrack(this.edit, original);
       }
+      if (this.soundOnly) {
+        const original = this.original ?? await decodeSound(this.recording.blob);
+        const blob = await exportSound(this.edit, original, { onProgress: progress });
+        overlay.hidden = true;
+        this.saving = false;
+        save.disabled = false;
+        this.onSave({
+          blob, type: 'audio/mp4', ext: 'm4a', durationMs: this.edit.outputDuration * 1000, sound: true, edited: true,
+          markers: this.edit.markers.filter(m => !this.edit.isRemoved(m)).map(m => Math.round(this.edit.toOutput(m) * 10) / 10),
+        });
+        this.close();
+        return;
+      }
       const blob = this.gif
         ? (sound ? await exportGifAsVideo(this.player.frames, this.edit, sound, options) : await exportGif(this.player.frames, this.edit, options))
-        : await exportVideo(this.recording.blob, this.edit, { ...options, sound });
+        : await exportVideo(this.recording.blob, this.edit, { ...options, sound, noSound: this.edit.noSound });
       const size = outputSize(this.player.width, this.player.height, this.half);
       const result = {
         blob, type: blob.type, ext: blob.type === 'image/gif' ? 'gif' : 'mp4', ...size,
@@ -1285,7 +1488,7 @@ export class VideoEditor {
       if (e.key === ']') { this.#setMarkEdge('end'); return true; }
       if (k === 'x' && this.selection) { this.cut(); return true; }
       if (k === 'u' && this.selection) { this.toggleMute(); return true; }
-      const def = !e.shiftKey && VIDEO_TOOLS.find(d => d.key === k);
+      const def = !e.shiftKey && !this.soundOnly && VIDEO_TOOLS.find(d => d.key === k);
       if (def) { this.setTool(def.tool); return true; }
       return false;
     })();
@@ -1387,6 +1590,7 @@ export class VideoEditor {
     act('ve-restore', () => this.restore());
     act('ve-mute', () => this.toggleMute());
     act('ve-narrate', () => this.narrate());
+    act('ve-nosound', () => this.toggleNoSound());
     for (const b of this.root.querySelectorAll('.ve-sound [data-sound]')) b.addEventListener('click', () => this.setNarrationInUse(b.dataset.sound === 'narration'));
     // The narrating panel, over the video.
     const panel = document.createElement('div');

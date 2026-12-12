@@ -2,7 +2,8 @@
 
 import { Editor } from './editor.js';
 import { grabScreen, shareForRecording, selectArea, cropCanvas, canvasFromBlob } from './capture.js';
-import { startRecording, openMicrophone, canRecord } from './recorder.js';
+import { startRecording, startSoundRecording, openMicrophone, canRecord, canRecordSound } from './recorder.js';
+import { envelopeOf, placeholderEnvelope, drawWave } from './soundwave.js';
 import { VideoEditor } from './videoeditor.js';
 import { videoToGif } from './videoexport.js';
 import { icon } from './icons.js';
@@ -67,6 +68,7 @@ const editor = new Editor(editorRoot, { onCopy: copy, onDownload: embedded ? sav
 
 /** Shows one of the page's views: the start page, the editor, a recording in progress, or a finished recording. */
 function showView(view) {
+  if (view !== resultPanel) result?.stopSound?.();   // a sound recording playing in the result: stopped on leaving it
   for (const v of [start, editorRoot, recPanel, resultPanel, veRoot]) v.hidden = v !== view;
   if (view !== historyRoot && historyPanel?.visible) historyRoot.hidden = true;
 }
@@ -112,7 +114,7 @@ function showResultDrag() {
     });
   }
   resultDrag.querySelector('.drag-label').textContent = result?.type === 'image/gif' ? 'Drag' : 'Drag GIF';
-  resultGifButton.hidden = !result || result.type === 'image/gif' || !!result.slackGifUrl;
+  resultGifButton.hidden = !result || result.sound || result.type === 'image/gif' || !!result.slackGifUrl;
 }
 
 resultGifButton.addEventListener('click', async () => {
@@ -251,6 +253,7 @@ async function record() {
   document.querySelector('.rec-what').textContent =
     `${Math.round(area.w)} × ${Math.round(area.h)} · ${mic ? 'MP4 with narration' : 'silent GIF'}`;
   recPanel.classList.toggle('narrated', !!mic);
+  recPanel.classList.remove('sound');
   // Wish #10: with Wait for Start (the default), nothing starts until Start (or the record shortcut again), so the screen
   // being shared can be set up first.
   if (waitForStart()) {
@@ -273,6 +276,58 @@ async function record() {
   showView(recPanel);
   recording = startRecording({ stream: shared.stream, area, mic, onUpdate: showRecording, onEnd: () => stopRecording() });
   document.body.dataset.gaBusy = '1';   // the icon keeps still while recording (iconmotion.js)
+}
+
+/** Record sound (wish #30): the microphone alone, no screen and no area. A 3, 2, 1 to get ready, then the bar with the
+ *  sound's live wave, markers (M) and Stop; saved as an M4A. */
+async function recordSound() {
+  if (!canRecordSound || recording) return;
+  if (!editorRoot.hidden && !mayReplace()) return;
+  if (result && !result.downloaded) {
+    const choice = await ask(`The last recording hasn’t been ${savedWord()}, and a new one replaces it.`, 'Record sound');
+    if (choice === 'cancel') return;
+    if (choice === 'download') downloadResult();
+  }
+  const opened = await openMicrophone();
+  if (!opened.stream) { toast(`Couldn’t open a microphone: ${opened.error}`, true); return; }
+  const mic = opened.stream;
+  const release = () => { for (const t of mic.getTracks()) t.stop(); };
+  document.querySelector('.rec-what').textContent = `Sound only · ${mic.getAudioTracks()[0]?.label || 'microphone'}`;
+  recPanel.classList.add('narrated', 'sound');
+  soundLevels.length = 0;
+  if (!(await countdown(3, { track: mic.getAudioTracks()[0] }))) { release(); recPanel.classList.remove('sound'); showView(start); return; }
+  showView(recPanel);
+  recording = startSoundRecording({ mic, onUpdate: showRecording, onEnd: () => stopRecording() });
+  document.body.dataset.gaBusy = '1';
+}
+
+/** The unplayed part of a sound's bars: the theme's faint color, softened (resolved, as a canvas needs). */
+function restColor() {
+  const probe = document.createElement('i');
+  probe.style.color = 'color-mix(in srgb, var(--faint) 62%, transparent)';
+  probe.hidden = true;
+  document.body.append(probe);
+  const c = getComputedStyle(probe).color;
+  probe.remove();
+  return c;
+}
+
+/** The bar's live wave: the last few seconds of loudness, newest at the right, scrolling left as it records. */
+const soundLevels = [];
+function paintLiveWave() {
+  const c = recPanel.querySelector('.rec-wave');
+  const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;
+  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  // the newest at the right (marked ◀), scrolling left: the last few seconds of the recording's loudness
+  const n = Math.max(2, Math.floor(w / 3)), from = Math.max(0, soundLevels.length - n);
+  const env = Float32Array.from(soundLevels.slice(from), v => Math.min(1, Math.pow(v, 0.7) * 1.15));
+  const padded = new Float32Array(n);
+  padded.set(env, n - env.length);
+  drawWave(ctx, padded, { x: 0, y: 0, w, h, gap: 2, colors: { from: '#4c8dff', to: '#8b5cf6', rest: 'transparent' } });
 }
 
 /** Shows the recording panel waiting for Start; resolves true for Start (or the record shortcut), false for Cancel or
@@ -301,6 +356,7 @@ recPanel.querySelector('[data-act="ready-start"]').addEventListener('click', () 
 recPanel.querySelector('[data-act="ready-cancel"]').addEventListener('click', () => readyAnswer?.(false));
 
 function showRecording(st) {
+  if (st.sound) { soundLevels.push(st.level); if (soundLevels.length > 600) soundLevels.splice(0, soundLevels.length - 600); paintLiveWave(); }
   document.querySelector('.rec-time').textContent = clock(st.elapsedMs);
   document.querySelector('.rec-limit').textContent = `of ${clock(st.limitMs)}`;
   document.querySelector('.rec-meter i').style.width = `${Math.round(st.level * 100)}%`;
@@ -319,6 +375,7 @@ async function stopRecording() {
   document.querySelector('[data-act="stop"]').disabled = true;
   document.querySelector('.rec-time').textContent = 'Saving…';
   const r = await rec.stop();
+  recPanel.classList.remove('sound');
   document.querySelector('[data-act="stop"]').disabled = false;
   document.title = pageTitle;
   if (!r.blob || !r.blob.size) { toast('The recording couldn’t be made.', true); showView(start); return; }
@@ -334,11 +391,23 @@ function fileSize(bytes) {
 
 /** A finished recording: play it, then Download it (or, opened from another page, Save it back to the page). */
 function showResult(r) {
+  result?.forgetSound?.();
   if (result?.url) URL.revokeObjectURL(result.url);
   if (result?.slackGifUrl) URL.revokeObjectURL(result.slackGifUrl);
   result = { ...r, url: URL.createObjectURL(r.blob) };
   const media = resultPanel.querySelector('.result-media');
   media.innerHTML = '';
+  resultPanel.classList.toggle('sound', !!r.sound);
+  if (r.sound) {
+    soundCard(media, result);
+    showLast();
+    showResultDrag();
+    resultPanel.querySelector('.result-info').textContent =
+      `${r.edited && !r.opened ? 'Edited · ' : ''}Sound${r.durationMs ? ` · ${clock(r.durationMs)}` : ''} · ${r.ext.toUpperCase()} · ${fileSize(r.blob.size)}` +
+      (r.markers.length ? ` · ${r.markers.length} marker${r.markers.length === 1 ? '' : 's'}` : '');
+    showView(resultPanel);
+    return;
+  }
   const el = r.type === 'image/gif' ? new Image() : document.createElement('video');
   el.src = result.url;
   if (el.tagName === 'VIDEO') { el.controls = true; el.playsInline = true; }
@@ -351,6 +420,69 @@ function showResult(r) {
     `${r.edited && !r.opened ? 'Edited · ' : ''}${r.width} × ${r.height}${r.durationMs ? ` · ${clock(r.durationMs)}` : ''} · ${r.type === 'image/gif' ? 'GIF' : r.ext.toUpperCase() + (r.edited || r.opened ? '' : ' with narration')} · ${fileSize(r.blob.size)}` +
     (r.markers.length ? ` · ${r.markers.length} marker${r.markers.length === 1 ? '' : 's'}` : '');
   showView(resultPanel);
+}
+
+/**
+ * A sound recording, played on its own wave (wish #30): a big round play button, the whole recording's shape (played
+ * part in the accent colors), its markers, and the time. Click or drag on the wave to move through it; Space plays.
+ */
+function soundCard(media, r) {
+  media.insertAdjacentHTML('beforeend', `
+    <div class="sound-card">
+      <button type="button" class="sound-play" aria-label="Play" title="Play or pause (Space)">${icon('play')}</button>
+      <div class="sound-body">
+        <canvas class="sound-wave" role="slider" aria-label="Position" tabindex="0"></canvas>
+        <div class="sound-times"><span class="sound-at">0:00</span><span class="sound-len">${clock(r.durationMs)}</span></div>
+      </div>
+    </div>`);
+  const audio = new Audio(r.url);
+  audio.preload = 'auto';
+  const card = media.querySelector('.sound-card'), canvas = card.querySelector('canvas'), play = card.querySelector('.sound-play');
+  card.dataset.src = r.url;   // (what's playing: for the browser test)
+  let env = null;
+  envelopeOf(r.blob, 160).then(e => { env = e ?? placeholderEnvelope(r.ext + r.blob.size, 160); paint(); });
+  const dur = () => (isFinite(audio.duration) && audio.duration > 0 ? audio.duration : r.durationMs / 1000) || 1;
+  const paint = () => {
+    const dpr = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h || !env) return;
+    if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const p = audio.currentTime / dur(), markers = (r.markers || []).map(m => m / dur());
+    drawWave(ctx, env, { w, h, progress: p, gap: 2.5, markers, colors: { from: '#4c8dff', to: '#8b5cf6', rest: restColor() } });
+    card.querySelector('.sound-at').textContent = clock(audio.currentTime * 1000);
+    canvas.setAttribute('aria-valuenow', String(Math.round(audio.currentTime)));
+  };
+  let raf = 0;
+  const loop = () => { paint(); if (!audio.paused) raf = requestAnimationFrame(loop); };
+  const setPlaying = on => {
+    play.innerHTML = icon(on ? 'pause' : 'play');
+    play.setAttribute('aria-label', on ? 'Pause' : 'Play');
+    card.classList.toggle('playing', on);
+  };
+  audio.addEventListener('play', () => { setPlaying(true); cancelAnimationFrame(raf); loop(); });
+  audio.addEventListener('pause', () => { setPlaying(false); paint(); });
+  audio.addEventListener('ended', () => { setPlaying(false); paint(); });
+  audio.addEventListener('loadedmetadata', () => { card.querySelector('.sound-len').textContent = clock(dur() * 1000); canvas.setAttribute('aria-valuemax', String(Math.round(dur()))); paint(); });
+  play.addEventListener('click', () => { if (audio.paused) audio.play(); else audio.pause(); });
+  const seek = e => { const b = canvas.getBoundingClientRect(); audio.currentTime = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * dur(); paint(); };
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); seek(e); });
+  canvas.addEventListener('pointermove', e => { if (canvas.hasPointerCapture(e.pointerId)) seek(e); });
+  canvas.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); audio.currentTime = Math.max(0, Math.min(dur(), audio.currentTime + (e.key === 'ArrowLeft' ? -5 : 5))); paint(); }
+    else if (e.key === ' ') { e.preventDefault(); play.click(); }
+  });
+  new ResizeObserver(paint).observe(canvas);
+  // the theme changing (the system's, or Settings'): drawn again in its colors
+  const schemes = matchMedia('(prefers-color-scheme: dark)');
+  schemes.addEventListener('change', paint);
+  const themeWatch = new MutationObserver(paint);
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme'] });
+
+  r.stopSound = () => { audio.pause(); cancelAnimationFrame(raf); };
+  r.forgetSound = () => { r.stopSound(); schemes.removeEventListener('change', paint); themeWatch.disconnect(); };
+  r.audio = audio;
 }
 
 async function downloadResult() {
@@ -405,7 +537,7 @@ resultPanel.querySelector('[data-act="result-edit"]').addEventListener('click', 
   const keep = result;
   showView(veRoot);
   try {
-    await videoEditor.open({ ...keep, name: keep.edited ? 'edited recording' : `${keep.width} × ${keep.height}` });
+    await videoEditor.open({ ...keep, name: keep.sound ? `${keep.edited ? 'edited · ' : ''}${clock(keep.durationMs)} of sound` : keep.edited ? 'edited recording' : `${keep.width} × ${keep.height}` });
     usageBars?.video.opened();
   } catch (e) {
     toast(`Couldn’t open the recording to edit: ${e?.message || e}`, true);
@@ -414,6 +546,7 @@ resultPanel.querySelector('[data-act="result-edit"]').addEventListener('click', 
 });
 
 document.querySelector('.start [data-act="record"]').addEventListener('click', record);
+document.querySelector('.start [data-act="record-sound"]').addEventListener('click', recordSound);
 document.querySelector('[data-act="stop"]').addEventListener('click', stopRecording);
 document.querySelector('[data-act="marker"]').addEventListener('click', () => recording?.marker());
 resultPanel.querySelector('[data-act="result-download"]').addEventListener('click', downloadResult);
@@ -427,7 +560,7 @@ addEventListener('keydown', e => {
 /** A recording saved earlier (History): in the finished-recording view, to play, edit or make a GIF of. */
 async function openRecordingFile(file) {
   const ext = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase();
-  const type = file.type || (ext === 'gif' ? 'image/gif' : ext === 'webm' ? 'video/webm' : 'video/mp4');
+  const type = file.type || (ext === 'gif' ? 'image/gif' : ext === 'webm' ? 'video/webm' : ext === 'm4a' ? 'audio/mp4' : 'video/mp4');
   const url = URL.createObjectURL(file);
   let width = 0, height = 0, durationMs = 0;
   try {
@@ -444,7 +577,9 @@ async function openRecordingFile(file) {
   } finally {
     URL.revokeObjectURL(url);
   }
-  showResult({ blob: file, type, ext, width, height, durationMs, markers: [], opened: true, downloaded: true });
+  // Sound alone (Record sound): an M4A, or a WebM with no picture
+  const sound = ext === 'm4a' || (type !== 'image/gif' && !width);
+  showResult({ blob: file, type, ext, width, height, durationMs, markers: [], opened: true, downloaded: true, sound });
 }
 
 async function openBlob(blob) {
@@ -637,12 +772,13 @@ addEventListener('keydown', e => {
   e.stopImmediatePropagation();
   if (which === 'marker') { recording?.marker(); return; }
   if (which === 'record' && readyAnswer) { readyAnswer(true); return; }   // waiting for Start: the shortcut starts
-  if (which === 'record' && countingDown()) { cancelCountdown(); return; }   // pressed again during 3, 2, 1: not after all
+  if ((which === 'record' || which === 'sound') && countingDown()) { cancelCountdown(); return; }   // pressed again during 3, 2, 1: not after all
   if (which === 'history') { openHistory(); return; }
-  if (which === 'record' && recording) { stopRecording(); return; }
+  if ((which === 'record' || which === 'sound') && recording) { stopRecording(); return; }
   if (recording) return;
   if (!veRoot.hidden) { toast('Save or cancel the edit first'); return; }
   if (which === 'record') record();
+  else if (which === 'sound') recordSound();
   else if (which === 'capture') capture();
   else captureToClipboard();
 }, true);

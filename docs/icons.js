@@ -37,6 +37,10 @@ const body = {
   chevron: '<path d="M7 10l5 5 5-5"/>',
   mic: '<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>',
   mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+  // Remove sound: the speaker and its waves, struck through (src/Icons.cs SoundOff)
+  soundoff: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path d="M3.5 3.5l17 17"/>',
+  // Record sound: a sound wave (src/Icons.cs Wave)
+  wave: '<path d="M3.5 12h1M7 9v6M10.5 5.5v13M14 8v8M17.5 10v4M20.5 12h0"/>',
   theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>',
   warn: '<path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4.5M12 17.2v.1"/>',
   bad: '<circle cx="12" cy="12" r="8.5"/><path d="M8.8 8.8l6.4 6.4M15.2 8.8l-6.4 6.4"/>',
@@ -54,6 +58,7 @@ const body = {
   list: '<rect x="3.5" y="4.7" width="3.6" height="3.6" rx=".8"/><rect x="3.5" y="10.2" width="3.6" height="3.6" rx=".8"/><rect x="3.5" y="15.7" width="3.6" height="3.6" rx=".8"/><path d="M10 6.5h10.5M10 12h10.5M10 17.5h10.5"/>',
   trash: '<path d="M4 6.5h16M9 6.5 9.5 4h5l.5 2.5M6 6.5 7.2 20h9.6L18 6.5M10 10.5l.3 5.5M14 10.5l-.3 5.5"/>',
   play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
+  pause: '<rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/>',
   // Make a wish / Report a problem (the desktop app's Ico.Sparkle, Ico.Bug, Ico.Send, Ico.Lock).
   sparkle: '<path d="M11 3.5c.7 4.2 2.3 5.8 6.5 6.5-4.2.7-5.8 2.3-6.5 6.5-.7-4.2-2.3-5.8-6.5-6.5 4.2-.7 5.8-2.3 6.5-6.5z"/><path d="M18.5 15v5M16 17.5h5"/>',
   bug: '<rect x="7" y="7.5" width="10" height="12.5" rx="5"/><path d="M12 11v9M9.5 7.8 8 5.5M14.5 7.8 16 5.5M7 11.5H3.5M7 15.5H4M17 11.5h3.5M17 15.5h3M8 18.8 5.5 21M16 18.8l2.5 2.2"/>',

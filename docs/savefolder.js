@@ -106,7 +106,7 @@ export async function saveToFolder(blob, name, sub = '') {
 // Grab Assistant's own files only, as the desktop app: those it names "Grab Assistant …", pictures in the folder and
 // recordings in its Recordings folder. Anything else there is never touched.
 
-const OWN_PICTURE = /^Grab Assistant .+\.(png|jpe?g)$/i, OWN_RECORDING = /^Grab Assistant .+\.(mp4|gif|webm)$/i;
+const OWN_PICTURE = /^Grab Assistant .+\.(png|jpe?g)$/i, OWN_RECORDING = /^Grab Assistant .+\.(mp4|gif|webm|m4a)$/i;
 
 /** Whether the page may read the folder now, without asking. */
 export async function folderAllowed() {

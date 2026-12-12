@@ -55,6 +55,8 @@ export class VideoEdit {
     this.narration = null;
     /** With a narration: whether it's the sound (otherwise the original is). */
     this.useNarration = true;
+    /** Remove sound: the saved copy has no sound track at all (the mutes and narration are kept, for turning it off). */
+    this.noSound = false;
   }
 
   clone() {
@@ -65,6 +67,7 @@ export class VideoEdit {
     c.markers = [...this.markers];
     c.narration = this.narration;
     c.useNarration = this.useNarration;
+    c.noSound = this.noSound;
     return c;
   }
 
@@ -182,5 +185,5 @@ export class VideoEdit {
   }
 
   /** Whether anything has been changed (a fresh edit of a recording has only the markers it was recorded with). */
-  get hasEdits() { return this.#removed.length > 0 || this.marks.length > 0 || this.soundChanged; }
+  get hasEdits() { return this.#removed.length > 0 || this.marks.length > 0 || this.soundChanged || this.noSound; }
 }

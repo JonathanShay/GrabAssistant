@@ -190,3 +190,89 @@ onmessage = e => {
     stop,
   };
 }
+
+// ---------------------------------------------------------------- sound only (wish #30)
+
+/** The longest sound recording: an hour (AAC at about 16 KB a second: under 60 MB). */
+export const SOUND_LIMIT_MS = 60 * 60 * 1000;
+
+/** The format this browser records sound alone in: an M4A (AAC in MP4) where it can, otherwise WebM (Opus). */
+function soundType() {
+  for (const t of ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'])
+    if (MediaRecorder.isTypeSupported(t)) return t;
+  return '';
+}
+
+/** Whether this browser can record sound alone. */
+export const canRecordSound = typeof MediaRecorder === 'function' && !!navigator.mediaDevices?.getUserMedia;
+
+/**
+ * Records the microphone alone (Record Sound): no screen, no area. `onUpdate(state)` about 20 times a second
+ * ({ elapsedMs, limitMs, level, muted, silent, markers }), so the bar's wave moves smoothly; `onEnd()` when it stops by
+ * itself (the hour is up, or the microphone went away). Returns { marker(), stop() → Promise<result> }; the result is
+ * { blob, type, ext ('m4a' or 'webm'), durationMs, markers, sound: true }.
+ */
+export function startSoundRecording({ mic, onUpdate = () => {}, onEnd = () => {} }) {
+  const markers = [];
+  const startedAt = performance.now();
+  const limitMs = SOUND_LIMIT_MS;
+  let stopping = null, ended = false;
+  const type = soundType();
+  const mediaRecorder = new MediaRecorder(new MediaStream(mic.getAudioTracks()), type ? { mimeType: type } : undefined);
+  const chunks = [];
+  mediaRecorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  mediaRecorder.start(1000);
+
+  const audioCtx = new AudioContext();
+  const analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 1024;
+  audioCtx.createMediaStreamSource(mic).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  let lastSound = performance.now();
+  const micTrack = mic.getAudioTracks()[0];
+  const state = () => {
+    analyser.getFloatTimeDomainData(samples);
+    let sum = 0, any = false;
+    for (const s of samples) { sum += s * s; if (s !== 0) any = true; }
+    if (any) lastSound = performance.now();
+    return {
+      elapsedMs: performance.now() - startedAt, limitMs, sound: true,
+      level: Math.min(1, Math.sqrt(sum / samples.length) * 4),
+      muted: !!micTrack && (micTrack.muted || !micTrack.enabled),
+      silent: performance.now() - lastSound > 2000,
+      markers: markers.length,
+    };
+  };
+  const tick = setInterval(() => {
+    const s = state();
+    onUpdate(s);
+    if (s.elapsedMs >= limitMs) { ended = true; onEnd(); }
+  }, 50);
+  const onTrackEnded = () => { ended = true; onEnd(); };
+  micTrack?.addEventListener('ended', onTrackEnded);
+
+  async function stop() {
+    if (stopping) return stopping;
+    stopping = (async () => {
+      clearInterval(tick);
+      micTrack?.removeEventListener('ended', onTrackEnded);
+      const durationMs = performance.now() - startedAt;
+      const done = new Promise(r => { mediaRecorder.onstop = r; });
+      mediaRecorder.stop();
+      await done;
+      for (const t of mic.getTracks()) t.stop();
+      audioCtx.close();
+      const recorded = (mediaRecorder.mimeType || 'audio/mp4').split(';')[0];
+      const ext = recorded.includes('webm') ? 'webm' : 'm4a';
+      const blob = new Blob(chunks, { type: recorded });
+      return { blob, type: recorded, ext, durationMs, markers: [...markers], sound: true };
+    })();
+    return stopping;
+  }
+
+  return {
+    get ended() { return ended; },
+    marker() { markers.push(Math.round((performance.now() - startedAt) / 100) / 10); onUpdate(state()); },
+    stop,
+  };
+}

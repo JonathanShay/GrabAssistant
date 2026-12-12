@@ -3,7 +3,7 @@
 // loaded only when saving); a GIF is read with the browser's own image decoder and written with GifEncoder.
 
 import { GifEncoder } from './gif.js';
-import { RATE } from './narration.js';
+import { RATE, soundTrack } from './narration.js';
 import { yuvReader } from './yuv.js';
 
 const even = v => Math.max(2, Math.floor(v / 2) * 2);
@@ -156,9 +156,10 @@ async function addSound(M, audio, sound, a, b) {
 
 /**
  * Saves an edited MP4 (or WebM) as an MP4, through Mediabunny. Resolves to a Blob. `sound` (from narration.js
- * soundTrack, when the sound was changed) replaces the recording's own.
+ * soundTrack, when the sound was changed) replaces the recording's own; `noSound` (Remove sound) leaves the copy with
+ * no sound track at all.
  */
-export async function exportVideo(blob, edit, { half = false, onProgress = () => {}, sound = null } = {}) {
+export async function exportVideo(blob, edit, { half = false, onProgress = () => {}, sound = null, noSound = false } = {}) {
   const M = await import('./vendor/mediabunny/mediabunny.min.js');
   const input = new M.Input({ formats: M.ALL_FORMATS, source: new M.BlobSource(blob) });
   try {
@@ -176,7 +177,8 @@ export async function exportVideo(blob, edit, { half = false, onProgress = () =>
     const video = new M.CanvasSource(out, { codec: 'avc', quality: M.QUALITY_HIGH });
     output.addVideoTrack(video, { frameRate: 30 });
     let audio = null;
-    if (sound || (audioTrack && await audioTrack.canDecode())) {
+    if (noSound) sound = null;
+    else if (sound || (audioTrack && await audioTrack.canDecode())) {
       audio = new M.AudioSampleSource({ codec: 'aac', quality: M.QUALITY_MEDIUM });
       output.addAudioTrack(audio);
     }
@@ -330,4 +332,25 @@ export async function videoToGif(blob, { fps = 10, maxWidth = 800, onProgress = 
     gif?.close();
     input.dispose?.();
   }
+}
+
+/**
+ * Saves an edited sound recording (Record sound, wish #30) as an M4A: the kept stretches closed up, muted stretches
+ * silent. `original` is the recording's own sound (narration.js decodeSound). Resolves to a Blob ('audio/mp4').
+ */
+export async function exportSound(edit, original, { onProgress = () => {} } = {}) {
+  const M = await import('./vendor/mediabunny/mediabunny.min.js');
+  const output = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() });
+  const audio = new M.AudioSampleSource({ codec: 'aac', quality: M.QUALITY_MEDIUM });
+  output.addAudioTrack(audio);
+  await output.start();
+  const sound = soundTrack(edit, original), total = edit.outputDuration;
+  // in 10-second pieces, so the progress moves and the page stays responsive
+  for (let a = 0; a < total; a += 10) {
+    await addSound(M, audio, sound, a, Math.min(total, a + 10));
+    onProgress(Math.min(1, (a + 10) / total));
+  }
+  audio.close();
+  await output.finalize();
+  return new Blob([output.target.buffer], { type: 'audio/mp4' });
 }

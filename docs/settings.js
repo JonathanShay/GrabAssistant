@@ -14,6 +14,7 @@ export const SHORTCUTS = [
   { id: 'capture', name: 'Capture', ready: 'Ready', def: { ctrl: true, alt: true, code: 'KeyS' } },
   { id: 'copy', name: 'Copy to clipboard', ready: 'Ready – copies straight to the clipboard, no editor', def: { ctrl: true, alt: true, shift: true, code: 'KeyS' } },
   { id: 'record', name: 'Record screen', ready: 'Ready – records a GIF, or an MP4 with narration', def: { ctrl: true, alt: true, code: 'KeyR' } },
+  { id: 'sound', name: 'Record sound', ready: 'Ready – records the microphone alone, as an M4A', def: { ctrl: true, alt: true, shift: true, code: 'KeyR' } },
   { id: 'marker', name: 'Marker while recording', ready: 'Ready – tags the moment while a recording runs', def: { ctrl: true, alt: true, code: 'KeyM' } },
   { id: 'history', name: 'Open History', ready: 'Ready – opens History', def: { ctrl: true, alt: true, code: 'KeyH' } },
 ];

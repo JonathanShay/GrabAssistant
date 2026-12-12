@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { settings, update, isStarred, setStarred, HISTORY_VIEWS, HISTORY_GROUPS, HISTORY_SORTS } from './settings.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, allowFolder, historyFiles } from './savefolder.js';
 import * as words from './words.js';
+import { soundThumbnail } from './soundwave.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const STAMP = /(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})\.(\d{2})/;
@@ -87,6 +88,18 @@ const thumbs = new Map();
 const THUMB_W = 560, THUMB_H = 350;
 
 async function makeThumb(file, kind) {
+  // Sound alone (Record sound, wish #30): its wave, on a card of its own
+  if (/\.m4a$/i.test(file.name)) {
+    const a = document.createElement('audio');
+    const url = URL.createObjectURL(file);
+    let dur = 0;
+    try {
+      await new Promise(resolve => { const t = setTimeout(resolve, 8000); a.onloadedmetadata = () => { clearTimeout(t); resolve(); }; a.onerror = () => { clearTimeout(t); resolve(); }; a.preload = 'metadata'; a.src = url; });
+      dur = isFinite(a.duration) ? a.duration : 0;
+    } finally { URL.revokeObjectURL(url); }
+    const png = await soundThumbnail(file, file.name, { width: THUMB_W, height: THUMB_H });
+    return { url: URL.createObjectURL(png), w: THUMB_W, h: THUMB_H, dur, sound: true };
+  }
   let source, w, h, dur = 0;
   if (kind === 'picture' || /\.gif$/i.test(file.name)) {
     source = await createImageBitmap(file);
@@ -301,7 +314,7 @@ export class History {
 
   #about(e, now) {
     return [
-      e.ext, e.kind === 'recording' ? 'recording video' : 'picture capture screenshot image', isStarred(e.key) ? 'starred star' : '',
+      e.ext, e.kind === 'recording' ? (e.ext === 'm4a' ? 'recording sound audio voice' : 'recording video') : 'picture capture screenshot image', isStarred(e.key) ? 'starred star' : '',
       dayLabel(e.when, now), e.when.toLocaleDateString(undefined, { weekday: 'long', month: 'long', year: 'numeric' }),
       `${e.when.getFullYear()}-${String(e.when.getMonth() + 1).padStart(2, '0')}-${String(e.when.getDate()).padStart(2, '0')}`, timeLabel(e.when),
     ].join(' ').toLowerCase();
@@ -395,7 +408,7 @@ export class History {
   #cardHtml(e) {
     const rec = e.kind === 'recording', starred = isStarred(e.key);
     const cls = ['hi-card', rec && 'rec', starred && 'starred', this.picked.has(e.key) && 'picked', e.key === this.focusKey && 'focus'].filter(Boolean).join(' ');
-    const kind = rec ? (e.ext === 'gif' ? 'GIF' : e.ext === 'webm' ? 'WebM video' : 'MP4 video') : e.ext.toUpperCase().replace('JPG', 'JPEG');
+    const kind = rec ? (e.ext === 'gif' ? 'GIF' : e.ext === 'webm' ? 'WebM video' : e.ext === 'm4a' ? 'Sound' : 'MP4 video') : e.ext.toUpperCase().replace('JPG', 'JPEG');
     return `<div class="${cls}" data-key="${esc(e.key)}" draggable="true" tabindex="-1">
       <div class="hi-thumb"><img alt="" draggable="false" hidden>
         ${rec ? `<span class="hi-len">${icon('play')}<span>${e.ext === 'gif' ? 'GIF' : ''}</span></span><span class="hi-disc">${icon('play')}</span>` : '<span class="hi-open">Open in editor</span>'}
@@ -494,7 +507,7 @@ export class History {
     const desc = el.querySelector('.hi-desc');
     if (e.kind === 'recording') {
       if (t.dur) { el.querySelector('.hi-len span').textContent = duration(t.dur); el.querySelector('.hi-lencol').textContent = duration(t.dur); }
-      desc.textContent = `${e.ext === 'gif' ? 'GIF' : 'Video'} · ${t.w} × ${t.h}`;
+      desc.textContent = t.sound ? 'Sound · M4A' : `${e.ext === 'gif' ? 'GIF' : 'Video'} · ${t.w} × ${t.h}`;
     } else desc.textContent = `${e.ext.toUpperCase().replace('JPG', 'JPEG')} · ${t.w} × ${t.h}`;
     el.querySelector('.hi-hits')?.remove();
     const hits = this.hits.get(e.key);

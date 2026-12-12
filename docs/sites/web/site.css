@@ -138,6 +138,14 @@ nav.top .links a:hover { opacity: 1; }
 .download { text-align: center; }
 .dl-card { margin: 44px auto 0; max-width: 760px; background: var(--card); border: 1px solid var(--line); border-radius: 26px; padding: 40px; box-shadow: 0 40px 80px -40px #0b0d2a40; }
 .dl-card .ver { font-size: 15px; color: var(--dim); margin: 16px 0 0; }
+/* how often it's been downloaded, beside each download button (site.js) */
+.dl-count { display: inline-flex; align-items: center; gap: 7px; vertical-align: middle; padding: 9px 15px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card); color: var(--dim); font-size: 14px; white-space: nowrap; animation: dl-in .5s ease both; }
+.dl-count svg { width: 15px; height: 15px; color: var(--a); }
+.dl-count b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dl-card .btn + .dl-count { margin-left: 12px; }
+@keyframes dl-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .dl-count { animation: none; } }
 .dl-card .ver b { color: var(--ink); }
 .dl-card .alt { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 15px; color: var(--dim); }
 .sha { font: 12.5px/1.5 Consolas, "SF Mono", monospace; color: var(--faint); word-break: break-all; margin-top: 8px; }

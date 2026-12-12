@@ -1,7 +1,10 @@
 // Grab Assistant's product sites: the newest version from the update list (so the download buttons never go
-// stale), a nudge when the visitor is on another kind of computer, and the reveal-on-scroll.
+// stale), how often each app has been downloaded (beside its download buttons), a nudge when the visitor is on another
+// kind of computer, and the reveal-on-scroll.
 (() => {
   const UPDATES = 'https://grabass.app/updates.json';
+  // (a page opened from this PC asks the local Worker: wrangler dev)
+  const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://127.0.0.1:8787' : 'https://grabass.app';
   const mb = bytes => bytes >= 10e6 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e6).toFixed(1)} MB`;
   const when = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
@@ -18,6 +21,22 @@
     for (const el of document.querySelectorAll('[data-ga-notes]')) {
       const notes = get(el.dataset.gaNotes);
       if (Array.isArray(notes)) el.replaceChildren(...notes.map(n => Object.assign(document.createElement('li'), { textContent: n })));
+    }
+  }).catch(() => {});
+
+  // Beside each download button, how often that app has been downloaded: every version so far (on Windows both
+  // installers), from GitHub through grabass.app/api/downloads. Nothing shows until the number is in, or if it can't be.
+  fetch(`${API}/api/downloads`).then(r => r.ok ? r.json() : null).then(d => {
+    if (!d) return;
+    for (const a of document.querySelectorAll('a.btn[data-ga-href]')) {
+      const n = d[a.dataset.gaHref.split('.')[0]];
+      if (!Number.isInteger(n) || n < 1 || a.nextElementSibling?.classList.contains('dl-count')) continue;
+      const chip = document.createElement('span');
+      chip.className = 'dl-count';
+      chip.title = 'Downloads of every version so far (the app’s own updates count too)';
+      chip.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>';
+      chip.append(Object.assign(document.createElement('b'), { textContent: n.toLocaleString('en-US') }), ` download${n === 1 ? '' : 's'}`);
+      a.after(chip);
     }
   }).catch(() => {});
 

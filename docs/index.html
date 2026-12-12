@@ -66,7 +66,8 @@ try {
   <p class="quip" aria-hidden="true"><span>Don’t get caught with your pants down.</span></p>
   <div class="start-actions">
     <button type="button" class="primary big" data-act="capture" data-icon="camera">Capture</button>
-    <button type="button" class="secondary big" data-act="record" data-icon="record">Record</button>
+    <button type="button" class="secondary big" data-act="record" data-icon="record" title="Record an area of the screen (Ctrl+Alt+R)">Record</button>
+    <button type="button" class="secondary big" data-act="record-sound" data-icon="wave" title="Record the microphone alone: no screen, just sound (Ctrl+Alt+Shift+R)">Record sound</button>
   </div>
   <p class="last" hidden><a href="#" data-act="last-recording">Last recording</a> <span class="last-info"></span></p>
   <p class="why">Your browser asks which screen, window or tab to share each time.</p>
@@ -116,6 +117,7 @@ try {
     <div class="rec-top"><span class="rec-dot" aria-hidden="true"></span><span class="rec-time">0:00</span><span class="rec-limit"></span></div>
     <div class="rec-what"></div>
     <div class="rec-meter" aria-hidden="true"><i></i></div>
+    <canvas class="rec-wave" aria-hidden="true"></canvas>
     <div class="rec-warn" role="status" hidden></div>
     <div class="rec-ready">
       <p>Nothing is being recorded yet. Get the screen you’re sharing ready, then start.</p>
@@ -131,6 +133,7 @@ try {
     </div>
     <p class="rec-note">Go ahead and switch to what you’re recording: this tab keeps recording in the background.
       Stop here, or with your browser’s <em>Stop sharing</em> button.</p>
+    <p class="rec-note rec-note-sound">Just sound: nothing on screen is recorded. It keeps going while you use other tabs and apps, for up to an hour.</p>
   </div>
 </section>
 
@@ -182,6 +185,7 @@ try {
       <button type="button" class="secondary" data-act="ve-mute" data-icon="mute" title="Mute the selected stretch, or bring its sound back (U). Click a muted stretch to select it" disabled>Mute</button>
       <span class="ve-sound" role="group" aria-label="Sound" hidden><button type="button" data-sound="original">Original</button><button type="button" data-sound="narration">Narration</button></span>
       <button type="button" class="secondary" data-act="ve-narrate" data-icon="mic" title="Talk over the recording as it plays: your narration becomes its sound">Narrate…</button>
+      <button type="button" class="secondary ve-nosound" data-act="ve-nosound" data-icon="soundoff" aria-pressed="false" title="Save the copy with no sound at all: not muted, gone (no sound track). Click again to bring it back">Remove sound</button>
     </span>
   </footer>
   <div class="ve-saving" hidden><div><b>Saving the edited copy…<span class="ve-saving-pct">0%</span></b><progress max="1" value="0"></progress></div></div>
