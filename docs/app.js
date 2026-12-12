@@ -43,13 +43,23 @@ let usageBars = null;
 
 for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 
-let toastTimer = 0;
+let toastTimer = 0, toastGone = 0;
 function toast(text, bad = false) {
   toastEl.textContent = text;
   toastEl.classList.toggle('bad', bad);
-  toastEl.classList.add('show');
+  // In the browser's top layer (a popover), shown again each time: so it's over Settings and any other dialog open now,
+  // not hidden behind it. (A browser without popovers shows it in the page, as before.)
+  clearTimeout(toastGone);
+  if (toastEl.showPopover) {
+    if (toastEl.matches(':popover-open')) toastEl.hidePopover();
+    toastEl.showPopover();
+  }
+  requestAnimationFrame(() => toastEl.classList.add('show'));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), bad ? 5000 : 2200);
+  toastTimer = setTimeout(() => {
+    toastEl.classList.remove('show');
+    toastGone = setTimeout(() => { if (toastEl.matches?.(':popover-open')) toastEl.hidePopover(); }, 250);   // (after it fades)
+  }, bad ? 5000 : 2200);
 }
 
 // Opened from another page, Ctrl+S (and Save) hands the picture back to it instead of downloading.

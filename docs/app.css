@@ -149,6 +149,7 @@ button:focus-visible, .stage:focus-visible, .link:focus-within { outline: 3px so
 
 /* ------------------------------------------------------------------ messages */
 .toast {
+  inset: auto; margin: 0; border: 0; overflow: visible;   /* (a popover: the browser's own popover look undone) */
   position: fixed; left: 50%; bottom: 76px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; z-index: 20;
   padding: 9px 16px; border-radius: calc(10px * var(--r)); background: rgba(17, 18, 22, 0.94); color: #edeef1; font-weight: 600;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); transition: opacity 0.18s, transform 0.18s;
