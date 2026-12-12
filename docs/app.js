@@ -787,7 +787,6 @@ addEventListener('keydown', e => {
 
 const QUIPS = [
   'Don’t get caught with your pants down.',
-  'Consent required.',
   'Less fumbling around. More pointing at things.',
   'Cover your assets.',
   'It’s not the size of your screenshot. It’s how you mark it up.',
@@ -796,7 +795,7 @@ const QUIPS = [
   'Get a firm, professional grip on your screen.',
   'Show a little. Blur the rest.',
   'No strings attached. Just arrows.',
-  'Go on, get a little handsy.',
+  'Go on, get a little handsy. Consent required.',
   'Your screen, minus the wardrobe malfunctions.',
   'Box it in. Point it out. Pass it around.',
   'Size it up, then show it off.',
