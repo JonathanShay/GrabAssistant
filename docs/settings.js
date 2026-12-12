@@ -6,6 +6,7 @@ const KEY = 'grab-assistant-settings';
 export const MIC_KEY = 'grab-assistant-mic';
 export const HALF_KEY = 'grab-assistant-half-size';
 export const WAIT_KEY = 'grab-assistant-wait-for-start';
+export const FX_KEY = 'grab-assistant-sound-effects';
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -68,6 +69,10 @@ export const setHalf = on => { localStorage.setItem(HALF_KEY, on ? '1' : '0'); f
 /** Wait for Start after the area is chosen (wish #10): on unless switched off. */
 export const waitForStart = () => localStorage.getItem(WAIT_KEY) !== '0';
 export const setWaitForStart = on => { localStorage.setItem(WAIT_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+/** Sound effects (Hard Tune, Conference Call) in the editor: off unless switched on, as in the desktop apps. Most
+ *  people never need them, and nothing of them is downloaded until they're used (web/effects/). */
+export const soundEffects = () => localStorage.getItem(FX_KEY) === '1';
+export const setSoundEffects = on => { localStorage.setItem(FX_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
 
 // ------------------------------------------------------------------ starred captures (History's star)
 // Kept apart from the settings (Reset to defaults leaves them), by where the file is in the save folder:
@@ -91,6 +96,7 @@ export function setStarred(keys, on) {
 export function resetToDefaults() {
   localStorage.setItem(MIC_KEY, '0');
   localStorage.setItem(HALF_KEY, '0');
+  localStorage.setItem(FX_KEY, '0');
   update(defaults());
 }
 

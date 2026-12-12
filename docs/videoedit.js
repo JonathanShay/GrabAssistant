@@ -57,6 +57,8 @@ export class VideoEdit {
     this.useNarration = true;
     /** Remove sound: the saved copy has no sound track at all (the mutes and narration are kept, for turning it off). */
     this.noSound = false;
+    /** Sound effects, in order (web/effects/): [{ kind ('hardtune' | 'conferencecall'), on, settings }]. */
+    this.effects = [];
   }
 
   clone() {
@@ -68,6 +70,7 @@ export class VideoEdit {
     c.narration = this.narration;
     c.useNarration = this.useNarration;
     c.noSound = this.noSound;
+    c.effects = this.effects.map(e => ({ ...e, settings: { ...e.settings } }));
     return c;
   }
 
@@ -101,8 +104,11 @@ export class VideoEdit {
   /** Whether the narration is the sound now. */
   get narrated() { return !!this.narration && this.useNarration; }
 
+  /** The sound effects switched on, in order. */
+  get activeEffects() { return this.effects.filter(e => e.on); }
+
   /** Whether the sound differs from the recording's own (so saving has to make the sound track itself). */
-  get soundChanged() { return this.narrated || this.#muted.length > 0; }
+  get soundChanged() { return this.narrated || this.#muted.length > 0 || this.activeEffects.length > 0; }
 
   get removed() { return this.#removed; }
 

@@ -41,6 +41,8 @@ const body = {
   soundoff: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path d="M3.5 3.5l17 17"/>',
   // Record sound: a sound wave (src/Icons.cs Wave)
   wave: '<path d="M3.5 12h1M7 9v6M10.5 5.5v13M14 8v8M17.5 10v4M20.5 12h0"/>',
+  // Sound effects: a knob, its pointer up and right, with its scale round it (as the desktop's, src/Icons.cs)
+  knob: '<circle cx="12" cy="12" r="5.5"/><path d="M12 12 14.8 8.6"/><path d="M5.28 18.72A9.5 9.5 0 1 1 18.72 18.72"/>',
   theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>',
   warn: '<path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4.5M12 17.2v.1"/>',
   bad: '<circle cx="12" cy="12" r="8.5"/><path d="M8.8 8.8l6.4 6.4M15.2 8.8l-6.4 6.4"/>',

@@ -10,6 +10,7 @@ import { exportVideo, exportGif, exportGifAsVideo, exportSound, decodeGif, compo
 import { listen, segmentsFrom, mergeTake, decodeSound, soundTrack, envelope, narrationAt, RATE } from './narration.js';
 import { openMicrophone } from './recorder.js';
 import { icon } from './icons.js';
+import { soundEffects, onChange as onSettingsChange } from './settings.js';
 
 const MARK_SECONDS = 3;       // how long a new mark shows
 const FRAME = 1 / 30;
@@ -135,6 +136,11 @@ export class VideoEditor {
     this.frame = 0;
     if (this.narrating) this.#finishNarrating(false);
     this.#stopNarrationPlayback();
+    this.#stopFxPlayback();
+    this.fxWindow?.close();
+    this.fxWindow = null;
+    this.fxSound = null;
+    this.fxWanted = '';
     this.envFor = null;
     this.original = null;
     this.player?.dispose();
@@ -183,6 +189,7 @@ export class VideoEditor {
     this.redoStack.push(this.#snapshot());
     this.edit = this.undoStack.pop().edit;
     this.selected = null;
+    this.fxWindow?.refresh();
     this.#updateChrome();
   }
 
@@ -192,6 +199,7 @@ export class VideoEditor {
     this.undoStack.push(this.#snapshot());
     this.edit = this.redoStack.pop().edit;
     this.selected = null;
+    this.fxWindow?.refresh();
     this.#updateChrome();
   }
 
@@ -339,6 +347,14 @@ export class VideoEditor {
   #previewSound() {
     const p = this.player, t = this.time;
     const playing = p.playing && !this.narrating;
+    // Sound effects on: the sound made through them (the narration's, or the recording's own) plays instead
+    if (this.edit.activeEffects.length && !this.edit.noSound) {
+      if (p.video) p.video.muted = true;
+      this.#stopNarrationPlayback();
+      this.#previewFx(t, playing);
+      return;
+    }
+    this.#stopFxPlayback();
     if (p.video) p.video.muted = !!this.narrating || this.edit.noSound || this.edit.narrated || this.edit.isMuted(t);
     const n = this.edit.narrated && !this.edit.noSound ? this.edit.narration : null;
     const seg = n && playing && !this.edit.isMuted(t) ? n.segments.find(s => t >= s.start && t < s.end) : null;
@@ -358,6 +374,82 @@ export class VideoEditor {
     src.connect(ctx.destination);
     src.start(0, Math.min(want, this.narrBuffer.duration), Math.max(0.01, seg.end - t));
     this.narrPlay = { seg, src, ctx, at: ctx.currentTime, offset: want };
+  }
+
+  // ================================================================== the sound: through the effects (web/effects/)
+
+  /** What the sound through the effects depends on: they, the mutes and which sound it is. */
+  #fxKey() {
+    const e = this.edit;
+    return JSON.stringify([e.activeEffects, e.muted, e.narrated, e.narrated ? this.narrationId(e.narration) : this.original === undefined]);
+  }
+
+  narrationId(n) { this.narrationIds ??= new WeakMap(); if (!this.narrationIds.has(n)) this.narrationIds.set(n, this.narrationIds.size + 1); return this.narrationIds.get(n); }
+
+  /** Plays the sound through the effects at t (made again first when they or the sound under them changed). */
+  #previewFx(t, playing) {
+    const key = this.#fxKey();
+    if (this.fxSound?.key !== key) {
+      this.#stopFxPlayback();
+      if (this.fxWanted !== key && (this.edit.narrated || this.original !== undefined)) this.#makeFxSound(key);
+      return;
+    }
+    if (!playing) { this.#stopFxPlayback(); return; }
+    const now = this.fxPlay, fx = this.fxSound;
+    if (now && now.fx === fx && Math.abs(now.offset + (now.ctx.currentTime - now.at) - t) < 0.12) return;
+    this.#stopFxPlayback();
+    const ctx = this.#soundOut(RATE);
+    if (this.fxBufferFor !== fx) {
+      this.fxBuffer = ctx.createBuffer(1, Math.max(1, fx.pcm.length), RATE);
+      this.fxBuffer.copyToChannel(fx.pcm, 0);
+      this.fxBufferFor = fx;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = this.fxBuffer;
+    src.connect(ctx.destination);
+    src.start(0, Math.min(t, this.fxBuffer.duration));
+    this.fxPlay = { fx, src, ctx, at: ctx.currentTime, offset: t };
+  }
+
+  /** The whole recording's sound as edited (on its own timeline: cuts are skipped as it plays), through the effects. */
+  async #makeFxSound(key) {
+    this.fxWanted = key;
+    const e = this.edit;
+    const whole = { kept: [{ start: 0, end: e.duration, out: 0 }], outputDuration: e.duration, narrated: e.narrated, narration: e.narration, muted: e.muted };
+    const under = soundTrack(whole, e.narrated ? null : this.original);
+    try {
+      const fx = await import('./effects/effects.js');
+      const made = await fx.render(e.effects, under);
+      if (this.fxWanted !== key) return;   // (changed again meanwhile: the newer one comes)
+      this.fxSound = { key, pcm: made.pcm, packets: made.packets };
+      this.invalidate();
+    } catch (err) {
+      if (this.fxWanted === key) { this.fxWanted = ''; this.toast(`The sound effects couldn’t run: ${err.message}`, true); }
+    }
+  }
+
+  #stopFxPlayback() {
+    if (!this.fxPlay) return;
+    try { this.fxPlay.src.stop(); } catch { /* already over */ }
+    this.fxPlay.src.disconnect();
+    this.fxPlay = null;
+  }
+
+  /** Effects: the window of the recording's sound effects (loaded the first time). */
+  async openEffects() {
+    if (!this.player || this.saving || this.narrating) return;
+    if (this.fxWindow) { this.fxWindow.dlg.show(); return; }
+    const fx = await import('./effects/effects.js');
+    const editor = this;
+    this.fxWindow = new fx.EffectsWindow({
+      get edit() { return editor.edit; },
+      // a change: one undo step, then the change; the sound is made again as it plays
+      change: f => { editor.pushUndo(); f(editor.edit.effects); editor.#updateChrome(); editor.invalidate(); },
+      changed: () => { editor.#updateChrome(); editor.invalidate(); },
+      time: () => editor.time,
+      packets: () => editor.fxSound?.packets,
+      onClose: () => { editor.fxWindow = null; },
+    });
   }
 
   #stopNarrationPlayback() {
@@ -1004,6 +1096,12 @@ export class VideoEditor {
     ns.title = off ? 'The copy you save will have no sound track. Click to bring the sound back'
       : this.#hasSound ? 'Save the copy with no sound at all: not muted, gone (no sound track). Click again to bring it back'
       : 'This recording has no sound to remove';
+    const fxb = bar.querySelector('[data-act="ve-effects"]'), fxOn = this.edit.activeEffects.length;
+    fxb.hidden = !soundEffects() && !this.edit.effects.length;
+    const fxl = fxOn ? `Effects · ${fxOn}` : 'Effects';
+    if (fxb.lastChild.nodeValue !== fxl) fxb.lastChild.nodeValue = fxl;
+    fxb.classList.toggle('on', fxOn > 0);
+    fxb.disabled = off || (!this.#hasSound && !this.edit.effects.length);
     const sw = bar.querySelector('.ve-sound');
     sw.hidden = !this.edit.narration || off;
     if (this.edit.narration) {
@@ -1420,10 +1518,14 @@ export class VideoEditor {
       if (this.edit.soundChanged && !this.edit.noSound) {
         const original = this.edit.narrated ? null : (this.original === undefined ? await decodeSound(this.recording.blob) : this.original);
         if (this.edit.narrated || original) sound = soundTrack(this.edit, original);
+        if (sound && this.edit.activeEffects.length) {
+          const fx = await import('./effects/effects.js');
+          sound = (await fx.render(this.edit.effects, sound)).pcm;
+        }
       }
       if (this.soundOnly) {
         const original = this.original ?? await decodeSound(this.recording.blob);
-        const blob = await exportSound(this.edit, original, { onProgress: progress });
+        const blob = await exportSound(this.edit, original, { onProgress: progress, sound });
         overlay.hidden = true;
         this.saving = false;
         save.disabled = false;
@@ -1591,6 +1693,8 @@ export class VideoEditor {
     act('ve-mute', () => this.toggleMute());
     act('ve-narrate', () => this.narrate());
     act('ve-nosound', () => this.toggleNoSound());
+    act('ve-effects', () => this.openEffects());
+    onSettingsChange(() => this.invalidate());   // (Sound effects switched on or off in Settings: the bar is drawn again)
     for (const b of this.root.querySelectorAll('.ve-sound [data-sound]')) b.addEventListener('click', () => this.setNarrationInUse(b.dataset.sound === 'narration'));
     // The narrating panel, over the video.
     const panel = document.createElement('div');

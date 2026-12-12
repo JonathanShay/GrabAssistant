@@ -338,13 +338,14 @@ export async function videoToGif(blob, { fps = 10, maxWidth = 800, onProgress = 
  * Saves an edited sound recording (Record sound, wish #30) as an M4A: the kept stretches closed up, muted stretches
  * silent. `original` is the recording's own sound (narration.js decodeSound). Resolves to a Blob ('audio/mp4').
  */
-export async function exportSound(edit, original, { onProgress = () => {} } = {}) {
+export async function exportSound(edit, original, { onProgress = () => {}, sound = null } = {}) {
   const M = await import('./vendor/mediabunny/mediabunny.min.js');
   const output = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() });
   const audio = new M.AudioSampleSource({ codec: 'aac', quality: M.QUALITY_MEDIUM });
   output.addAudioTrack(audio);
   await output.start();
-  const sound = soundTrack(edit, original), total = edit.outputDuration;
+  sound ??= soundTrack(edit, original);   // (or the one given: through the sound effects)
+  const total = edit.outputDuration;
   // in 10-second pieces, so the progress moves and the page stays responsive
   for (let a = 0; a < total; a += 10) {
     await addSound(M, audio, sound, a, Math.min(total, a + 10));
