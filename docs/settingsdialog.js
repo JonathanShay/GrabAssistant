@@ -143,7 +143,18 @@ export class SettingsDialog {
     if (id === 'storage') {
       if (!canChooseFolder) {
         return `<div class="st-row"><div class="st-label"><b>Save folder</b><span class="st-dim">Your downloads</span>
-          <span class="st-fine">This browser saves to its downloads folder. Chrome and Edge can save straight into a folder you choose, and tidy it up for you.</span></div></div>`;
+          <span class="st-fine">This browser saves to its downloads folder. Chrome and Edge can save straight into a folder you choose, and tidy it up for you.</span></div></div>
+        <div class="st-row st-cleanrow">
+          <div class="st-label"><b>Clean up</b><span class="st-fine">Delete what Grab Assistant has saved: what’s older than you choose, or all of it.</span></div>
+          <div class="st-actions"><button type="button" class="secondary" data-st="clean">Clean up now…</button></div>
+          <div class="st-cleanup" hidden>
+            <b class="st-cleanup-h">Delete captures and recordings for good</b>
+            <span class="st-fine st-cleanup-where"></span>
+            <button type="button" class="st-choice" data-st="clean-old"><b class="st-clean-old-title"></b><span class="st-clean-old-sub"></span></button>
+            <button type="button" class="st-choice danger" data-st="clean-all"><b>Everything, whatever its age</b><span class="st-clean-all-sub"></span></button>
+            <div class="st-cleanup-foot"><button type="button" class="secondary" data-st="clean-no">Cancel</button></div>
+          </div>
+        </div>`;
       }
       return `
         <div class="st-row st-usage" hidden>
@@ -153,15 +164,7 @@ export class SettingsDialog {
           </div>
           <div class="st-actions"><button type="button" class="st-link" data-st="refresh">Refresh</button>
             <button type="button" class="secondary" data-st="history">Open History</button>
-            <button type="button" class="secondary" data-st="clean">Clean up now…</button>
             <button type="button" class="secondary" data-st="allow" hidden>Let it look</button></div>
-          <div class="st-cleanup" hidden>
-            <b class="st-cleanup-h">Delete captures and recordings for good</b>
-            <span class="st-fine st-cleanup-where"></span>
-            <button type="button" class="st-choice" data-st="clean-old"><b class="st-clean-old-title"></b><span class="st-clean-old-sub"></span></button>
-            <button type="button" class="st-choice danger" data-st="clean-all"><b>Everything, whatever its age</b><span class="st-clean-all-sub"></span></button>
-            <div class="st-cleanup-foot"><button type="button" class="secondary" data-st="clean-no">Cancel</button></div>
-          </div>
         </div>
         <div class="st-row st-folder">
           <div class="st-label"><b>Save folder</b><span class="st-dim st-folder-name"></span>
@@ -184,6 +187,17 @@ export class SettingsDialog {
             ${DELETE_CHOICES.map(d => `<button type="button" role="radio" data-days="${d}">${d ? `${d} days` : 'Never'}</button>`).join('')}
           </div>
           <span class="st-fine st-delete-fine"></span>
+        </div>
+        <div class="st-row st-cleanrow">
+          <div class="st-label"><b>Clean up</b><span class="st-fine">Delete what Grab Assistant has saved: what’s older than you choose, or all of it.</span></div>
+          <div class="st-actions"><button type="button" class="secondary" data-st="clean">Clean up now…</button></div>
+          <div class="st-cleanup" hidden>
+            <b class="st-cleanup-h">Delete captures and recordings for good</b>
+            <span class="st-fine st-cleanup-where"></span>
+            <button type="button" class="st-choice" data-st="clean-old"><b class="st-clean-old-title"></b><span class="st-clean-old-sub"></span></button>
+            <button type="button" class="st-choice danger" data-st="clean-all"><b>Everything, whatever its age</b><span class="st-clean-all-sub"></span></button>
+            <div class="st-cleanup-foot"><button type="button" class="secondary" data-st="clean-no">Cancel</button></div>
+          </div>
         </div>`;
     }
     if (id === 'recording') {
@@ -284,7 +298,19 @@ export class SettingsDialog {
     }));
     // Clean up now (src/StorageForm.cs): what's older than the chosen period (30 days when it's Never), or everything,
     // whatever its age. Cancel is where the focus starts, so Enter deletes nothing; Everything takes a second click.
+    // It's always there, as in the desktop apps; when it can't run yet, it says why, or asks for what it needs first.
     on('clean', async () => {
+      if (!canChooseFolder) {
+        this.toast('This browser saves to its downloads, which a web page can’t tidy up. In Chrome or Edge, choose a save folder and Clean up now works as in the desktop app.', true);
+        return;
+      }
+      if (!(await saveFolder())) {
+        this.toast('Choose a save folder first: Clean up now tidies what Grab Assistant saved there. Your downloads are your browser’s to look after.', true);
+        d.querySelector('[data-st="choose"]').focus();
+        return;
+      }
+      if (!(await folderAllowed()) && !(await allowFolder())) { this.toast('Your browser needs your OK to look in the folder first', true); return; }
+      await this.#refreshStorage();   // (with its OK, the space used shows too)
       const all = await allOwnFiles();
       if (!all) { this.toast('Your browser needs your OK to look in the folder first', true); return; }
       if (!all.files.length) { this.toast('Grab Assistant hasn’t saved any captures or recordings there. Squeaky clean.'); return; }
@@ -565,7 +591,6 @@ export class SettingsDialog {
       if (!ok && ask) ok = await allowFolder();
       d.querySelector('[data-st="allow"]').hidden = ok;
       d.querySelector('[data-st="refresh"]').hidden = !ok;
-      d.querySelector('[data-st="clean"]').hidden = !ok;
       if (ok) {
         const u = await folderUsage();
         const total = u.pictures.bytes + u.recordings.bytes, files = u.pictures.count + u.recordings.count;

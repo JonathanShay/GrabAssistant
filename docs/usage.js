@@ -2,13 +2,15 @@
 // bar along the bottom of each editor, green, then amber at 70%, red at 90%. Pointed at, it grows and a small pill
 // says how much of how much, with Manage… (Settings) or, when it's nearly full, Tidy up…: the oldest unstarred
 // captures and recordings deleted (for good: a page has no Recycle Bin) until it's back to 70%.
-// Never asks the browser for access just to show the bar: if the page may not look in the folder already, no bar.
+// Never asks the browser for access just to show the bar. When the page may not look in the folder yet, the bar is a
+// quiet gray hairline whose pill says so, with Let it look (a click is what a browser wants before it gives access):
+// then the real bar. (The desktop apps can always look; this keeps the bar where theirs is.)
 
 import { settings, onChange, isStarred } from './settings.js';
-import { saveFolder, folderAllowed, historyFiles, deleteFiles } from './savefolder.js';
+import { saveFolder, folderAllowed, allowFolder, historyFiles, deleteFiles } from './savefolder.js';
 
 const GB = 1024 ** 3;
-export const LEVELS = { ok: '#22c55e', warn: '#f59e0b', full: '#ef4444' };
+export const LEVELS = { ok: '#22c55e', warn: '#f59e0b', full: '#ef4444', locked: '#8b919c' };
 const TIDY_TO = 0.7;
 
 /** The level for a fraction of the limit: below 70% ok, below 90% warn, then full (1 and over: over the limit). */
@@ -19,6 +21,7 @@ let limitOverride = null;
 const limitBytes = () => limitOverride ?? (settings.maxGB || 0) * GB;
 
 let current = null;   // { bytes, limit, fraction, level } or null (no limit, no folder, or not allowed to look)
+let locked = null;    // the save folder's name while there's a limit and a folder but no OK to look in it yet
 const listeners = new Set();
 let measuring = null;
 
@@ -32,16 +35,18 @@ export function measureUsage() {
     await null;   // (always after the assignment above: a finished measurement mustn't be left as the one in hand)
     try {
       const limit = limitBytes();
-      let next = null;
-      if (limit && (await saveFolder()) && (await folderAllowed())) {
+      let next = null, waiting = null;
+      const root = limit ? await saveFolder() : null;
+      if (root && (await folderAllowed())) {
         const files = await historyFiles();
         if (files) {
           const bytes = files.reduce((a, f) => a + f.size, 0);
           next = { bytes, limit, fraction: bytes / limit, level: levelOf(bytes / limit) };
         }
-      }
+      } else if (root) waiting = root.name;
       current = next;
-    } catch { current = null; }
+      locked = waiting;
+    } catch { current = null; locked = null; }
     for (const f of listeners) f(current);
     measuring = null;
     return current;
@@ -91,7 +96,8 @@ export class UsageBar {
         <div class="usage-track"><i class="usage-fill"></i></div>
       </div>`);
     this.el = root.querySelector(':scope > .usage');
-    this.el.querySelector('.usage-act').addEventListener('click', () => {
+    this.el.querySelector('.usage-act').addEventListener('click', async () => {
+      if (!current && locked) { if (await allowFolder()) await measureUsage(); return; }
       if ((current?.fraction ?? 0) >= 0.9) tidyUp({ onHistory: this.onHistory, onTidied: this.onTidied });
       else this.onManage?.();
     });
@@ -101,7 +107,18 @@ export class UsageBar {
 
   #show(u) {
     const el = this.el;
-    el.hidden = !u;
+    el.hidden = !u && !locked;
+    if (!u && locked) {
+      // a limit and a folder, but no OK to look in it yet: gray, and the pill asks for it
+      el.dataset.level = 'locked';
+      el.style.setProperty('--usage-color', LEVELS.locked);
+      el.querySelector('.usage-fill').style.width = '0%';
+      const name = locked.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      el.querySelector('.usage-text').innerHTML = `<b>${name}</b> · needs your OK to measure`;
+      el.title = 'Your browser wants your OK before Grab Assistant looks in the folder to see how full it is';
+      el.querySelector('.usage-act').textContent = 'Let it look';
+      return;
+    }
     if (!u) return;
     const pct = Math.round(u.fraction * 100);
     el.dataset.level = u.level;
@@ -171,3 +188,4 @@ export async function tidyUp({ onHistory, onTidied } = {}) {
 /** For the tests. */
 export const testDialog = () => dialog;
 export function testLimit(bytes) { limitOverride = bytes; return measureUsage(); }
+export const testLocked = () => locked;
