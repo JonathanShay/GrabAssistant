@@ -141,6 +141,7 @@ export class VideoEditor {
     this.fxWindow = null;
     this.fxSound = null;
     this.fxWanted = '';
+    this.fxBusy = false;
     this.envFor = null;
     this.original = null;
     this.player?.dispose();
@@ -386,16 +387,16 @@ export class VideoEditor {
 
   narrationId(n) { this.narrationIds ??= new WeakMap(); if (!this.narrationIds.has(n)) this.narrationIds.set(n, this.narrationIds.size + 1); return this.narrationIds.get(n); }
 
-  /** Plays the sound through the effects at t (made again first when they or the sound under them changed). */
+  /**
+   * Plays the sound through the effects at t. When they (or the sound under them) change, it's made again, and the last
+   * one plays on meanwhile: a setting being dragged is heard as it moves, never a silence while it does.
+   */
   #previewFx(t, playing) {
     const key = this.#fxKey();
-    if (this.fxSound?.key !== key) {
-      this.#stopFxPlayback();
-      if (this.fxWanted !== key && (this.edit.narrated || this.original !== undefined)) this.#makeFxSound(key);
-      return;
-    }
-    if (!playing) { this.#stopFxPlayback(); return; }
-    const now = this.fxPlay, fx = this.fxSound;
+    if (this.fxSound?.key !== key && this.fxWanted !== key && (this.edit.narrated || this.original !== undefined)) this.#makeFxSound(key);
+    const fx = this.fxSound;
+    if (!playing || !fx) { this.#stopFxPlayback(); return; }
+    const now = this.fxPlay;
     if (now && now.fx === fx && Math.abs(now.offset + (now.ctx.currentTime - now.at) - t) < 0.12) return;
     this.#stopFxPlayback();
     const ctx = this.#soundOut(RATE);
@@ -411,20 +412,33 @@ export class VideoEditor {
     this.fxPlay = { fx, src, ctx, at: ctx.currentTime, offset: t };
   }
 
-  /** The whole recording's sound as edited (on its own timeline: cuts are skipped as it plays), through the effects. */
+  /**
+   * The whole recording's sound as edited (on its own timeline: cuts are skipped as it plays), through the effects. One
+   * at a time: settings that change while one is being made are made next, the newest only (a drag's in-between ones
+   * are skipped), so the sound keeps up with the fader.
+   */
   async #makeFxSound(key) {
     this.fxWanted = key;
-    const e = this.edit;
-    const whole = { kept: [{ start: 0, end: e.duration, out: 0 }], outputDuration: e.duration, narrated: e.narrated, narration: e.narration, muted: e.muted };
-    const under = soundTrack(whole, e.narrated ? null : this.original);
+    if (this.fxBusy) return;
+    this.fxBusy = true;
     try {
       const fx = await import('./effects/effects.js');
-      const made = await fx.render(e.effects, under);
-      if (this.fxWanted !== key) return;   // (changed again meanwhile: the newer one comes)
-      this.fxSound = { key, pcm: made.pcm, packets: made.packets };
-      this.invalidate();
+      for (;;) {
+        const e = this.edit, made = this.#fxKey();
+        const whole = { kept: [{ start: 0, end: e.duration, out: 0 }], outputDuration: e.duration, narrated: e.narrated, narration: e.narration, muted: e.muted };
+        const under = soundTrack(whole, e.narrated ? null : this.original);
+        const out = await fx.render(e.effects, under);
+        if (!this.player) return;   // (closed meanwhile)
+        this.fxSound = { key: made, pcm: out.pcm, packets: out.packets };
+        this.invalidate();
+        if (this.#fxKey() === made || !this.edit.activeEffects.length) break;   // up to date (or no effects now)
+        this.fxWanted = this.#fxKey();
+      }
     } catch (err) {
-      if (this.fxWanted === key) { this.fxWanted = ''; this.toast(`The sound effects couldn’t run: ${err.message}`, true); }
+      this.fxWanted = '';
+      this.toast(`The sound effects couldn’t run: ${err.message}`, true);
+    } finally {
+      this.fxBusy = false;
     }
   }
 
