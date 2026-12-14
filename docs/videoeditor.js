@@ -4,19 +4,26 @@
 // narration recorded over the recording (narration.js), even a recording made without sound.
 
 import { Tool, TOOLS, PALETTE, SIZES, ToolColors, TextMark, StepMark, RectMark, RectKind, LineMark,
-  newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, isLight } from './markup.js';
+  newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, isLight, colorSizeKey, stepSize } from './markup.js';
 import { VideoEdit, VideoMark } from './videoedit.js';
 import { exportVideo, exportGif, exportGifAsVideo, exportSound, decodeGif, compose, outputSize } from './videoexport.js';
 import { listen, segmentsFrom, mergeTake, decodeSound, soundTrack, envelope, narrationAt, RATE } from './narration.js';
 import { openMicrophone } from './recorder.js';
 import { icon } from './icons.js';
-import { soundEffects, onChange as onSettingsChange } from './settings.js';
+import { soundEffects, hideOff, hideOwn, onChange as onSettingsChange } from './settings.js';
+import { findInRecording, spansSummary, redactMarks } from './sensitivevideo.js';
+import { overlap } from './sensitive.js';
 
 const MARK_SECONDS = 3;       // how long a new mark shows
 const FRAME = 1 / 30;
 const HALF_KEY = 'grab-assistant-half-size';
+const LOOP_KEY = 'grab-assistant-loop';   // Loop, remembered (as Half size is)
+/** Thumbnails made while a recording was made, by its file ([{ t, image }], recorder.js): its strip, at once. */
+export const recordedStrips = new WeakMap();
 const VIDEO_TOOLS = TOOLS.filter(d => d.tool !== Tool.Crop);
 const two = n => String(n).padStart(2, '0');
+/** Sizes a canvas if it isn't that size already (setting the size clears it). Whether it changed. */
+const setSize = (c, w, h) => { if (c.width === w && c.height === h) return false; c.width = w; c.height = h; return true; };
 const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${two(Math.floor(s % 60))}.${Math.floor((s * 10) % 10)}`; };
 const short = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${two(s % 60)}`; };
 
@@ -73,10 +80,14 @@ class GifPlayer {
 // ------------------------------------------------------------------ the edit window
 
 export class VideoEditor {
-  constructor(root, { onSave, onCancel, toast }) {
+  constructor(root, { onSave, onCancel, canClose, onChange, toast }) {
     this.root = root;
     this.onSave = onSave;
+    // (optional) after each change that's an undo step (and its undo or redo): what was made from it is out of date
+    this.onChange = onChange;
     this.onCancel = onCancel;
+    // (optional) asked before Cancel / Close closes it, with whether there are edits: resolves to false to stay
+    this.canClose = canClose;
     this.toast = toast;
     this.stage = root.querySelector('.ve-stage');
     this.canvas = this.stage.querySelector('canvas');
@@ -100,6 +111,7 @@ export class VideoEditor {
   async open(recording) {
     this.recording = recording;
     this.half = localStorage.getItem(HALF_KEY) === '1';   // Settings may have changed it
+    this.loop = localStorage.getItem(LOOP_KEY) === '1';
     this.root.querySelector('.ve-half input').checked = this.half;
     this.#reset();
     this.root.querySelector('.ve-name').textContent = recording.name || '';
@@ -155,7 +167,11 @@ export class VideoEditor {
     this.drag = null;
     this.draft = null;
     this.thumbs = [];
+    this.thumbsFor = null;
+    this.thumbRun = (this.thumbRun || 0) + 1;   // (a strip still being made stops)
     this.trackScroll = 0;
+    this.hideRun = (this.hideRun || 0) + 1;   // (Hide sensitive text still reading stops)
+    this.#hidingDone();
     this.#commitText(true);
   }
 
@@ -167,7 +183,8 @@ export class VideoEditor {
 
   async cancel() {
     if (this.saving) return;
-    if (this.changed && !confirm('Close without saving? Your edits to this recording will be lost.')) return;
+    if (this.canClose) { if (!(await this.canClose(this.changed))) return; }
+    else if (this.changed && !confirm('Close without saving? Your edits to this recording will be lost.')) return;
     this.player?.pause();
     this.onCancel();
     this.close();
@@ -251,7 +268,7 @@ export class VideoEditor {
     if (!this.player) return;
     this.resumeAfterMark = false;
     this.#commitText();
-    if (this.player.playing) { this.player.pause(); return; }
+    if (this.player.playing) { this.player.pause(); this.userPaused = true; return; }
     this.#play();
   }
 
@@ -266,9 +283,28 @@ export class VideoEditor {
     this.#play();
   }
 
-  /** Plays from where it is (from the start of what's kept when it's at the end, or before it). */
+  /** What Loop plays over and over: the selection (a tenth of a second or more), or the whole kept recording. */
+  get #loopSpan() {
+    const s = this.selection;
+    if (s && Math.abs(s.b - s.a) >= 0.1) return { a: Math.max(this.edit.trimStart, Math.min(s.a, s.b)), b: Math.min(this.edit.trimEnd, Math.max(s.a, s.b)) };
+    return { a: this.edit.trimStart, b: this.edit.trimEnd };
+  }
+
+  /** Loop on or off (its button beside Play, or Shift+L): kept for next time. */
+  toggleLoop() {
+    this.loop = !this.loop;
+    localStorage.setItem(LOOP_KEY, this.loop ? '1' : '0');
+    this.toast(this.loop ? (this.selection && Math.abs(this.selection.b - this.selection.a) >= 0.1 ? 'Loop: the selection plays over and over' : 'Loop: it plays over and over') : 'Loop off');
+    this.invalidate();
+  }
+
+  /** Plays from where it is (from the start of what's kept when it's at the end, or before it; looping a selection,
+   *  from its start when the playhead is outside it). */
   #play() {
+    this.userPaused = false;
     let t = this.time;
+    const span = this.loop ? this.#loopSpan : null;
+    if (span && (t < span.a || t >= span.b - 0.02)) t = span.a;
     if (t >= this.edit.trimEnd - 0.02 || t < this.edit.trimStart) t = this.edit.trimStart;
     this.player.seek(this.edit.skipRemoved(t));
     this.player.play().catch(() => {});
@@ -296,6 +332,7 @@ export class VideoEditor {
   seek(t) {
     if (!this.player) return;
     this.player.pause();
+    this.userPaused = true;
     this.player.seek(Math.max(0, Math.min(this.player.duration, t)));
   }
 
@@ -320,9 +357,19 @@ export class VideoEditor {
       this.frame = 0;
       if (!this.player) return;
       if (this.narrating) this.#narratingFrame();
+      // Loop: the media reached its own end and stopped (before a frame saw it there): round again from the start
+      if (this.loop && this.wasPlaying && !this.player.playing && !this.userPaused && !this.narrating && !this.saving) {
+        const span = this.#loopSpan;
+        if (this.time >= Math.min(span.b, this.player.duration) - 0.15) { this.player.seek(this.edit.skipRemoved(span.a)); this.player.play().catch(() => {}); }
+      }
+      this.wasPlaying = this.player.playing;
       if (this.player.playing) {
         const t = this.time;
-        if (this.edit.isRemoved(t)) {
+        const span = this.loop ? this.#loopSpan : null;
+        const toEnd = span ? Math.min(span.b, this.player.duration) : this.edit.trimEnd;
+        if (span && (t >= toEnd - 0.005 || (this.edit.isRemoved(t) && this.edit.skipRemoved(t) >= toEnd))) {
+          this.player.seek(this.edit.skipRemoved(span.a));   // Loop: back to the start, playing on
+        } else if (this.edit.isRemoved(t)) {
           const to = this.edit.skipRemoved(t);
           if (to >= this.edit.trimEnd || to >= this.player.duration) { this.player.pause(); this.player.seek(this.edit.trimEnd); }
           else this.player.seek(to);
@@ -618,9 +665,12 @@ export class VideoEditor {
   #layout() {
     const dpr = devicePixelRatio || 1;
     const W = this.stage.clientWidth, H = this.stage.clientHeight;
-    this.canvas.width = Math.round(W * dpr);
-    this.canvas.height = Math.round(H * dpr);
+    // A canvas is sized only when its size changes: setting it clears the canvas, even to the same size, and this runs
+    // on every edit and resize, between frames, so the stage and the strip flashed blank until the next one.
+    let resized = setSize(this.canvas, Math.round(W * dpr), Math.round(H * dpr));
     if (!this.player) return;
+    // (no size yet: a sound alone has no picture until open() gives its stage a shape; laid out again then)
+    if (!(this.player.width > 0 && this.player.height > 0)) return;
     const pad = 16;
     const k = Math.min((W - pad * 2) / this.player.width, (H - pad * 2) / this.player.height, 1 / dpr * 2);
     this.view = { k, x: (W - this.player.width * k) / 2, y: (H - this.player.height * k) / 2 };
@@ -628,9 +678,10 @@ export class VideoEditor {
     const rows = Math.min(6, Math.max(1, this.edit?.marks.length ?? 1));
     const h = this.#tlGeom.tracksY + rows * 28 + 6;
     this.tl.style.height = `${h}px`;
-    this.tlCanvas.width = Math.round(this.tl.clientWidth * dpr);
-    this.tlCanvas.height = Math.round(h * dpr);
+    resized = setSize(this.tlCanvas, Math.round(this.tl.clientWidth * dpr), Math.round(h * dpr)) || resized;
     if (this.text) this.#styleTextBox();
+    // (resized, so cleared: painted again now, not a frame later)
+    if (resized && this.edit && this.base) { this.#paintStage(); this.#paintTimeline(); }
   }
 
   #toPicture(e) {
@@ -712,8 +763,10 @@ export class VideoEditor {
    * flags; the playhead a bright line. Click or drag on it to move through.
    */
   #paintSoundStage(g, dpr) {
+    if (!this.view) return;
     const { k, x, y } = this.view, t = this.time, D = this.player.duration;
     const w = this.player.width * k, h = this.player.height * k;
+    if (!(w > 0 && h > 0 && isFinite(x) && isFinite(y))) return;   // (not laid out yet)
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     // the card
     g.save();
@@ -806,30 +859,68 @@ export class VideoEditor {
     const tw = Math.max(24, Math.round(g.stripH * aspect));
     const count = Math.max(1, Math.ceil((g.x1 - g.x0) / tw));
     const th = g.stripH, owner = this.player;
+    // Once per recording and number of thumbnails: a resize that keeps the number just draws them wider or narrower.
+    // (The editor's first layout and the stage's resize used to make the whole strip twice at once.)
+    if (this.thumbsFor === owner && this.thumbCount === count) return;
+    this.thumbsFor = owner;
     this.thumbCount = count;
-    const thumbs = [];
+    const run = ++this.thumbRun;
+    const live = () => this.thumbRun === run && this.player === owner;
+    const times = Array.from({ length: count }, (_, i) => (i + 0.5) / count * owner.duration);
     if (this.gif) {
-      for (let i = 0; i < count; i++) {
-        const t = (i + 0.5) / count * owner.duration;
-        thumbs.push((owner.frames.find(f => t >= f.start && t < f.start + f.duration) ?? owner.frames.at(-1)).image);
-      }
-      this.thumbs = thumbs;
+      this.thumbs = times.map(t => (owner.frames.find(f => t >= f.start && t < f.start + f.duration) ?? owner.frames.at(-1)).image);
       this.invalidate();
       return;
     }
+    // Made while it recorded (recorder.js): the nearest to each, at once.
+    const made = recordedStrips.get(this.recording.blob);
+    if (made?.length) {
+      this.thumbs = times.map(t => made.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a).image);
+      this.invalidate();
+      return;
+    }
+    // Otherwise read once from the start, decoding each frame once (Mediabunny). Seeking a video to each one instead
+    // decoded everything since the last keyframe every time, and a browser's recording may have one in a minute.
+    const thumbs = [];
+    const add = image => {
+      thumbs.push(image);
+      this.thumbs = [...thumbs];
+      this.invalidate();
+    };
+    const w = Math.max(2, Math.round(th * 2 * aspect)), h = th * 2;
+    try {
+      const M = await import('./vendor/mediabunny/mediabunny.min.js');
+      const input = new M.Input({ formats: M.ALL_FORMATS, source: new M.BlobSource(this.recording.blob) });
+      try {
+        const track = await input.getPrimaryVideoTrack();
+        if (!track) throw new Error('no picture');
+        let last = null;
+        for await (const sample of new M.VideoSampleSink(track).samplesAtTimestamps(times.map(t => Math.min(t, owner.duration - 0.05)))) {
+          if (!live()) { sample?.close(); return; }
+          if (sample) {
+            const c = new OffscreenCanvas(w, h);
+            sample.draw(c.getContext('2d'), 0, 0, w, h);
+            sample.close();
+            last = c;
+          }
+          if (last) add(last);
+        }
+        if (thumbs.length === count) return;
+      } finally { input.dispose?.(); }
+    } catch { /* read it the old way, below */ }
+    if (!live()) return;
+    thumbs.length = 0;
     // A second, silent copy of the video, sought along the recording.
     const v = document.createElement('video');
     v.muted = true;
     v.src = this.url;
     await new Promise(r => { v.onloadeddata = r; setTimeout(r, 3000); });
-    for (let i = 0; i < count && this.player === owner; i++) {
-      v.currentTime = Math.min(owner.duration - 0.05, (i + 0.5) / count * owner.duration);
+    for (let i = 0; i < count && live(); i++) {
+      v.currentTime = Math.min(owner.duration - 0.05, times[i]);
       await new Promise(r => { v.onseeked = r; setTimeout(r, 1500); });
       const c = new OffscreenCanvas(Math.round(th * aspect), th);
       c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-      thumbs.push(c);
-      this.thumbs = [...thumbs];
-      this.invalidate();
+      add(c);
     }
     v.removeAttribute('src');
     v.load();
@@ -941,7 +1032,7 @@ export class VideoEditor {
       const y = g.tracksY + i * g.rowH;
       const a = this.#tx(vm.start), b = this.#tx(vm.end);
       const m = vm.mark;
-      const blur = m instanceof RectMark && m.kind === RectKind.Blur;
+      const blur = m instanceof RectMark && (m.kind === RectKind.Blur || m.kind === RectKind.Redact);
       const col = blur ? '#6b7280' : m.color;
       ctx.fillStyle = col;
       ctx.globalAlpha = vm === this.selected ? 1 : 0.85;
@@ -1080,6 +1171,9 @@ export class VideoEditor {
       this.edit.noSound ? 'no sound' : this.edit.narrated ? 'narrated' : null,
       muted && !this.edit.noSound ? `${muted} muted` : null,
     ].filter(Boolean).join(' · ');
+    const loopBtn = bar.querySelector('[data-act="ve-loop"]');
+    loopBtn.classList.toggle('on', !!this.loop);
+    loopBtn.setAttribute('aria-pressed', String(!!this.loop));
     const playBtn = bar.querySelector('[data-act="ve-play"]');
     const playing = this.player.playing;
     if (playBtn.dataset.state !== String(playing)) {
@@ -1125,6 +1219,7 @@ export class VideoEditor {
   }
 
   #updateChrome() {
+    this.onChange?.();
     this.root.querySelector('[data-act="ve-undo"]').disabled = !this.undoStack.length;
     this.root.querySelector('[data-act="ve-redo"]').disabled = !this.redoStack.length;
     this.#layout();
@@ -1511,10 +1606,20 @@ export class VideoEditor {
 
   // ================================================================== saving
 
-  async save() {
-    if (!this.player || this.saving) return;
+  /**
+   * The copy as it stands now, the editor staying open: the recording as made when it was opened straight from
+   * recording and nothing's changed (nothing to make), otherwise an edited copy, made with the saving overlay showing
+   * how far it's got. Resolves to { blob, type, ext, … } as Save hands on, or null (busy, or it couldn't: said so).
+   */
+  async makeCopy() {
+    if (!this.player || this.saving) return null;
     this.#commitText();
     this.player.pause();
+    this.userPaused = true;
+    if (this.recording.direct && !this.edit.hasEdits && !(this.half && !this.soundOnly)) {
+      const { direct, name, ...made } = this.recording;
+      return { ...made, edited: false };
+    }
     this.saving = true;
     const overlay = this.root.querySelector('.ve-saving');
     const bar = overlay.querySelector('progress'), pct = overlay.querySelector('.ve-saving-pct');
@@ -1525,6 +1630,7 @@ export class VideoEditor {
     const progress = p => { shown = Math.max(shown, Math.min(1, p || 0)); bar.value = shown; pct.textContent = `${Math.round(shown * 100)}%`; };
     overlay.hidden = false;
     progress(0);
+    const markers = () => this.edit.markers.filter(m => !this.edit.isRemoved(m)).map(m => Math.round(this.edit.toOutput(m) * 10) / 10);
     try {
       const options = { half: this.half, onProgress: progress };
       // The sound, when it was changed: the narration, or the recording's own with its muted stretches silent.
@@ -1540,37 +1646,29 @@ export class VideoEditor {
       if (this.soundOnly) {
         const original = this.original ?? await decodeSound(this.recording.blob);
         const blob = await exportSound(this.edit, original, { onProgress: progress, sound });
-        overlay.hidden = true;
-        this.saving = false;
-        save.disabled = false;
-        this.onSave({
-          blob, type: 'audio/mp4', ext: 'm4a', durationMs: this.edit.outputDuration * 1000, sound: true, edited: true,
-          markers: this.edit.markers.filter(m => !this.edit.isRemoved(m)).map(m => Math.round(this.edit.toOutput(m) * 10) / 10),
-        });
-        this.close();
-        return;
+        return { blob, type: 'audio/mp4', ext: 'm4a', durationMs: this.edit.outputDuration * 1000, sound: true, edited: true, markers: markers() };
       }
       const blob = this.gif
         ? (sound ? await exportGifAsVideo(this.player.frames, this.edit, sound, options) : await exportGif(this.player.frames, this.edit, options))
         : await exportVideo(this.recording.blob, this.edit, { ...options, sound, noSound: this.edit.noSound });
       const size = outputSize(this.player.width, this.player.height, this.half);
-      const result = {
-        blob, type: blob.type, ext: blob.type === 'image/gif' ? 'gif' : 'mp4', ...size,
-        durationMs: this.edit.outputDuration * 1000,
-        markers: this.edit.markers.filter(m => !this.edit.isRemoved(m)).map(m => Math.round(this.edit.toOutput(m) * 10) / 10),
-        edited: true,
-      };
-      overlay.hidden = true;
-      this.saving = false;
-      save.disabled = false;
-      this.onSave(result);
-      this.close();
+      return { blob, type: blob.type, ext: blob.type === 'image/gif' ? 'gif' : 'mp4', ...size, durationMs: this.edit.outputDuration * 1000, markers: markers(), edited: true };
     } catch (e) {
+      this.toast(`Couldn’t make the edited recording: ${e?.message || e}`, true);
+      return null;
+    } finally {
       overlay.hidden = true;
       this.saving = false;
       save.disabled = false;
-      this.toast(`Couldn’t save the edited recording: ${e?.message || e}`, true);
     }
+  }
+
+  /** Save: the copy as it stands (makeCopy), handed on, and the editor closed. */
+  async save() {
+    const r = await this.makeCopy();
+    if (!r) return;
+    this.onSave(r);
+    this.close();
   }
 
   // ================================================================== keys
@@ -1589,6 +1687,7 @@ export class VideoEditor {
     const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     const done = (() => {
       if (e.key === ' ') { this.togglePlay(); return true; }
+      if (e.shiftKey && !ctrl && k === 'l') { this.toggleLoop(); return true; }
       if (ctrl && !e.shiftKey && k === 'z') { this.undo(); return true; }
       if (ctrl && (k === 'y' || (e.shiftKey && k === 'z'))) { this.redo(); return true; }
       if (ctrl && k === 's') { this.save(); return true; }
@@ -1604,6 +1703,11 @@ export class VideoEditor {
       if (e.key === ']') { this.#setMarkEdge('end'); return true; }
       if (k === 'x' && this.selection) { this.cut(); return true; }
       if (k === 'u' && this.selection) { this.toggleMute(); return true; }
+      // 1…8 a color, - and = a size smaller or larger (a recording with a picture to draw on)
+      const cs = !this.soundOnly && colorSizeKey(e);
+      if (cs?.color) { this.setColor(cs.color); return true; }
+      if (cs?.size) { this.setWidth(stepSize(this.width, cs.size)); return true; }
+      if (!e.shiftKey && !this.soundOnly && k === 's') { this.hideSensitive(); return true; }   // Hide sensitive text
       const def = !e.shiftKey && !this.soundOnly && VIDEO_TOOLS.find(d => d.key === k);
       if (def) { this.setTool(def.tool); return true; }
       return false;
@@ -1624,14 +1728,82 @@ export class VideoEditor {
       b.innerHTML = icon(d.tool);
       b.addEventListener('click', () => this.setTool(d.tool));
       rail.append(b);
+      if (d.tool === Tool.Blur) {
+        // Hide sensitive text: not a tool, a button (it reads the recording and covers what it finds, while it shows)
+        const h = document.createElement('button');
+        h.type = 'button';
+        h.className = 'rail-action';
+        h.dataset.act = 've-hide-sensitive';
+        h.title = 'Hide sensitive text (S): reads the recording and covers email addresses, phone and card numbers, keys and tokens with solid boxes, while they show';
+        h.setAttribute('aria-label', 'Hide sensitive text');
+        h.innerHTML = icon('redact');
+        h.addEventListener('click', () => this.hideSensitive());
+        rail.append(h);
+      }
     }
+  }
+
+  // ================================================================== hide sensitive text
+
+  /**
+   * Reads the recording (a frame every half second: sensitivevideo.js) and covers what shouldn't be shared with Redact
+   * boxes, each a mark showing while its text does: one Undo step. Pressed again, it only adds what isn't covered yet.
+   * As the desktop apps. (On every recording is done before the editor opens: app.js, coverRecording.)
+   */
+  async hideSensitive() {
+    if (!this.player || this.soundOnly || this.hiding) return;
+    this.#commitText();
+    const run = this.hideRun, owner = this.player;
+    const button = this.root.querySelector('[data-act="ve-hide-sensitive"]');
+    this.hiding = { button, hint: this.root.querySelector('.ve-hint').textContent };
+    button?.classList.add('busy');
+    button?.setAttribute('aria-busy', 'true');
+    const hint = this.root.querySelector('.ve-hint');
+    const say = p => { hint.textContent = `Reading the recording for sensitive text… ${Math.round(p * 100)}%`; };
+    say(0);
+    try {
+      const video = this.gif ? { frames: owner.frames, duration: owner.duration } : { blob: this.recording.blob, duration: owner.duration };
+      const spans = await findInRecording(video, hideOff(), { onProgress: say, cancelled: () => this.hideRun !== run, own: hideOwn() });
+      if (!spans || this.hideRun !== run) return;
+      this.#coverSpans(spans);
+    } catch (e) {
+      if (this.hideRun === run) this.toast(`Couldn’t read the text in this recording: ${e?.message || e}`, true);
+    } finally {
+      if (this.hideRun === run) this.#hidingDone();
+    }
+  }
+
+  #hidingDone() {
+    if (!this.hiding) return;
+    const { button, hint } = this.hiding;
+    this.hiding = null;
+    button?.classList.remove('busy');
+    button?.removeAttribute('aria-busy');
+    this.root.querySelector('.ve-hint').textContent = hint;
+  }
+
+  #coverSpans(spans) {
+    const covered = (vm, s) => vm.mark instanceof RectMark && vm.mark.kind === RectKind.Redact && !vm.mark.hidden
+      && vm.start <= s.start + 0.05 && vm.end >= s.end - 0.05 && overlap(vm.mark.r, s.r) > 0.6;
+    const fresh = spans.filter(s => !this.edit.marks.some(vm => covered(vm, s)));
+    if (!fresh.length) {
+      this.toast(spans.length ? 'Everything it found is covered already'
+        : 'Found nothing to hide (it looks for email addresses, phone and card numbers, keys and tokens)');
+      return;
+    }
+    this.pushUndo();
+    this.edit.marks.push(...redactMarks(fresh));
+    this.#select(null);
+    this.#updateChrome();
+    this.invalidate();
+    this.toast(`${spansSummary(fresh)} · Ctrl+Z to undo`);
   }
 
   #buildPalette() {
     const swatches = this.root.querySelector('.ve-palette .swatches');
     for (const [c, name] of PALETTE) {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'swatch'; b.dataset.color = c; b.title = name;
+      b.type = 'button'; b.className = 'swatch'; b.dataset.color = c; b.title = `${name} (${PALETTE.findIndex(p => p[0] === c) + 1})`;
       b.setAttribute('aria-label', name);
       b.style.setProperty('--c', c);
       b.addEventListener('click', () => this.setColor(c));
@@ -1647,7 +1819,7 @@ export class VideoEditor {
     const sizes = this.root.querySelector('.ve-palette .sizes');
     for (const [w, name] of SIZES) {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'size'; b.dataset.width = String(w); b.title = name;
+      b.type = 'button'; b.className = 'size'; b.dataset.width = String(w); b.title = `${name} (- smaller, = larger)`;
       b.setAttribute('aria-label', name);
       b.innerHTML = `<i style="--d:${3.5 + w * 1.05}px"></i>`;
       b.addEventListener('click', () => this.setWidth(w));
@@ -1701,6 +1873,7 @@ export class VideoEditor {
     act('ve-save', () => this.save());
     act('ve-cancel', () => this.cancel());
     act('ve-play', () => this.togglePlay());
+    act('ve-loop', () => this.toggleLoop());
     act('ve-marker', () => this.addMarker());
     act('ve-cut', () => this.cut());
     act('ve-restore', () => this.restore());
@@ -1740,7 +1913,7 @@ export class VideoEditor {
 
 function markName(m) {
   if (m instanceof LineMark) return m.arrow ? 'Arrow' : 'Line';
-  if (m instanceof RectMark) return { box: 'Box', ellipse: 'Ellipse', highlight: 'Highlight', blur: 'Blur' }[m.kind];
+  if (m instanceof RectMark) return { box: 'Box', ellipse: 'Ellipse', highlight: 'Highlight', blur: 'Blur', redact: 'Redact' }[m.kind];
   if (m instanceof TextMark) return `“${m.text.split('\n')[0].slice(0, 24)}”`;
   if (m instanceof StepMark) return `Step ${m.number}`;
   return 'Pen';

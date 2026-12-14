@@ -3,6 +3,8 @@
 // the area as they arrive, which keeps working while this tab is in the background (the usual case: the person is
 // in the window being recorded). Markers can be dropped while it runs.
 
+import { pickVideoConfig, startLiveWorker } from './livefile.js';
+
 /** Frames a second and the longest recording, by the area's size (the desktop app's choices). */
 export function settingsFor(width, height, narrated) {
   const px = width * height;
@@ -35,10 +37,14 @@ export async function openMicrophone() {
  * Starts recording `area` ({x, y, w, h} in the shared picture's pixels) of `stream` (from getDisplayMedia). With `mic`
  * (a getUserMedia stream) it's an MP4 with narration, otherwise a GIF. `onUpdate(state)` is called a few times a second
  * ({ elapsedMs, limitMs, level, muted, silent, markers }); `onEnd()` when it stops by itself (the limit, or sharing
- * stopped from the browser). Returns { marker(), stop() → Promise<result> }; the result is
- * { blob, type, ext, width, height, durationMs, markers } (markers in seconds).
+ * stopped from the browser). Returns { marker(), stop(onProgress) → Promise<result> }; the result is
+ * { blob, type, ext, width, height, durationMs, markers, thumbs, covered? } (covered: with `cover` ({ off }: Hide
+ * sensitive text on every recording), a narrated one is read and covered at Stop, before the file is made, with
+ * onProgress(0..1) as it is: { spans, thumbsCovered } what was, or { again: true } when it couldn't be and must be covered
+ * the slow way; markers in seconds; thumbs, for a narrated one,
+ * [{ t, image }]: small pictures of it along the way, for the editor's strip).
  */
-export function startRecording({ stream, area, mic = null, onUpdate = () => {}, onEnd = () => {} }) {
+export function startRecording({ stream, area, mic = null, cover = null, onUpdate = () => {}, onEnd = () => {} }) {
   const source = stream.getVideoTracks()[0];
   const narrated = !!mic;
   // H.264 (and cropping a 4:2:0 frame) wants even sizes and offsets.
@@ -52,14 +58,41 @@ export function startRecording({ stream, area, mic = null, onUpdate = () => {}, 
 
   // ---- where the frames go
   let generator = null, writer = null, mediaRecorder = null, chunks = [], gifWorker = null, gifDone = null;
-  if (narrated) {
+  // Frames sent to the GIF worker and not yet taken. A big area's frames take the worker a while each (5126 × 2420:
+  // a second or more), so they'd pile up held open, the stop waiting for all of them. At most one waits; a frame that
+  // comes while one does is let go, and the one before shows for longer (the GIF keeps each frame's own time).
+  let gifWaiting = 0;
+  // A narrated recording is made in a worker, written as it's made by the browser's own encoders (livefile.js,
+  // liveworker.js): Stop is then ready in a fraction of a second, whatever the size. Where this browser can't encode
+  // it, MediaRecorder records it here (as before).
+  let live = null, liveSize = null;
+  const startMediaRecorder = () => {
     generator = new MediaStreamTrackGenerator({ kind: 'video' });
     writer = generator.writable.getWriter();
     const type = videoType();
-    mediaRecorder = new MediaRecorder(new MediaStream([generator, ...mic.getAudioTracks()]), type ? { mimeType: type } : undefined);
+    // A keyframe every second (as the Mac app writes them): left to itself the browser made one every few seconds, or one
+    // in a whole minute of a still screen, and every seek in the editor decoded everything since the last one.
+    // (Browsers that don't know the option leave it out.)
+    mediaRecorder = new MediaRecorder(new MediaStream([generator, ...mic.getAudioTracks()]),
+      { ...(type ? { mimeType: type } : {}), videoKeyFrameIntervalDuration: 1000 });
     mediaRecorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     mediaRecorder.start(1000);
-  } else {
+  };
+  // (which way it's made is known in a moment: until then no frame is taken)
+  const decided = (narrated ? pickVideoConfig(crop.width, crop.height, fps).catch(() => null) : Promise.resolve(null)).then(async config => {
+    if (stopping) return;
+    if (config) {
+      try {
+        live = await startLiveWorker({ track: source, micTrack: mic.getAudioTracks()[0] ?? null, crop, fps, config, cover, thumbH: THUMB_H });
+        liveSize = { width: config.width, height: config.height };
+        return;
+      } catch { live = null; }   // (it couldn't start here: recorded as before)
+      if (stopping) return;
+    }
+    if (narrated) startMediaRecorder();
+    takeFrames();
+  });
+  if (!narrated) {
     // The GIF is encoded in a worker, so the page stays smooth. Made from a small module (not a file of its own) so it
     // also runs on any page that embeds Grab Assistant.
     const gifUrl = new URL('./gif.js', import.meta.url).href;
@@ -76,8 +109,11 @@ onmessage = e => {
   if (m.type === 'frame') {
     if (held) add(held, Math.max(20, (m.t - held.t) / 1000));
     held = m;
+    postMessage({ type: 'took' });
   } else if (m.type === 'finish') {
-    if (held) add(held, 1000 / ${fps});
+    // the last frame shows until Stop (m.endT, on the frames' clock), not just a frame's time: a big area's frames come
+    // late, and the last one taken was made a while before Stop
+    if (held) add(held, Math.max(1000 / ${fps}, (m.endT - held.t) / 1000));
     postMessage({ type: 'done', blob: enc ? enc.finish() : null, frames: enc ? enc.framesWritten : 0 });
   }
 };`;
@@ -85,7 +121,10 @@ onmessage = e => {
     gifWorker = new Worker(url, { type: 'module' });
     URL.revokeObjectURL(url);
     gifDone = new Promise(resolve => {
-      gifWorker.onmessage = e => { if (e.data.type === 'done') resolve(e.data.blob); };
+      gifWorker.onmessage = e => {
+        if (e.data.type === 'took') gifWaiting = Math.max(0, gifWaiting - 1);
+        else if (e.data.type === 'done') resolve(e.data.blob);
+      };
       gifWorker.onerror = e => resolve(null);
     });
   }
@@ -93,14 +132,44 @@ onmessage = e => {
   // ---- the frames: cropped as they arrive, at most `fps` a second
   const cropCanvas = new OffscreenCanvas(crop.width, crop.height);
   const cropCtx = cropCanvas.getContext('2d', { alpha: false });
-  const processor = new MediaStreamTrackProcessor({ track: source });
-  const reader = processor.readable.getReader();
-  (async () => {
+  // A small copy now and then, for the editor's strip of thumbnails: made from the frames on their way to the file, it's
+  // ready the moment recording stops. (Made afterwards it meant seeking along the file, and a browser's recording has
+  // few keyframes, so each seek decoded everything since the start: seconds for a long one.) Every half second, until
+  // there are THUMB_MAX; then every other one goes and they're kept half as often. (A GIF's frames are all in memory.)
+  const thumbs = [], THUMB_MAX = 120, THUMB_H = 120;
+  let thumbGap = 0.5, nextThumb = 0, firstUs = null;
+  const thumbW = Math.max(2, Math.round(THUMB_H * crop.width / crop.height));
+  const thumbCanvas = narrated ? new OffscreenCanvas(thumbW, THUMB_H) : null;
+  const thumbCtx = thumbCanvas?.getContext('2d', { alpha: false });
+  // (made in the worker for a recording made there: liveworker.js)
+  const keepThumb = (t, from) => {
+    firstUs ??= t;
+    const at = (t - firstUs) / 1e6;
+    if (at + 1e-6 < nextThumb) return;
+    try {
+      thumbCtx.drawImage(from, 0, 0, thumbW, THUMB_H);
+      thumbs.push({ t: at, image: thumbCanvas.transferToImageBitmap() });
+    } catch { return; }
+    if (thumbs.length > THUMB_MAX) {
+      const kept = thumbs.filter((th, i) => i % 2 === 0 || (th.image.close(), false));
+      thumbs.length = 0; thumbs.push(...kept);
+      thumbGap *= 2;
+    }
+    nextThumb = thumbs.at(-1).t + thumbGap;
+  };
+  // When the first frame came (on this page's clock, and its own timestamp): Stop on the frames' clock, for the GIF's
+  // last frame.
+  let firstWall = null, firstStamp = null;
+  // The frames on this page (a GIF, or MediaRecorder's MP4): cropped onto a canvas as they come.
+  let reader = null;
+  const takeFrames = () => (async () => {
+    reader = new MediaStreamTrackProcessor({ track: source }).readable.getReader();
     try {
       for (;;) {
         const { value: frame, done } = await reader.read();
         if (done || stopping) { frame?.close(); break; }
         const t = frame.timestamp;
+        if (firstWall === null) { firstWall = performance.now(); firstStamp = t; }
         if (t - lastFrameUs < frameGapUs * 0.9) { frame.close(); continue; }
         lastFrameUs = t;
         // Cropped by copying the area onto a canvas the area's size. (Marking the area as the frame's visibleRect
@@ -112,8 +181,10 @@ onmessage = e => {
         } catch { cropped = null; }
         frame.close();
         if (!cropped) continue;
+        if (thumbCtx) keepThumb(t, cropCanvas);
         if (writer) await writer.write(cropped);
-        else gifWorker.postMessage({ type: 'frame', image: cropped, t, w: crop.width, h: crop.height }, [cropped]);
+        else if (gifWaiting > 1) cropped.close();   // (the worker is behind: see gifWaiting)
+        else { gifWaiting++; gifWorker.postMessage({ type: 'frame', image: cropped, t, w: crop.width, h: crop.height }, [cropped]); }
       }
     } catch { /* the stream ended */ }
   })();
@@ -152,16 +223,33 @@ onmessage = e => {
   const onSourceEnded = () => { ended = true; onEnd(); };
   source.addEventListener('ended', onSourceEnded);
 
-  async function stop() {
+  async function stop(onProgress = () => {}) {
     if (stopping) return stopping;
     stopping = (async () => {
       clearInterval(tick);
       source.removeEventListener('ended', onSourceEnded);
       const durationMs = performance.now() - startedAt;
-      try { await reader.cancel(); } catch { /* already done */ }
-      for (const t of stream.getTracks()) t.stop();
-      let blob, type, ext;
-      if (mediaRecorder) {
+      const endT = firstWall === null ? 0 : firstStamp + (performance.now() - firstWall) * 1000;   // (Stop, on the frames' clock)
+      // (performance marks, "ga:…": how long Stop takes, step by step, for the tests and the browser's profiler)
+      performance.mark('ga:stop');
+      await decided;
+      let blob, type, ext, size = { width: crop.width, height: crop.height }, covered = null, liveStats = null;
+      if (live) {
+        // the worker: its last frames, the file, what was covered, the strip's thumbnails
+        const made = await live.stop(onProgress);
+        for (const t of stream.getTracks()) t.stop();
+        blob = made.blob;
+        thumbs.push(...made.thumbs);
+        // (hidden as it recorded: what was covered; or, if it couldn't be done that way, to be covered after Stop)
+        if (cover) covered = made.needsCover ? { again: true } : { spans: made.spans, thumbsCovered: !!made.thumbsCovered };
+        liveStats = made.stats;
+        performance.mark('ga:stop:file-made', { detail: made.stats });   // (its counters, for the tests)
+        type = 'video/mp4';
+        ext = 'mp4';
+        size = liveSize;
+      } else if (mediaRecorder) {
+        try { await reader?.cancel(); } catch { /* already done */ }
+        for (const t of stream.getTracks()) t.stop();
         const done = new Promise(r => { mediaRecorder.onstop = r; });
         mediaRecorder.stop();
         await done;
@@ -170,7 +258,9 @@ onmessage = e => {
         ext = type.includes('webm') ? 'webm' : 'mp4';
         blob = new Blob(chunks, { type });
       } else {
-        gifWorker.postMessage({ type: 'finish' });
+        try { await reader?.cancel(); } catch { /* already done */ }
+        for (const t of stream.getTracks()) t.stop();
+        gifWorker.postMessage({ type: 'finish', endT });
         blob = await gifDone;
         gifWorker.terminate();
         type = 'image/gif';
@@ -178,7 +268,7 @@ onmessage = e => {
       }
       for (const t of mic?.getTracks() ?? []) t.stop();
       audioCtx?.close();
-      return { blob, type, ext, width: crop.width, height: crop.height, durationMs, markers: [...markers] };
+      return { blob, type, ext, ...size, durationMs, markers: [...markers], thumbs, ...(liveStats ? { live: liveStats } : {}), ...(covered ? { covered } : {}) };
     })();
     return stopping;
   }
@@ -251,7 +341,7 @@ export function startSoundRecording({ mic, onUpdate = () => {}, onEnd = () => {}
   const onTrackEnded = () => { ended = true; onEnd(); };
   micTrack?.addEventListener('ended', onTrackEnded);
 
-  async function stop() {
+  async function stop(onProgress = () => {}) {
     if (stopping) return stopping;
     stopping = (async () => {
       clearInterval(tick);

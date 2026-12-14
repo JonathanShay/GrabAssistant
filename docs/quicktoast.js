@@ -9,15 +9,16 @@ import { icon } from './icons.js';
 const HOLD_MS = 3800, FADE_MS = 320;
 let current = null;
 
-/** Shows the notice for `picture` (a canvas); `onEdit` opens it in the editor. Replaces one already showing. */
-export function showQuickToast(picture, { onEdit }) {
+/** Shows the notice for `picture` (a canvas); `onEdit` opens it in the editor; `note`, said in place of its size (Hide
+ *  sensitive text: what it covered). Replaces one already showing. */
+export function showQuickToast(picture, { onEdit, note = null }) {
   current?.close(true);
   const el = document.createElement('div');
   el.className = 'qt';
   el.setAttribute('role', 'status');
   el.innerHTML = `
     <span class="qt-thumb"><img alt=""></span>
-    <span class="qt-text"><b>Copied to clipboard</b><span>${picture.width} × ${picture.height} · paste it anywhere</span></span>
+    <span class="qt-text"><b>Copied to clipboard</b><span>${note ?? `${picture.width} × ${picture.height} · paste it anywhere`}</span></span>
     <button type="button" class="qt-edit" title="Open it in the editor to mark it up"><i class="qt-tint" aria-hidden="true"></i>${icon('pen', 2)}<span>Edit</span></button>
     <button type="button" class="qt-x" title="Close" aria-label="Close">${icon('close', 2.2)}</button>
     <i class="qt-line" aria-hidden="true"></i>`;

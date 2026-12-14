@@ -3,9 +3,12 @@
 
 import {
   Tool, TOOLS, PALETTE, SIZES, TextMark, StepMark, RectMark, RectKind, ToolColors, LineMark, PenMark,
-  newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, norm, isLight,
+  newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, norm, isLight, colorSizeKey, stepSize, REDACT_COLOR, drawPadlock,
 } from './markup.js';
 import { icon } from './icons.js';
+import { findSensitive, summary, overlap } from './sensitive.js';
+import { readLines } from './words.js';
+import { hideOff, hideOwn } from './settings.js';
 import { cropCanvas } from './capture.js';
 import { themeColor } from './theme.js';
 
@@ -87,8 +90,8 @@ export class Editor {
    * The marks as data, for the capture packet (embed.js): what each one is, its number or words, its color, and where
    * it is, in the saved picture's pixels (a crop has already moved them), clipped to the picture. In the order they were
    * drawn; hidden marks and empty text are left out.
-   *   { kind: 'arrow'|'line'|'box'|'ellipse'|'highlight'|'blur'|'pen'|'text'|'step', box: {x,y,w,h},
-   *     n? (step), text? (text), from?/to? (arrow, line), color? (not for blur) }
+   *   { kind: 'arrow'|'line'|'box'|'ellipse'|'highlight'|'blur'|'redact'|'pen'|'text'|'step', box: {x,y,w,h},
+   *     n? (step), text? (text), from?/to? (arrow, line), color? (not for blur or redact) }
    */
   describeMarks() {
     if (!this.base) return [];
@@ -105,14 +108,14 @@ export class Editor {
       if (m.hidden) continue;
       let d = null;
       if (m instanceof LineMark) d = { kind: m.arrow ? 'arrow' : 'line', box: box(norm(m.a, m.b)) ?? box({ x: m.a.x, y: m.a.y, w: 1, h: 1 }), from: pt(m.a), to: pt(m.b) };
-      else if (m instanceof RectMark) d = { kind: m.kind, box: box(m.r) };
+      else if (m instanceof RectMark) d = { kind: m.kind, box: box(m.r), ...(m.locked ? { locked: true } : {}) };
       else if (m instanceof PenMark) {
         const xs = m.points.map(p => p.x), ys = m.points.map(p => p.y);
         d = { kind: 'pen', box: box({ x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) || 1, h: Math.max(...ys) - Math.min(...ys) || 1 }) };
       } else if (m instanceof TextMark) { if (!m.text?.trim()) continue; d = { kind: 'text', text: m.text, box: box(m.bounds) }; }
       else if (m instanceof StepMark) d = { kind: 'step', n: m.number, box: box(m.bounds) };
       if (!d?.box) continue;
-      if (d.kind !== 'blur') d.color = m.color;
+      if (d.kind !== 'blur' && d.kind !== 'redact') d.color = m.color;
       out.push(d);
     }
     return out;
@@ -306,6 +309,8 @@ export class Editor {
     g.clip();
     for (const m of this.marks) if (!m.hidden) { g.save(); m.draw(g, this.base); g.restore(); }
     if (this.draft) { g.save(); this.draft.draw(g, this.base); g.restore(); }
+    // locked boxes (covered by themselves): a padlock at the top right, 16 px on screen whatever the zoom
+    for (const m of this.marks) if (m.locked && !m.hidden) drawPadlock(g, Math.max(m.r.x, m.r.x + m.r.w), Math.min(m.r.y, m.r.y + m.r.h), 16 / z);
     g.restore();
 
     // selection
@@ -635,6 +640,11 @@ export class Editor {
       if (e.key === 'ArrowRight') return this.#nudge(step, 0);
       if (e.key === 'ArrowUp') return this.#nudge(0, -step);
       if (e.key === 'ArrowDown') return this.#nudge(0, step);
+      // 1…8 a color, - and = a size smaller or larger
+      const cs = colorSizeKey(e);
+      if (cs?.color) { this.setColor(cs.color); return true; }
+      if (cs?.size) { this.setWidth(stepSize(this.width, cs.size)); return true; }
+      if (!e.shiftKey && !ctrl && !e.altKey && k === 's') { this.hideSensitive(); return true; }   // Hide sensitive text
       const def = !e.shiftKey && TOOLS.find(d => d.key === k);
       if (def) { this.setTool(def.tool); return true; }
       return false;
@@ -655,17 +665,91 @@ export class Editor {
       b.innerHTML = icon(d.tool);
       b.addEventListener('click', () => this.setTool(d.tool));
       rail.append(b);
+      if (d.tool === Tool.Blur) {
+        // Hide sensitive text: not a tool, a button (it reads the picture and covers what it finds)
+        const h = document.createElement('button');
+        h.type = 'button';
+        h.className = 'rail-action';
+        h.dataset.act = 'hide-sensitive';
+        h.title = 'Hide sensitive text (S): reads the picture and covers email addresses, phone and card numbers, keys and tokens with solid boxes';
+        h.setAttribute('aria-label', 'Hide sensitive text');
+        h.innerHTML = icon('redact');
+        h.addEventListener('click', () => this.hideSensitive());
+        rail.append(h);
+      }
     }
+  }
+
+  // ================================================================== hide sensitive text
+
+  /**
+   * Reads the picture's text and covers what shouldn't be shared (sensitive.js: email addresses, phone and card
+   * numbers, keys and tokens…) with Redact boxes: one Undo step, each box a mark of its own to move, resize or delete.
+   * Pressed again, it only adds what isn't covered yet. Says what it covered, or that it found nothing. (On every
+   * capture reads before the editor opens: app.js, then coverFound.)
+   */
+  async hideSensitive() {
+    if (!this.base || this.hiding) return;
+    this.#commitText();
+    const button = this.root.querySelector('[data-act="hide-sensitive"]');
+    this.hiding = true;
+    button?.classList.add('busy');
+    button?.setAttribute('aria-busy', 'true');
+    const hint = this.hint.textContent;
+    this.hint.textContent = 'Reading the text to find what to hide…';
+    const base = this.base;
+    try {
+      const found = findSensitive(await readLines(base), hideOff(), hideOwn());
+      if (this.base !== base) return;   // (another picture, or a crop, meanwhile)
+      this.coverFound(found);
+    } catch (e) {
+      this.toast(`Couldn’t read the text in this picture: ${e?.message || e}`, true);
+    } finally {
+      this.hiding = false;
+      button?.classList.remove('busy');
+      button?.removeAttribute('aria-busy');
+      this.hint.textContent = hint;
+    }
+  }
+
+  /**
+   * Covers what was found in the picture (sensitive.js; read already, by Hide sensitive text or Copy to clipboard): one
+   * Undo step, each box a mark to change. `auto` (on every capture, and Copy to clipboard's Edit): nothing to say when
+   * there's nothing new to cover, and the boxes are locked: they can't be selected, moved or deleted, Undo doesn't take
+   * them off (they're put into every step it can go back to), and each shows a padlock.
+   */
+  coverFound(found, { auto = false } = {}) {
+    const covered = m => m instanceof RectMark && m.kind === RectKind.Redact && !m.hidden;
+    const fresh = found.filter(f => !this.marks.some(m => covered(m) && overlap(m.r, f.r) > 0.6));
+    if (!fresh.length) {
+      if (auto) return;   // (done by itself: nothing to say)
+      this.toast(found.length ? 'Everything it found is covered already'
+        : 'Found nothing to hide (it looks for email addresses, phone and card numbers, keys and tokens)');
+      return;
+    }
+    const boxes = fresh.map(f => Object.assign(new RectMark(f.r, RectKind.Redact, REDACT_COLOR, this.width), { locked: auto }));
+    if (auto) {
+      // Locked: in every step Undo can go back to (all on this same picture: a crop since would have made it another),
+      // and nothing to redo past them
+      for (const s of this.undoStack) if (s.base === this.base) s.marks.push(...boxes.map(b => b.clone()));
+      this.redoStack = [];
+      this.dirty = true;
+    } else this.pushUndo();
+    this.marks.push(...boxes);
+    this.selected = null;
+    this.#updateChrome();
+    this.invalidate();
+    this.toast(`${summary(fresh)} · ${auto ? 'locked' : 'Ctrl+Z to undo'}`);
   }
 
   #buildPalette() {
     const swatches = this.root.querySelector('.swatches');
-    for (const [c, name] of PALETTE) {
+    for (const [i, [c, name]] of PALETTE.entries()) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'swatch';
       b.dataset.color = c;
-      b.title = name;
+      b.title = `${name} (${i + 1})`;
       b.setAttribute('aria-label', name);
       b.style.setProperty('--c', c);
       b.addEventListener('click', () => this.setColor(c));
@@ -685,7 +769,7 @@ export class Editor {
       b.type = 'button';
       b.className = 'size';
       b.dataset.width = String(w);
-      b.title = name;
+      b.title = `${name} (- smaller, = larger)`;
       b.setAttribute('aria-label', name);
       b.innerHTML = `<i style="--d:${3.5 + w * 1.05}px"></i>`;
       b.addEventListener('click', () => this.setWidth(w));

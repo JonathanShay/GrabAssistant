@@ -45,7 +45,7 @@
  *     page: { url, title }, browser: { name, platform, language, timeZone },
  *     viewport: { width, height, dpr }, screen: { width, height }, picture: { width, height, type },
  *     context,                // yours: data-context='{"account":"acme"}' and GrabAssistant.context({ userId: 42 })
- *     annotations: [ { kind: 'arrow'|'line'|'box'|'ellipse'|'highlight'|'blur'|'pen'|'text'|'step',
+ *     annotations: [ { kind: 'arrow'|'line'|'box'|'ellipse'|'highlight'|'blur'|'redact'|'pen'|'text'|'step',
  *                      box: { x, y, w, h }, n?, text?, from?, to?, color? } ],   // every mark, in the picture's pixels
  *     markers?, durationMs?,  // recordings
  *     diagnostics? }          // only with data-diagnostics (below)

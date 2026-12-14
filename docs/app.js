@@ -4,11 +4,14 @@ import { Editor } from './editor.js';
 import { grabScreen, shareForRecording, selectArea, cropCanvas, canvasFromBlob } from './capture.js';
 import { startRecording, startSoundRecording, openMicrophone, canRecord, canRecordSound } from './recorder.js';
 import { envelopeOf, placeholderEnvelope, drawWave } from './soundwave.js';
-import { VideoEditor } from './videoeditor.js';
+import { VideoEditor, recordedStrips } from './videoeditor.js';
 import { videoToGif } from './videoexport.js';
 import { icon } from './icons.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
-import { settings, applyTheme, shortcutFor, waitForStart } from './settings.js';
+import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn } from './settings.js';
+import { readLines } from './words.js';
+import { findSensitive, shortSummary, coverAll } from './sensitive.js';
+import { coverRecording, coverThumbs, spansSummary } from './sensitivevideo.js';
 import { SettingsDialog } from './settingsdialog.js';
 import { FeedbackDialog } from './feedback.js';
 import { History } from './history.js';
@@ -88,8 +91,11 @@ function refreshPictureThumb() {
     editor.render().toBlob(async b => {
       if (!b) return;
       const was = pictureThumb.getAttribute('src');
-      pictureThumb.src = await dragUrl(b, `Grab Assistant ${stamp()}.png`);
-      dropDragUrl(was);
+      const url = await dragUrl(b, `Grab Assistant ${stamp()}.png`);
+      pictureThumb.src = url;
+      // (named to the second: made again within the same second, it's the same address, now holding the new picture:
+      // letting go of the old one then deleted the new one, and the picture to drag came up empty)
+      if (was !== url) dropDragUrl(was);
     }, 'image/png');
   }, 250);
 }
@@ -173,7 +179,16 @@ async function capture() {
   const area = await selectArea(shot);
   if (!area) return;
   const whole = area.x === 0 && area.y === 0 && area.w === shot.width && area.h === shot.height;
-  show(whole ? shot : cropCanvas(shot, area));
+  const pic = whole ? shot : cropCanvas(shot, area);
+  if (!hideOnCapture()) { show(pic); return; }
+  // Hide sensitive text on every capture (Settings): read first, so it opens covered (locked) and nothing can be copied,
+  // downloaded or saved from it before then. One that can't be read isn't kept.
+  toast('Reading the capture for sensitive text…');
+  let found;
+  try { found = findSensitive(await readLines(pic), hideOff(), hideOwn()); }
+  catch (e) { toast(`The capture wasn’t kept: its text couldn’t be read to hide what’s sensitive (${e?.message || e})`, true); return; }
+  show(pic);
+  editor.coverFound(found, { auto: true });
 }
 
 document.querySelector('.start [data-act="capture"]').addEventListener('click', capture);
@@ -193,13 +208,22 @@ async function captureToClipboard() {
   if (!area) return;
   const whole = area.x === 0 && area.y === 0 && area.w === shot.width && area.h === shot.height;
   const pic = whole ? shot : cropCanvas(shot, area);
+  // Hide sensitive text on every capture (Settings): read first, then copied covered; Edit opens it as it was, with the
+  // boxes on it, locked. One that can't be read isn't copied.
+  let copied = pic, note = null, found = [];
+  if (hideOnCapture()) {
+    try { found = findSensitive(await readLines(pic), hideOff(), hideOwn()); }
+    catch (e) { toast(`Not copied: its text couldn’t be read to hide what’s sensitive (${e?.message || e})`, true); return; }
+    if (found.length) { copied = coverAll(pic, found); note = shortSummary(found); }
+  }
+  const edit = () => { show(pic); if (found.length) editor.coverFound(found, { auto: true }); };
   try {
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(pic) })]);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(copied) })]);
     // As on Windows: what was copied, and Edit for a few seconds, should it want marking up after all.
-    showQuickToast(pic, { onEdit: () => { if (mayReplace()) show(pic); } });
+    showQuickToast(copied, { note, onEdit: () => { if (mayReplace()) edit(); } });
   } catch (e) {
     if (!mayReplace()) return;
-    show(pic);
+    edit();
     toast(`Couldn’t copy (${e.message}), so here it is in the editor`, true);
   }
 }
@@ -274,7 +298,9 @@ async function record() {
     return;
   }
   showView(recPanel);
-  recording = startRecording({ stream: shared.stream, area, mic, onUpdate: showRecording, onEnd: () => stopRecording() });
+  // (Hide sensitive text on every recording: a narrated one is covered as it records, so Stop stays quick)
+  const cover = hideOnRecording() ? { off: hideOff(), own: hideOwn() } : null;
+  recording = startRecording({ stream: shared.stream, area, mic, cover, onUpdate: showRecording, onEnd: () => stopRecording() });
   document.body.dataset.gaBusy = '1';   // the icon keeps still while recording (iconmotion.js)
 }
 
@@ -374,12 +400,136 @@ async function stopRecording() {
   delete document.body.dataset.gaBusy;
   document.querySelector('[data-act="stop"]').disabled = true;
   document.querySelector('.rec-time').textContent = 'Saving…';
-  const r = await rec.stop();
+  // (with Hide sensitive text on every recording, it's read and covered now, before the file is made: how far along,
+  // in the words the desktop apps' bars use)
+  const r = await rec.stop(p => {
+    document.querySelector('.rec-time').textContent = `Covering… ${Math.round(p * 100)}%`;
+    document.querySelector('.rec-meter i').style.width = `${Math.round(p * 100)}%`;
+  });
+  performance.mark('ga:stop:recording-made');
+  // Hide sensitive text on every recording: read and covered before anything gets it (the editor, a download, the page
+  // it's embedded in), so one with its sensitive text showing is never kept. One that can't be read isn't kept at all.
+  let covered = r.covered?.spans ?? null, notKept = null;
+  // (covered as it recorded, its thumbnails too; otherwise (a GIF, or it couldn't be), covered now)
+  if (covered && r.thumbs?.length && !r.covered.thumbsCovered) r.thumbs = coverThumbs(r.thumbs, covered, r.width);
+  if (hideOnRecording() && !covered && !r.sound && r.blob?.size) {
+    const said = document.querySelector('.rec-time');
+    try {
+      const c = await coverRecording(r, hideOff(), p => { said.textContent = `Covering… ${Math.round(p * 100)}%`; }, hideOwn());
+      if (c.blob !== r.blob) {
+        r.blob = c.blob; r.type = c.type; r.ext = c.ext;
+        // (its thumbnails, covered the same way: the strip is there at once)
+        if (r.thumbs?.length) r.thumbs = coverThumbs(r.thumbs, c.spans, r.width);
+      }
+      covered = c.spans;
+    } catch (e) {
+      notKept = e?.message || String(e);
+    }
+  }
+  // (its thumbnails, made while it recorded, go to the editor by the file, not along with the result)
+  if (r.thumbs?.length && r.blob) recordedStrips.set(r.blob, r.thumbs);
+  delete r.thumbs;
   recPanel.classList.remove('sound');
   document.querySelector('[data-act="stop"]').disabled = false;
   document.title = pageTitle;
+  if (notKept) { toast(`The recording wasn’t kept: its text couldn’t be read to hide what’s sensitive (${notKept})`, true); showView(start); return; }
   if (!r.blob || !r.blob.size) { toast('The recording couldn’t be made.', true); showView(start); return; }
+  if (covered) setTimeout(() => toast(covered.length ? spansSummary(covered) : 'Nothing sensitive found in the recording'), 0);
+  if (!embedded) { await editRecording(r); performance.mark('ga:stop:editor-open'); return; }   // (straight into the editor, as the desktop apps: no card in between)
   showResult(r);
+}
+
+/**
+ * A recording, straight into the editor (as the desktop apps do: no card in between): a screen recording or a sound
+ * (wish #30), playing there. It's the last recording (the start page links back to it); Save (or Download) hands it on,
+ * as edited or as made; Make GIF makes one to drag into a chat; Close asks first if it hasn't been handed on.
+ */
+async function editRecording(r) {
+  if (r !== result) keepResult(r);
+  forgetEditorGif();   // (one made for an earlier recording)
+  soundDirect = true;
+  showView(veRoot);
+  try {
+    await videoEditor.open({ ...result, direct: true,
+      name: result.sound ? `${result.edited ? 'edited · ' : ''}${clock(result.durationMs)} of sound` : result.edited ? 'edited recording' : `${result.width} × ${result.height}` });
+    // A silent recording is a GIF already: there to drag at once (as the card had it), until it's edited.
+    if (result.type === 'image/gif') {
+      const name = `Grab Assistant ${stamp()}.gif`, blob = result.blob;
+      const url = await dragUrl(blob, name);
+      if (soundDirect && result?.blob === blob && !editorGif) editorGif = { blob, name, url }; else dropDragUrl(url);
+    }
+    labelSoundEditor();
+    usageBars?.video.opened();
+  } catch (e) {
+    toast(`Couldn’t open the recording to edit: ${e?.message || e}`, true);
+    soundDirect = false;
+    labelSoundEditor();
+    showView(start);
+  }
+}
+// (whether the editor has a recording opened straight into it: its Close, Download and GIF; named for the sound's
+// first, it's any recording's now)
+let soundDirect = false;
+
+/** The edit window's header, for a recording opened straight into it: Close, Make GIF (or Drag GIF), and Save or Download
+ *  (as the folder); otherwise Cancel and Save, as before. */
+function labelSoundEditor() {
+  const close = veRoot.querySelector('[data-act="ve-cancel"]'), save = veRoot.querySelector('[data-act="ve-save"]');
+  close.textContent = soundDirect ? 'Close' : 'Cancel';
+  const label = soundDirect && !folderName ? 'Download' : 'Save';
+  if (save.lastChild.nodeValue !== label) save.lastChild.nodeValue = label;
+  save.title = !soundDirect ? 'Save an edited copy (Ctrl+S)'
+    : folderName ? `Save it in ${folderName}/Recordings, with your edits (Ctrl+S)` : 'Download it, with your edits (Ctrl+S)';
+  showEditorGif();
+}
+
+// ------------------------------------------------------------------ Make GIF and Drag GIF, in the editor's header
+// (for a screen recording opened straight into it: what the card offered, for chat apps that won't take a video from a
+// browser). Made from it as it is (with its edits); any edit after that, and the GIF is made again when asked.
+const veGif = veRoot.querySelector('[data-act="ve-gif"]'), veDrag = veRoot.querySelector('.ve-drag-out');
+let editorGif = null;   // { blob, url (to drag), name }, until the recording changes
+function forgetEditorGif() {
+  if (editorGif?.url) dropDragUrl(editorGif.url);
+  editorGif = null;
+}
+function showEditorGif() {
+  const offered = soundDirect && result && !result.sound;
+  veGif.hidden = !offered || !!editorGif;
+  veDrag.hidden = !offered || !editorGif;
+  if (editorGif && !veDrag.hidden) veDrag.querySelector('img').src = editorGif.url;
+}
+veGif.addEventListener('click', async () => {
+  if (!result || editorGif) return;
+  if (result.durationMs > 2 * 60 * 1000 && !confirm('This recording is over 2 minutes long, so its GIF will be large and slow to make. Make it anyway?')) return;
+  veGif.disabled = true;
+  const label = veGif.lastChild;
+  try {
+    const copy = await videoEditor.makeCopy();
+    if (!copy) return;
+    const gif = copy.type === 'image/gif' ? copy.blob
+      : await videoToGif(copy.blob, { onProgress: p => { label.textContent = ` Making GIF… ${Math.round(p * 100)}%`; } });
+    const name = `Grab Assistant ${stamp()}${copy.edited ? ' (edited)' : ''}.gif`;
+    editorGif = { blob: gif, name, url: await dragUrl(gif, name) };
+    showEditorGif();
+    toast(`GIF ready (${fileSize(gif.size)}, no sound): drag it where you want it`);
+  } catch (e) {
+    toast(`Couldn’t make the GIF: ${e?.message || e}`, true);
+  } finally {
+    veGif.disabled = false;
+    label.textContent = ' Make GIF';
+  }
+});
+veDrag.querySelector('img').addEventListener('dragend', e => {
+  if (result && e.dataTransfer?.dropEffect !== 'none') { result.downloaded = true; showLast(); }
+});
+
+/** Keeps `r` as the last recording (the start page's link back to it), without showing it. */
+function keepResult(r) {
+  result?.forgetSound?.();
+  if (result?.url) URL.revokeObjectURL(result.url);
+  if (result?.slackGifUrl) URL.revokeObjectURL(result.slackGifUrl);
+  result = { ...r, url: URL.createObjectURL(r.blob) };
+  showLast();
 }
 
 /** A file's size as people read it: 840 KB, 3.2 MB (1 MB = 1024 × 1024 bytes, as Windows and the desktop app show it). */
@@ -529,12 +679,36 @@ async function closeResult() {
 // Edit: the recording in the edit window; Save comes back here with the edited copy (the recording is kept as it was).
 const videoEditor = new VideoEditor(veRoot, {
   toast,
-  onSave: r => showResult(r),
-  onCancel: () => showView(resultPanel),
+  onSave: r => {
+    if (!soundDirect) { showResult(r); return; }
+    // a recording opened straight into the editor: handed on now (saved or downloaded), then the start page
+    soundDirect = false;
+    forgetEditorGif();
+    labelSoundEditor();
+    keepResult(r);
+    showView(start);
+    downloadResult();
+  },
+  onCancel: () => { const direct = soundDirect; soundDirect = false; forgetEditorGif(); labelSoundEditor(); showView(direct ? start : resultPanel); },
+  // an edit: a GIF made before is out of date (made again when asked)
+  onChange: () => { if (editorGif) { forgetEditorGif(); showEditorGif(); } },
+  // Close (a sound opened straight into it), if the recording hasn't been handed on yet: Download it, Close or stay
+  canClose: async changed => {
+    if (soundDirect && result && !result.downloaded) {
+      const choice = await ask(`You haven’t ${savedWord()} this ${result.sound ? 'sound recording' : 'recording'}${changed ? ' (Download hands it on as it was made, without your edits: Save does, with them)' : ''}. ` +
+        'It stays under Last recording on the start page until you record again or leave this page.', 'Close');
+      if (choice === 'cancel') return false;
+      if (choice === 'download') await downloadResult();
+      return true;
+    }
+    return !changed || confirm('Close without saving? Your edits to this recording will be lost.');
+  },
 });
 resultPanel.querySelector('[data-act="result-edit"]').addEventListener('click', async () => {
   if (!result) return;
   const keep = result;
+  soundDirect = false;
+  labelSoundEditor();
   showView(veRoot);
   try {
     await videoEditor.open({ ...keep, name: keep.sound ? `${keep.edited ? 'edited · ' : ''}${clock(keep.durationMs)} of sound` : keep.edited ? 'edited recording' : `${keep.width} × ${keep.height}` });
@@ -552,7 +726,11 @@ document.querySelector('[data-act="marker"]').addEventListener('click', () => re
 resultPanel.querySelector('[data-act="result-download"]').addEventListener('click', downloadResult);
 resultPanel.querySelector('[data-act="record-again"]').addEventListener('click', record);
 resultPanel.querySelector('[data-act="result-done"]').addEventListener('click', closeResult);
-document.querySelector('[data-act="last-recording"]').addEventListener('click', e => { e.preventDefault(); if (result) showView(resultPanel); });
+document.querySelector('[data-act="last-recording"]').addEventListener('click', e => {
+  e.preventDefault();
+  if (!result) return;
+  if (!embedded) editRecording(result); else showView(resultPanel);
+});
 addEventListener('keydown', e => {
   if (recording && !recPanel.hidden && (e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); recording.marker(); }
 });
@@ -579,7 +757,8 @@ async function openRecordingFile(file) {
   }
   // Sound alone (Record sound): an M4A, or a WebM with no picture
   const sound = ext === 'm4a' || (type !== 'image/gif' && !width);
-  showResult({ blob: file, type, ext, width, height, durationMs, markers: [], opened: true, downloaded: true, sound });
+  const r = { blob: file, type, ext, width, height, durationMs, markers: [], opened: true, downloaded: true, sound };
+  if (!embedded) editRecording(r); else showResult(r);
 }
 
 async function openBlob(blob) {
@@ -691,6 +870,7 @@ async function refreshFolder() {
     b.lastChild.nodeValue = label;
   editorRoot.querySelector('[data-act="download"]').title = folderName ? `Save as PNG in ${folderName} (Ctrl+S)` : 'Download as PNG (Ctrl+S)';
   resultPanel.querySelector('[data-act="result-download"]').title = folderName ? `Save in ${folderName}/Recordings` : '';
+  labelSoundEditor();
   showLast();
 }
 

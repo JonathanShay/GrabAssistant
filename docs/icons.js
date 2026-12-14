@@ -15,6 +15,8 @@ const body = {
     return `<rect x="${4 + i * 5.6}" y="${4 + j * 5.6}" width="4.6" height="4.6" rx="1" fill="currentColor" stroke="none" opacity="${(a / 255).toFixed(2)}"/>`;
   }).join(''),
   crop: '<path d="M7 3v14h14M3 7h14v14"/>',
+  // Hide sensitive text: lines of text, one covered by a solid bar, and a sparkle (it's done for you)
+  redact: '<path d="M4 6h12M4 18h8"/><rect x="3.5" y="9.5" width="14" height="5" rx="1.2" fill="currentColor" stroke="none"/><path d="M19.5 14.5c.3 1.6 1 2.3 2.5 2.5-1.5.2-2.2.9-2.5 2.5-.3-1.6-1-2.3-2.5-2.5 1.5-.2 2.2-.9 2.5-2.5z"/>',
   undo: '<path d="M9 4.5 4.5 9 9 13.5M4.5 9h10a5.5 5.5 0 0 1 0 11H11"/>',
   redo: '<g transform="matrix(-1 0 0 1 24 0)"><path d="M9 4.5 4.5 9 9 13.5M4.5 9h10a5.5 5.5 0 0 1 0 11H11"/></g>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M4 15.5v-9A2.5 2.5 0 0 1 6.5 4h9"/>',
@@ -41,6 +43,8 @@ const body = {
   soundoff: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path d="M3.5 3.5l17 17"/>',
   // Record sound: a sound wave (src/Icons.cs Wave)
   wave: '<path d="M3.5 12h1M7 9v6M10.5 5.5v13M14 8v8M17.5 10v4M20.5 12h0"/>',
+  // Loop: round and round (two arrows chasing each other)
+  loop: '<path d="M17 3l3.5 3.5L17 10"/><path d="M3.5 12v-1a4.5 4.5 0 0 1 4.5-4.5h12.5"/><path d="M7 21l-3.5-3.5L7 14"/><path d="M20.5 12v1a4.5 4.5 0 0 1-4.5 4.5H3.5"/>',
   // Sound effects: a knob, its pointer up and right, with its scale round it (as the desktop's, src/Icons.cs)
   knob: '<circle cx="12" cy="12" r="5.5"/><path d="M12 12 14.8 8.6"/><path d="M5.28 18.72A9.5 9.5 0 1 1 18.72 18.72"/>',
   theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>',

@@ -166,6 +166,8 @@ try {
       <span class="sep"></span>
       <label class="ve-half" title="Save at half the width and height: about a quarter of the file size"><input type="checkbox"> Half size</label>
       <span class="sep"></span>
+      <span class="drag-out ve-drag-out" hidden title="Drag this GIF out: into a chat message, for example"><img class="drag-thumb" alt="The recording as a GIF: drag it out" draggable="true"><span class="drag-label">Drag GIF</span></span>
+      <button type="button" class="secondary" data-act="ve-gif" data-icon="image" hidden title="Make a GIF of it as it is now (without sound), to drag into a chat: apps that won’t take a video from a browser take a GIF">Make GIF</button>
       <button type="button" class="secondary" data-act="ve-cancel">Cancel</button>
       <button type="button" class="primary" data-act="ve-save" data-icon="check" title="Save an edited copy (Ctrl+S)">Save</button>
     </div>
@@ -176,6 +178,7 @@ try {
   <div class="ve-timeline"><canvas></canvas></div>
   <footer class="ve-bar">
     <button type="button" class="ve-play" data-act="ve-play" aria-label="Play" title="Play or pause (Space)"></button>
+    <button type="button" class="ve-loop" data-act="ve-loop" data-icon="loop" aria-pressed="false" aria-label="Loop" title="Loop: play the selection, or the whole recording, over and over (Shift+L)"></button>
     <span class="ve-time">0:00.0 / 0:00.0</span>
     <span class="ve-info"></span>
     <span class="ve-buttons">

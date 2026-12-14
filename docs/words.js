@@ -1,7 +1,8 @@
 // The words in History's pictures, so search finds them (the desktop app's src/HistoryText.cs, which uses the
 // operating system's own text recognition). A page has none, so this uses Tesseract (Apache-2.0), served from
 // grabass.app's own vendor/tesseract folder: nothing is sent anywhere, and nothing is downloaded until someone first
-// searches History (about 4.4 MB, once: one engine build for this browser, 1.4 MB compressed, and the 2.9 MB English model).
+// searches History or presses Hide sensitive text (about 4.4 MB, once: one engine build for this browser, 1.4 MB
+// compressed, and the 2.9 MB English model).
 //
 // Each picture (and a recording's first frame) is read once, newest first, one at a time while History is open and
 // the page is otherwise idle; what was found is kept in this browser (IndexedDB), keyed by the file's name, size and
@@ -17,7 +18,7 @@ const found = new Map();
 const queue = [];                 // entries waiting, newest first
 const queued = new Set();
 const listeners = new Set();
-let db = null, loaded = null, engine = null, running = false, paused = true;
+let db = null, loaded = null, engine = null, running = false, paused = true, readingNow = 0;
 
 /** False once it's known this browser can't run the reader. */
 export let available = true;
@@ -84,7 +85,7 @@ export async function want(entries) {
 /** Stops reading (History closed); want() carries on. The reader is let go, to give its memory back. */
 export function pause() {
   paused = true;
-  if (!running && engine) { const e = engine; engine = null; e.then(w => w.terminate()).catch(() => {}); }
+  if (!running && !readingNow && engine) { const e = engine; engine = null; e.then(w => w.terminate()).catch(() => {}); }
 }
 
 async function reader() {
@@ -164,6 +165,37 @@ async function read(worker, e) {
     }
   }
   return { text: lines.join('\n'), words };
+}
+
+/**
+ * Every word read in `picture` (a canvas or an ImageBitmap), each with its box in the picture's own pixels, by line:
+ * [{ words: [{ t, x, y, w, h }] }]. For Hide sensitive text (sensitive.js), so it keeps what search passes over (a lone
+ * "@", a word read with little confidence): a word half covered gives too much away. `keep`: the reader stays
+ * ready for the next (a recording reads a frame every half second; let go each time, each read started it again, a
+ * second or so: liveworker.js). `upscale` false: read as it is (the picture was already sized for reading: postcover.js).
+ */
+export async function readLines(picture, { keep = false, upscale = true } = {}) {
+  readingNow++;
+  try {
+    const w0 = picture.width, h0 = picture.height;
+    const scale = upscale && w0 * h0 <= 2_000_000 ? 2 : 1;   // (small screen text reads better at 2×)
+    const c = new OffscreenCanvas(w0 * scale, h0 * scale), g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(picture, 0, 0, c.width, c.height);
+    const blob = await c.convertToBlob({ type: 'image/png' });
+    const { data } = await (await reader()).recognize(blob, {}, { blocks: true });
+    const lines = [];
+    for (const block of data.blocks ?? []) for (const para of block.paragraphs) for (const line of para.lines) {
+      const words = line.words.filter(x => x.text?.trim() && x.confidence >= 20).map(x => ({
+        t: x.text.trim(), x: x.bbox.x0 / scale, y: x.bbox.y0 / scale, w: (x.bbox.x1 - x.bbox.x0) / scale, h: (x.bbox.y1 - x.bbox.y0) / scale,
+      }));
+      if (words.length) lines.push({ words });
+    }
+    return lines;
+  } finally {
+    readingNow--;
+    if (!keep && paused && !running && !readingNow && engine) pause();   // (History closed meanwhile: let the reader go)
+  }
 }
 
 /** For the tests: read one picture now, without the queue. */

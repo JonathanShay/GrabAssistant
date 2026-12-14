@@ -12,6 +12,23 @@ export const PALETTE = [
   ['#0a84ff', 'Blue'], ['#af52de', 'Purple'], ['#1c1c1e', 'Black'], ['#ffffff', 'White'],
 ];
 export const SIZES = [[2, 'Thin'], [4, 'Medium'], [7, 'Thick'], [12, 'Heavy']];
+
+/** The keys for colors and sizes (both editors, as the desktop apps; a markup button's key never needs a modifier): 1…8
+ *  a color, - and = a size smaller or larger. Returns { color } or { size: -1 | 1 } for the key `e`, or null. */
+export function colorSizeKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (!e.shiftKey && /^(Digit|Numpad)[1-8]$/.test(e.code)) return { color: PALETTE[+e.code.slice(-1) - 1][0] };
+  if (!e.shiftKey && (e.key === '-' || e.code === 'NumpadSubtract')) return { size: -1 };
+  if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd') return { size: 1 };
+  return null;
+}
+
+/** The size a step from `width` (to the nearest of SIZES, then one smaller or larger; it stays at the ends). */
+export function stepSize(width, step) {
+  let at = 0;
+  SIZES.forEach(([w], i) => { if (Math.abs(w - width) < Math.abs(SIZES[at][0] - width)) at = i; });
+  return SIZES[Math.max(0, Math.min(SIZES.length - 1, at + step))][0];
+}
 export const TOOLS = [
   { tool: Tool.Select, name: 'Select', key: 'v', hint: 'Click markup to select · drag to move · drag the dots to resize · Delete removes' },
   { tool: Tool.Arrow, name: 'Arrow', key: 'a', hint: 'Drag to draw an arrow · Shift snaps to 45°' },
@@ -128,14 +145,38 @@ export class LineMark extends Mark {
   moveHandle(i, p) { if (i === 0) this.a = p; else this.b = p; }
 }
 
-export const RectKind = { Box: 'box', Ellipse: 'ellipse', Highlight: 'highlight', Blur: 'blur' };
+// Redact: a solid box over something that mustn't be read (Hide sensitive text puts these on). Unlike Blur it can't be
+// undone from the saved picture: pixelated text can sometimes be read back, a covered one can't.
+export const RectKind = { Box: 'box', Ellipse: 'ellipse', Highlight: 'highlight', Blur: 'blur', Redact: 'redact' };
+export const REDACT_COLOR = '#16161a';
+
+/**
+ * The padlock on a locked Redact box (one Hide sensitive text put on by itself, on every capture): in the editor only, at
+ * the box's top right, `size` picture pixels across (the editor keeps it the same size on screen at any zoom).
+ */
+export function drawPadlock(ctx, x, y, size) {
+  const r = size / 2;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffb31a'; ctx.fill();
+  ctx.lineWidth = size / 14; ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.stroke();
+  // the lock: a body, and its shackle above it
+  const bw = size * 0.44, bh = size * 0.32, bx = x - bw / 2, by = y - bh * 0.15;
+  ctx.fillStyle = '#16161a';
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, size * 0.06); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, by, bw * 0.3, Math.PI, 0);
+  ctx.lineWidth = size * 0.09; ctx.strokeStyle = '#16161a'; ctx.stroke();
+  ctx.restore();
+}
 
 export class RectMark extends Mark {
   #cache = null;
   #cacheKey = '';
 
-  constructor(r, kind, color, width) { super(color, width); this.r = r; this.kind = kind; }
-  get usesColor() { return this.kind !== RectKind.Blur; }
+  // `locked`: a Redact box Hide sensitive text put on by itself (on every capture): it can't be selected, moved, deleted
+  // or undone, and shows a padlock in the editor.
+  constructor(r, kind, color, width) { super(color, width); this.r = r; this.kind = kind; this.locked = false; }
+  get usesColor() { return this.kind !== RectKind.Blur && this.kind !== RectKind.Redact; }
 
   draw(ctx, base) {
     switch (this.kind) {
@@ -153,6 +194,13 @@ export class RectMark extends Mark {
       case RectKind.Blur:
         this.#pixelate(ctx, base);
         break;
+      case RectKind.Redact: {
+        const x0 = Math.min(this.r.x, this.r.x + this.r.w), y0 = Math.min(this.r.y, this.r.y + this.r.h);
+        ctx.fillStyle = REDACT_COLOR;
+        roundRectPath(ctx, { x: x0, y: y0, w: Math.abs(this.r.w), h: Math.abs(this.r.h) }, Math.min(3, Math.abs(this.r.h) / 4));
+        ctx.fill();
+        break;
+      }
     }
   }
 
@@ -204,8 +252,9 @@ export class RectMark extends Mark {
   dropCache() { this.#cache = null; }
 
   hit(p, tol) {
+    if (this.locked) return false;   // (it can't be picked up: clicks go through to what's under it)
     if (!contains(inflate(this.r, tol + this.width / 2), p)) return false;
-    if (this.kind === RectKind.Highlight || this.kind === RectKind.Blur) return true;
+    if (this.kind === RectKind.Highlight || this.kind === RectKind.Blur || this.kind === RectKind.Redact) return true;
     if (this.kind === RectKind.Ellipse) {
       // Near the outline: the distance from the center, measured in the ellipse's own (stretched) units.
       const cx = this.r.x + this.r.w / 2, cy = this.r.y + this.r.h / 2, rx = this.r.w / 2, ry = this.r.h / 2;
@@ -231,6 +280,7 @@ export class RectMark extends Mark {
   clone() {
     const c = new RectMark({ ...this.r }, this.kind, this.color, this.width);
     c.hidden = this.hidden;
+    c.locked = this.locked;
     return c;
   }
 }

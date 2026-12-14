@@ -7,7 +7,9 @@ import { canRecord } from './recorder.js';
 import {
   settings, update, onChange, SHORTCUTS, DELETE_CHOICES, SIZE_CHOICES, THEMES, shortcutStatus, chordOf, chordParts, keyName, isModifier,
   mic, setMic, half, setHalf, waitForStart, setWaitForStart, soundEffects, setSoundEffects, resetToDefaults, applyTheme, isMac,
+  hideOnCapture, setHideOnCapture, hideOnRecording, setHideOnRecording, hideOff, setHideKind, hideOwn, setHideOwn,
 } from './settings.js';
+import { KINDS, ownKind, compileOwn, findSensitive, wordsOf, what } from './sensitive.js';
 import { LEVELS, levelOf, size as gbSize } from './usage.js';
 import {
   canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, folderAllowed, allowFolder, folderUsage, oldFiles, allOwnFiles, deleteFiles,
@@ -16,6 +18,15 @@ import {
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const STATUS_ICON = { ok: 'check', warn: 'warn', bad: 'bad', off: 'minus' };
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** `want`, or with a number after it if another of your own patterns has that name ("Pattern n" when empty). */
+const uniqueName = (list, want, row) => {
+  const taken = new Set(list.filter((_, i) => i !== row).map(o => o.name));
+  if (want && !taken.has(want)) return want;
+  const base = want || 'Pattern';
+  let n = want ? 2 : 1;
+  while (taken.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+};
 
 const SECTIONS = [
   { id: 'shortcuts', icon: 'keyboard', title: 'Keyboard shortcuts',
@@ -24,6 +35,8 @@ const SECTIONS = [
     lede: 'Where Grab Assistant keeps your captures and recordings, and for how long.' },
   { id: 'recording', icon: 'record', title: 'Recording',
     lede: 'How your screen recordings are made and saved.' },
+  { id: 'hide', icon: 'redact', title: 'Hide sensitive text',
+    lede: 'Cover email addresses, card numbers, keys and the like with solid boxes: with the editor’s button (S), or on every capture or recording by itself.' },
   { id: 'appearance', icon: 'theme', title: 'Appearance',
     lede: 'Light, dark, or whatever your computer is wearing today.' },
   { id: 'about', icon: 'info', title: 'About',
@@ -220,6 +233,33 @@ export class SettingsDialog {
           <button type="button" class="st-switch" role="switch" data-st="fx" aria-label="Sound effects"><i></i></button>
         </div>`;
     }
+    if (id === 'hide') {
+      // (what each kind looks like, so it's clear what switching it off passes over)
+      const examples = { secret: 'AWS, GitHub, Slack and Stripe keys, “Bearer …”, JWTs', card: 'passing the card check digit', iban: 'IBANs, passing their check digits',
+        ssn: '123-45-6789', email: 'name@company.com', phone: '(828) 555-0142, +44 20 7946 0958', ip: '192.168.10.24' };
+      return `
+        <div class="st-row">
+          <div class="st-label"><b>On every capture</b><span class="st-fine st-hide-fine"></span></div>
+          <button type="button" class="st-switch" role="switch" data-st="hide" aria-label="Hide sensitive text on every capture"><i></i></button>
+        </div>
+        <div class="st-row">
+          <div class="st-label"><b>On every recording</b><span class="st-fine st-hide-rec-fine"></span></div>
+          <button type="button" class="st-switch" role="switch" data-st="hide-rec" aria-label="Hide sensitive text on every recording"><i></i></button>
+        </div>
+        <p class="st-note">Look for:</p>
+        ${KINDS.map(k => `<div class="st-row">
+          <div class="st-label"><b>${k.many[0].toUpperCase() + k.many.slice(1)}</b><span class="st-fine">${esc(examples[k.kind])}</span></div>
+          <button type="button" class="st-switch" role="switch" data-st="hide-kind" data-kind="${k.kind}" aria-label="Look for ${k.many}"><i></i></button>
+        </div>`).join('')}
+        <p class="st-note st-own-head"><b>Your own patterns</b><br>Hide sensitive text also covers what these find. Each is a regular expression, matched against every line of text it reads. To ignore upper and lower case, start one with (?i).</p>
+        <div class="st-own-list"></div>
+        <div class="st-own-tools"><button type="button" class="secondary st-own-add" data-st="own-add">${icon('plus', 2.2)}Add a pattern</button>
+          <span class="st-own-help">Need help with regex? Me too! <a href="https://regex101.com/" target="_blank" rel="noopener" title="Opens regex101.com, to build and test a regular expression">regex101.com ↗</a></span></div>
+        <label class="st-own-trylabel" for="st-own-try">Try a line</label>
+        <input id="st-own-try" class="st-own-field st-own-try" spellcheck="false" autocomplete="off" placeholder="Type or paste a line, e.g. Badge EMP-204816 issued today">
+        <p class="st-fine st-own-tried" aria-live="polite"></p>
+        <p class="st-note">It reads what’s in the picture, on this computer, and can miss tiny or faint text: have a look before you share. In a recording it reads a frame every half second.</p>`;
+    }
     if (id === 'about') {
       const card = (href, ico, title, detail, action) => `<a class="st-row st-card" href="${href}" target="_blank" rel="noopener">
           <span class="st-card-ico">${icon(ico)}</span>
@@ -362,6 +402,56 @@ export class SettingsDialog {
     on('wait', () => setWaitForStart(!waitForStart()));
     on('fx', () => setSoundEffects(!soundEffects()));
 
+    // hide sensitive text
+    on('hide', () => setHideOnCapture(!hideOnCapture()));
+    on('hide-rec', () => setHideOnRecording(!hideOnRecording()));
+    d.querySelectorAll('[data-st="hide-kind"]').forEach(b => b.addEventListener('click', () => setHideKind(b.dataset.kind, hideOff().includes(b.dataset.kind))));
+    // your own patterns (as the desktop apps' Your own patterns window): saved as they're changed
+    on('own-add', () => {
+      const list = hideOwn();
+      list.push({ name: uniqueName(list, '', -1), pattern: '' });
+      setHideOwn(list);
+      this.#renderOwn();
+      const name = d.querySelector('.st-own:last-child .st-own-name');
+      name?.focus(); name?.select();
+    });
+    d.querySelector('.st-own-try').addEventListener('input', () => this.#refreshOwn());
+    const list = d.querySelector('.st-own-list');
+    list.addEventListener('input', e => {
+      const card = e.target.closest('.st-own');
+      if (!card || !e.target.matches('.st-own-pattern')) return;
+      const all = hideOwn(), i = +card.dataset.i;
+      if (!all[i]) return;
+      all[i].pattern = e.target.value;
+      setHideOwn(all);
+    });
+    list.addEventListener('change', e => {
+      const card = e.target.closest('.st-own');
+      if (!card || !e.target.matches('.st-own-name')) return;
+      // renamed: a name another pattern has gets a number after it (an empty one, "Pattern n"); switched off, it stays off
+      const all = hideOwn(), i = +card.dataset.i;
+      if (!all[i]) return;
+      const old = all[i].name, name = uniqueName(all, e.target.value.trim(), i);
+      e.target.value = name;
+      if (name === old) return;
+      all[i].name = name;
+      setHideOwn(all, hideOff().map(k => (k === ownKind(old) ? ownKind(name) : k)));
+    });
+    list.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+    list.addEventListener('click', e => {
+      const card = e.target.closest('.st-own');
+      if (!card) return;
+      const all = hideOwn(), i = +card.dataset.i;
+      if (!all[i]) return;
+      const kind = ownKind(all[i].name);
+      if (e.target.closest('.st-switch')) setHideKind(kind, hideOff().includes(kind));
+      else if (e.target.closest('.st-own-x')) {
+        all.splice(i, 1);
+        setHideOwn(all, hideOff().filter(k => k !== kind));
+        this.#renderOwn();
+      }
+    });
+
     // appearance: the new theme sweeps across from the card that was clicked
     d.querySelectorAll('.st-theme').forEach(b => b.addEventListener('click', e => {
       const theme = b.dataset.theme;
@@ -464,6 +554,8 @@ export class SettingsDialog {
     about.querySelector('.st-peek').innerHTML = '<img class="st-peek-logo" src="grab-assistant-icon.png" alt="" width="24" height="24">';
     this.#refreshShortcuts();
     this.#refreshRecording();
+    this.#refreshHide();
+    if (!this.dlg.querySelector('.st-own-list').children.length) this.#renderOwn();
     this.#refreshTheme();
     this.#refreshStorageChrome();
   }
@@ -496,6 +588,68 @@ export class SettingsDialog {
       ? `<span class="st-attn">${problems} need${problems === 1 ? 's' : ''} a look</span>`
       : cap ? 'Capture with' : `${SHORTCUTS.filter(s => settings.shortcuts[s.id]).length} of ${SHORTCUTS.length} on`;
     sec.querySelector('.st-peek').innerHTML = !problems && cap ? this.#keycaps(chordParts(cap).map(p => p.replace(/^([⌃⌥⇧⌘]) .*/, '$1')), 'cap cap-sm') : '';
+  }
+
+  #refreshHide() {
+    const d = this.dlg, on = hideOnCapture(), onRec = hideOnRecording(), off = hideOff();
+    const sw = (b, v) => { b.setAttribute('aria-checked', String(v)); b.classList.toggle('on', v); };
+    sw(d.querySelector('[data-st="hide"]'), on);
+    sw(d.querySelector('[data-st="hide-rec"]'), onRec);
+    d.querySelector('.st-hide-rec-fine').textContent = onRec
+      ? 'On: after Stop, each recording is read and its sensitive text drawn over, for as long as it shows, before anything gets it (it takes a moment). One whose text can’t be read isn’t kept.'
+      : 'Off: press Hide sensitive text (S) in the recording editor when you want it.';
+    d.querySelectorAll('[data-st="hide-kind"]').forEach(b => sw(b, !off.includes(b.dataset.kind)));
+    d.querySelector('.st-hide-fine').textContent = on
+      ? 'On: each capture is read first, and opens (or is copied) with its sensitive text covered and locked: a padlock marks each box, and they can’t be moved, deleted or undone. One whose text can’t be read isn’t kept.'
+      : 'Off: press Hide sensitive text (S) in the editor when you want it.';
+    const looking = KINDS.length - KINDS.filter(k => off.includes(k.kind)).length;
+    const sec = d.querySelector('[data-sec="hide"]');
+    const when = on && onRec ? 'On every capture and recording' : on ? 'On every capture' : onRec ? 'On every recording' : 'With the editor’s button';
+    const mine = hideOwn().filter(o => compileOwn(o.pattern).re && !off.includes(ownKind(o.name))).length;
+    sec.querySelector('.st-sum').textContent = `${when} · ${looking} of ${KINDS.length} kinds${mine ? ` and ${mine} of your own` : ''}`;
+    this.#refreshOwn();
+    sec.querySelector('.st-peek').innerHTML = `<span class="chip ${on || onRec ? 'on' : ''}">${icon('redact', 2)}</span>`;
+  }
+
+  /** Your own patterns' cards, made again from the list (one added or removed, or the dialog opened). */
+  #renderOwn() {
+    const list = this.dlg.querySelector('.st-own-list');
+    list.innerHTML = hideOwn().map((o, i) => `
+      <div class="st-row st-own" data-i="${i}">
+        <div class="st-own-top">
+          <input class="st-own-name" value="${esc(o.name)}" maxlength="60" spellcheck="false" autocomplete="off" aria-label="Name" placeholder="Name" title="Its name, as what was covered shows it">
+          <button type="button" class="st-switch" role="switch" aria-label="Look for ${esc(o.name)}" title="Look for it"><i></i></button>
+          <button type="button" class="st-clear st-own-x" aria-label="Remove this pattern" title="Remove this pattern">${icon('close')}</button>
+        </div>
+        <input class="st-own-field st-own-pattern" value="${esc(o.pattern)}" maxlength="400" spellcheck="false" autocomplete="off" aria-label="Regular expression" placeholder="A regular expression, e.g. \bEMP-[0-9]{6}\b">
+        <span class="st-own-status"></span>
+      </div>`).join('') || `
+      <div class="st-row st-own-none"><div class="st-label"><b>No patterns of your own yet</b>
+        <span class="st-fine">Add one for anything else to cover, such as an employee ID or a project code.</span></div></div>`;
+    this.#refreshOwn();
+  }
+
+  /** Each card's switch and status line, and what the line to try would have covered. */
+  #refreshOwn() {
+    const d = this.dlg, own = hideOwn(), off = hideOff();
+    d.querySelectorAll('.st-own').forEach(card => {
+      const o = own[+card.dataset.i];
+      if (!o) return;
+      const { re, why } = compileOwn(o.pattern), on = !off.includes(ownKind(o.name));
+      const sw = card.querySelector('.st-switch');
+      sw.setAttribute('aria-checked', String(on)); sw.classList.toggle('on', on);
+      const [kind, text] = !o.pattern.trim() ? ['off', 'Not used until it has a regular expression']
+        : !re ? ['bad', `Not used: ${why}`] : on ? ['ok', 'Looking for it'] : ['off', 'Off: not looked for'];
+      card.dataset.kind = kind;
+      card.querySelector('.st-own-status').innerHTML = `${kind === 'ok' ? icon('check', 2.2) : `<i class="st-own-dot ${kind}"></i>`}<span>${esc(text)}</span>`;
+    });
+    const line = d.querySelector('.st-own-try').value;
+    let said = '';
+    if (line.trim()) {
+      const found = findSensitive([wordsOf(line)], off, own);
+      said = found.length ? 'Would cover ' + found.map(f => `“${f.text}” (${what(f.kind)})`).join(', ') : 'Nothing in that line would be covered.';
+    }
+    d.querySelector('.st-own-tried').textContent = said;
   }
 
   #refreshRecording() {

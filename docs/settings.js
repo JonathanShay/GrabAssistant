@@ -7,6 +7,10 @@ export const MIC_KEY = 'grab-assistant-mic';
 export const HALF_KEY = 'grab-assistant-half-size';
 export const WAIT_KEY = 'grab-assistant-wait-for-start';
 export const FX_KEY = 'grab-assistant-sound-effects';
+export const HIDE_KEY = 'grab-assistant-hide-on-capture';   // Hide sensitive text on every capture
+export const HIDE_OFF_KEY = 'grab-assistant-hide-off';       // the kinds it passes over (JSON list)
+export const HIDE_REC_KEY = 'grab-assistant-hide-on-recording';   // … and on every recording (after Stop)
+export const HIDE_OWN_KEY = 'grab-assistant-hide-own';       // your own patterns (JSON list of { name, pattern })
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -74,6 +78,35 @@ export const setWaitForStart = on => { localStorage.setItem(WAIT_KEY, on ? '1' :
 export const soundEffects = () => localStorage.getItem(FX_KEY) === '1';
 export const setSoundEffects = on => { localStorage.setItem(FX_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
 
+// Hide sensitive text (sensitive.js): on every capture (off unless switched on), and the kinds it passes over (every
+// kind is looked for unless switched off; the editor's button follows them too). As the desktop apps' Settings.
+export const hideOnCapture = () => localStorage.getItem(HIDE_KEY) === '1';
+export const setHideOnCapture = on => { localStorage.setItem(HIDE_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+/** On every recording: after Stop, the recording is read and what it finds covered, locked (sensitivevideo.js). */
+export const hideOnRecording = () => localStorage.getItem(HIDE_REC_KEY) === '1';
+export const setHideOnRecording = on => { localStorage.setItem(HIDE_REC_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+export const hideOff = () => { try { const v = JSON.parse(localStorage.getItem(HIDE_OFF_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+/** Your own patterns (Settings ▸ Hide sensitive text): [{ name, pattern }], looked for after the built-in kinds. Pass
+ *  them to findSensitive (a worker can't read them from here). */
+export const hideOwn = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(HIDE_OWN_KEY) || '[]');
+    return Array.isArray(v) ? v.filter(o => o && typeof o.name === 'string' && o.name.trim()).map(o => ({ name: o.name, pattern: typeof o.pattern === 'string' ? o.pattern : '' })) : [];
+  } catch { return []; }
+};
+/** Keeps `list` as your own patterns; `off`, when given, as the kinds switched off too (a rename keeps its switch). */
+export function setHideOwn(list, off) {
+  localStorage.setItem(HIDE_OWN_KEY, JSON.stringify(list.map(o => ({ name: o.name, pattern: o.pattern }))));
+  if (off) localStorage.setItem(HIDE_OFF_KEY, JSON.stringify(off));
+  for (const f of listeners) f(settings);
+}
+export function setHideKind(kind, on) {
+  const off = new Set(hideOff());
+  if (on) off.delete(kind); else off.add(kind);
+  localStorage.setItem(HIDE_OFF_KEY, JSON.stringify([...off]));
+  for (const f of listeners) f(settings);
+}
+
 // ------------------------------------------------------------------ starred captures (History's star)
 // Kept apart from the settings (Reset to defaults leaves them), by where the file is in the save folder:
 // "Grab Assistant ….png", or "Recordings/Grab Assistant ….mp4". A starred one is never deleted for being old.
@@ -97,6 +130,9 @@ export function resetToDefaults() {
   localStorage.setItem(MIC_KEY, '0');
   localStorage.setItem(HALF_KEY, '0');
   localStorage.setItem(FX_KEY, '0');
+  localStorage.setItem(HIDE_KEY, '0');
+  localStorage.setItem(HIDE_REC_KEY, '0');
+  localStorage.removeItem(HIDE_OFF_KEY);
   update(defaults());
 }
 

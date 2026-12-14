@@ -1,22 +1,22 @@
 {
   "windows": {
-    "version": "1.2.5",
-    "name": "You Didn't Wait for Me?",
-    "date": "2026-12-10",
+    "version": "1.3.0",
+    "name": "Wear This Blindfold",
+    "date": "2026-12-14",
     "notes": [
-      "Wait for Start – choose the area to record, set everything up, then press Start (or the record shortcut again). No more racing the 3, 2, 1.",
-      "Your choice – rather it started at once? Switch off Wait for Start before recording (Settings in the tray menu)."
+      "Hide sensitive text – email addresses, phone, card and ID numbers, IP addresses, keys and tokens covered with solid boxes: press S in the editor, or switch on Hide sensitive text on every capture and every recording (Settings in the tray menu). Nothing is kept uncovered.",
+      "Your own patterns – tell it what else to hide, such as account numbers or ticket IDs (Settings ▸ Hide sensitive text ▸ Your own patterns…)."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.2.5",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.3.0",
     "full": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.5/GrabAssistant.exe",
-      "sha256": "05FCB12056E9E2D5E6C3BA67827EA72FC9B2F1D560E68BA451DA6F2F2322DDA6",
-      "size": 72293329
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.0/GrabAssistant.exe",
+      "sha256": "4098AA2D4DF3E8161D61D1E0B5B42372B9EF9192CF341704BFC7E8D3AEFCBD78",
+      "size": 72470575
     },
     "lite": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.2.5/GrabAssistant-lite.exe",
-      "sha256": "FD60BBA52C99DBB2A74B0F67146BEA6E63BD987D1F5A46B12C01D8029E319573",
-      "size": 1721497
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.0/GrabAssistant-lite.exe",
+      "sha256": "BC432AA1AF93FA6E3CBEA2343B14BCCC02D48FAAD776B05CBE6E65747917A288",
+      "size": 2196633
     }
   },
   "mac": {

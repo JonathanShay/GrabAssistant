@@ -20,8 +20,8 @@ export function cancelCountdown() { active?.cancel(); }
 export function countdown(seconds = 3, { track } = {}) {
   active?.cancel();
   return new Promise(resolve => {
-    document.body.insertAdjacentHTML('beforeend', `
-      <div class="cd" role="alertdialog" aria-label="Recording starts in ${seconds}">
+    // (from its first tag: text before it would be left in the page after each countdown)
+    document.body.insertAdjacentHTML('beforeend', `<div class="cd" role="alertdialog" aria-label="Recording starts in ${seconds}">
         <div class="cd-box">
           <span class="cd-label">Recording starts in…</span>
           <span class="cd-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="cd-g" x1="0" y1="0" x2="1" y2="1">
