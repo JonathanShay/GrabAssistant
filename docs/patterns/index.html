@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patterns: how Grab Assistant finds sensitive text</title>
+<meta name="description" content="What regular expressions are, in plain words, how Grab Assistant uses them with text recognition to cover sensitive text, what it can't promise, and how to add a pattern of your own.">
+<link rel="icon" href="../grab-assistant-icon.png">
+<style>
+:root {
+  --ink: #e8eaf3; --dim: #a3a8bd; --faint: #6f7590; --line: #23263a; --bg: #0b0c14; --card: #12141f; --code: #0f1120;
+  --a: #4f6bff; --b: #a855f7; --grad: linear-gradient(100deg, var(--a), var(--b)); --ok: #34d399; --warm: #ff9a62; --warn: #fbbf24;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "SF Pro Text", sans-serif;
+  --mono: "Cascadia Code", "SF Mono", ui-monospace, Consolas, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.7 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: #8fa2ff; }
+code { font-family: var(--mono); font-size: .86em; background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+nav.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+nav.top .in { max-width: 1100px; margin: 0 auto; padding: 0 28px; height: 60px; display: flex; align-items: center; gap: 14px; }
+nav.top a.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 700; }
+nav.top .tag { font: 600 11.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+nav.top .right { margin-left: auto; display: flex; gap: 18px; font-size: 14px; }
+nav.top .right a { color: var(--dim); text-decoration: none; } nav.top .right a:hover { color: var(--ink); }
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 28px; }
+header.hero { padding: 72px 0 28px; }
+.eyebrow { font: 600 12.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--warm); margin: 0 0 16px; }
+h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.06; letter-spacing: -.03em; margin: 0 0 18px; }
+h1 .g { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lede { font-size: 19.5px; color: var(--dim); margin: 0; }
+.notice { margin: 30px 0 8px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 8%, var(--card)); border-radius: 14px; padding: 18px 22px; }
+.notice h2 { font-size: 17px; margin: 0 0 6px; color: var(--warn); letter-spacing: 0; }
+.notice h2::before { content: none; }
+.notice p { margin: 0 0 8px; } .notice p:last-child { margin: 0; }
+main section { padding: 40px 0 8px; border-top: 1px solid var(--line); margin-top: 32px; }
+h2 { font-size: 30px; letter-spacing: -.02em; line-height: 1.15; margin: 0 0 14px; }
+h3 { font-size: 19px; margin: 28px 0 8px; letter-spacing: -.01em; }
+p { margin: 0 0 14px; }
+ul, ol { margin: 0 0 16px; padding-left: 22px; } li { margin: 5px 0; } li::marker { color: var(--a); }
+table { width: 100%; border-collapse: collapse; font-size: 15.5px; margin: 8px 0 22px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font: 600 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); background: #0e101a; }
+tr:last-child td { border-bottom: 0; }
+td:first-child { white-space: nowrap; }
+.tablewrap { overflow-x: auto; }
+.pipe { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 24px; counter-reset: p; }
+.pipe .st { flex: 1 1 150px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; line-height: 1.5; }
+.pipe .st b { display: block; font: 600 11.5px var(--mono); color: var(--warm); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+.pipe .st b::before { counter-increment: p; content: counter(p) " › "; color: var(--faint); }
+.shape { font: 15px/1.5 var(--mono); background: var(--code); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 8px 0 22px; overflow-x: auto; }
+.shape .part { display: inline-block; text-align: center; margin-right: 10px; vertical-align: top; }
+.shape .part span { display: block; padding: 4px 10px; border-radius: 8px; background: #1a1d33; color: #cdd3ec; font-size: 18px; }
+.shape .part small { display: block; margin-top: 6px; font: 12.5px/1.35 var(--font); color: var(--dim); max-width: 150px; }
+.steps { counter-reset: s; list-style: none; padding: 0; }
+.steps > li { counter-increment: s; position: relative; padding: 0 0 6px 46px; margin: 0 0 14px; }
+.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--grad); color: #fff; font: 700 14px/30px var(--font); text-align: center; }
+figure { margin: 10px 0 26px; }
+figure img { width: 100%; max-width: 620px; height: auto; border-radius: 12px; display: block; }
+figcaption { font-size: 14px; color: var(--faint); margin-top: 8px; }
+details.alt { margin: -14px 0 24px; } details.alt summary { cursor: pointer; color: var(--dim); font-size: 14.5px; }
+.tester { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 10px 0 24px; }
+.tester label { display: block; font: 600 11.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 0 0 6px; }
+.tester input { width: 100%; font: 15px var(--mono); color: var(--ink); background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; outline: none; }
+.tester input:focus { border-color: var(--a); }
+.tester .out { font-size: 15px; min-height: 1.7em; }
+.tester .out .line { font-family: var(--mono); font-size: 14.5px; background: var(--code); border-radius: 8px; padding: 8px 10px; margin-top: 6px; overflow-x: auto; white-space: pre; }
+.tester mark { background: #0b0c14; color: #0b0c14; border-radius: 3px; padding: 1px 2px; outline: 2px solid var(--warm); }
+.tester .bad { color: #ff8a8a; }
+footer { border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; margin-top: 60px; }
+footer .in { max-width: 1100px; margin: 0 auto; padding: 28px; display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; }
+@media (max-width: 700px) { nav.top .right { display: none; } .wrap { padding: 0 18px; } code { white-space: normal; overflow-wrap: anywhere; } td:first-child { white-space: normal; } }
+</style>
+</head>
+<body>
+<nav class="top"><div class="in">
+  <a class="brand" href="https://grabass.app/"><img src="../grab-assistant-icon.png" alt="" width="26" height="26" data-ga-icon>Grab Assistant</a>
+  <span class="tag">Patterns</span>
+  <div class="right"><a href="https://windows.grabass.app/">Windows</a><a href="https://mac.grabass.app/">Mac</a><a href="https://web.grabass.app/">Browser</a></div>
+</div></nav>
+
+<div class="wrap">
+<header class="hero">
+  <p class="eyebrow">Hide Sensitive Text, explained</p>
+  <h1>How Grab Assistant spots <span class="g">what to cover</span></h1>
+  <p class="lede">Before you share a screenshot, Grab Assistant can cover email addresses, card numbers, keys and other
+  private details with solid boxes. This page explains how it finds them, in plain words, what it can't promise, and how
+  to teach it something new.</p>
+
+  <div class="notice" role="note">
+    <h2>Please read this first: it helps, but it can't guarantee</h2>
+    <p>Hide Sensitive Text works in two steps: it <strong>reads the text in your picture</strong> with text recognition
+    (often called OCR, optical character recognition), then <strong>looks for text that matches known patterns</strong>.
+    Both steps can get things wrong. Text can be misread or missed, and anything that doesn't fit a pattern won't be
+    found.</p>
+    <p><strong>It does not guarantee that every piece of sensitive information is covered.</strong> Always look over a
+    picture or recording yourself before you share it.</p>
+  </div>
+</header>
+
+<main>
+<section id="what">
+<h2>What is a regular expression?</h2>
+<p>A <strong>regular expression</strong> (often shortened to "regex") is a way of describing the <em>shape</em> of a
+piece of text, rather than the exact text itself.</p>
+<p>Think about how you'd describe a US Social Security number to someone: "three digits, a dash, two digits, a dash,
+then four digits." You haven't said <em>which</em> digits, just what the number looks like. Anyone who hears that can
+spot one on a page, even one they've never seen before.</p>
+<p>A regular expression is that same description, written in a short code that a computer can follow. The description
+above becomes:</p>
+<div class="shape" aria-label="The pattern [0-9]{3}-[0-9]{2}-[0-9]{4}, piece by piece">
+  <span class="part"><span>[0-9]{3}</span><small>three digits</small></span><span class="part"><span>-</span><small>a dash</small></span><span class="part"><span>[0-9]{2}</span><small>two digits</small></span><span class="part"><span>-</span><small>a dash</small></span><span class="part"><span>[0-9]{4}</span><small>four digits</small></span>
+</div>
+<p>It looks cryptic at first, but most patterns use only a handful of pieces:</p>
+<div class="tablewrap"><table>
+<tr><th>Piece</th><th>Means</th><th>Example</th></tr>
+<tr><td><code>EMP</code></td><td>Ordinary letters, digits and dashes mean just themselves</td><td><code>EMP-</code> finds "EMP-"</td></tr>
+<tr><td><code>[0-9]</code></td><td>Any one digit</td><td>"4" or "7"</td></tr>
+<tr><td><code>[A-Z]</code></td><td>Any one capital letter (<code>[a-z]</code> for small letters)</td><td>"Q"</td></tr>
+<tr><td><code>{6}</code></td><td>Exactly six of whatever comes just before it (<code>{2,4}</code>: two to four)</td><td><code>[0-9]{6}</code> finds "204816"</td></tr>
+<tr><td><code>?</code></td><td>The thing just before it is optional</td><td><code>-?</code>: a dash, or no dash</td></tr>
+<tr><td><code>\b</code></td><td>A word's edge, so the pattern doesn't match in the middle of a longer word or number</td><td><code>\bEMP</code> won't match inside "TEMP"</td></tr>
+<tr><td><code>(?i)</code></td><td>At the very start: ignore capitals and small letters</td><td><code>(?i)emp</code> finds "EMP" and "emp"</td></tr>
+</table></div>
+<p>A few characters have special meanings: <code>. * + ? ( ) [ ] { } \ | ^ $</code>. To find one of them as an
+ordinary character, put a backslash in front of it: <code>\.</code> finds an actual full stop.</p>
+</section>
+
+<section id="how">
+<h2>How Grab Assistant uses them</h2>
+<p>When you press <strong>Hide sensitive text</strong> in the editor (or <strong>S</strong>), or have it switched on for
+every capture or recording, this is what happens:</p>
+<div class="pipe">
+  <div class="st"><b>Read</b>Text recognition reads the words in the picture, line by line, on your own device. Nothing is uploaded.</div>
+  <div class="st"><b>Match</b>Each line is checked against the patterns: the built-in ones first, then your own.</div>
+  <div class="st"><b>Check</b>Some kinds get an extra test. A card number must pass the check that real card numbers pass, for example.</div>
+  <div class="st"><b>Cover</b>Each match gets a solid box over it, and Grab Assistant tells you what it covered.</div>
+</div>
+<p>The text is read by the reader built into your system: Windows' own text recognition on a PC, Apple's Vision on a
+Mac, and in the browser a reader called Tesseract that runs inside the page. In every case your pictures stay on your
+device.</p>
+<p>The boxes are <strong>solid on purpose</strong>: pixelated or blurred text can sometimes be read back, solid boxes
+can't. In a recording, each thing found stays covered for as long as it's on screen.</p>
+
+<h3>What's built in</h3>
+<p>Grab Assistant already has patterns for these, and each can be switched off in Settings:</p>
+<ul>
+  <li>Email addresses</li>
+  <li>Phone numbers, US and international</li>
+  <li>Card numbers (checked with the same test card networks use, so most random 16-digit numbers aren't covered)</li>
+  <li>Bank account numbers in IBAN form (their check digits are tested too)</li>
+  <li>US Social Security numbers</li>
+  <li>IP addresses</li>
+  <li>Keys and tokens from common services: AWS, GitHub, Slack, Stripe, Google, and others of the same form, plus "Bearer" sign-in tokens</li>
+</ul>
+<p>Anything else particular to your work, such as employee IDs, customer numbers or ticket references, needs a
+<a href="#add">pattern of your own</a>.</p>
+</section>
+
+<section id="limits">
+<h2>What it can't promise</h2>
+<p>Because the whole thing rests on reading text from pixels and then matching shapes, there are things it will miss.
+These are the most common:</p>
+<ul>
+  <li><strong>Text it can't read well:</strong> very small, faint, blurry or low-contrast text, unusual or decorative
+    fonts, handwriting, and text that's rotated, curved or partly hidden behind something.</li>
+  <li><strong>Misread characters:</strong> the reader can confuse look-alikes such as <code>0</code> and <code>O</code>,
+    <code>1</code>, <code>l</code> and <code>I</code>, or <code>5</code> and <code>S</code>. One wrong character can be
+    enough for a pattern not to match. Grab Assistant allows for a few common misreadings, but not all of them.</li>
+  <li><strong>Text split across lines:</strong> each line is checked on its own, so a number that wraps onto a second
+    line may not be found.</li>
+  <li><strong>Things that have no fixed shape:</strong> people's names, street addresses, medical details and other
+    free-form text can't be described by a pattern, so they aren't covered.</li>
+  <li><strong>Things you haven't described:</strong> a pattern only finds what fits it exactly. A customer number
+    written slightly differently from the pattern won't be found.</li>
+  <li><strong>Pictures within pictures:</strong> text inside a photo, a chart or a tiny thumbnail is often too small or
+    too distorted to read.</li>
+</ul>
+<p>So treat Hide Sensitive Text as a helpful <strong>first pass</strong>, not a guarantee. Before you share, look the
+picture over. If something was missed, crop it out, or cover it yourself and look again. Each box Grab Assistant adds
+is an ordinary mark: you can move or resize it if it doesn't quite cover the text.</p>
+</section>
+
+<section id="add">
+<h2>Add a pattern of your own</h2>
+<p>Let's add one that isn't built in. Say your help desk uses ticket numbers like <strong>INC0012345</strong>: the
+letters INC followed by seven digits. You'd rather they didn't appear in screenshots you send outside the company.</p>
+<h3>1. Describe the shape</h3>
+<p>In words: "the letters INC, then exactly seven digits, as a word on its own." As a pattern:</p>
+<div class="shape" aria-label="The pattern \bINC[0-9]{7}\b, piece by piece">
+  <span class="part"><span>\b</span><small>start of a word</small></span><span class="part"><span>INC</span><small>the letters INC</small></span><span class="part"><span>[0-9]{7}</span><small>exactly seven digits</small></span><span class="part"><span>\b</span><small>end of a word</small></span>
+</div>
+<p>So the whole pattern is <code>\bINC[0-9]{7}\b</code>.</p>
+
+<h3>2. Add it to Grab Assistant</h3>
+<ol class="steps">
+  <li>Open <strong>Settings → Hide sensitive text → Your own patterns…</strong>: from the tray icon on Windows, the
+    menu-bar icon on a Mac (where it's <strong>Your Own Patterns…</strong>), or Settings in the browser version.</li>
+  <li>Click <strong>Add a pattern</strong>.</li>
+  <li>Under <strong>Name</strong>, type <code>Ticket number</code>. This is what the menu, and the note of what was
+    covered, will call it.</li>
+  <li>Under <strong>Pattern</strong>, type <code>\bINC[0-9]{7}\b</code>.</li>
+  <li>In <strong>Try a line</strong>, type a line like the ones you see at work, such as
+    <code>See INC0012345 for the details</code>. Grab Assistant shows what it would cover:
+    <strong>INC0012345</strong>. If it says <strong>Nothing in that line would be covered</strong>, the pattern doesn't
+    fit; adjust it and try again.</li>
+  <li>Click <strong>Done</strong>. From now on ticket numbers are covered along with everything else, in captures and
+    recordings, and your pattern has its own switch in the menu beside the built-in kinds.</li>
+</ol>
+<figure>
+  <img src="../article/grab-assistant-own-patterns-1.3.1.png" alt="The Your own patterns window on Windows: patterns named Employee ID, Project code and Badge, each with a switch, and a Try a line box below showing what a line would have covered" loading="lazy">
+  <figcaption>The Your own patterns window on Windows, with three example patterns.</figcaption>
+</figure>
+<details class="alt"><summary>Show the Mac version</summary>
+<figure><img src="../article/grab-assistant-mac-own-patterns-1.3.1.png" alt="The Your Own Patterns window on a Mac: patterns named Employee ID, Project code and Badge, each with a switch, and a Try a line box below showing what a line would have covered" loading="lazy"></figure>
+</details>
+
+<h3>3. Test it both ways</h3>
+<p>Check that it finds what it should <em>and</em> leaves alone what it shouldn't. Try the box below; it works the same
+way as <strong>Try a line</strong> in the app:</p>
+<div class="tester">
+  <label for="pat">Pattern</label>
+  <input id="pat" value="\bINC[0-9]{7}\b" spellcheck="false" autocomplete="off">
+  <label for="line">Try a line</label>
+  <input id="line" value="See INC0012345 for the details, not INC12345 or PINC00123456" spellcheck="false" autocomplete="off">
+  <div class="out" id="out" aria-live="polite"></div>
+</div>
+<p>In the example line, <strong>INC12345</strong> isn't covered because it has only five digits, and
+<strong>PINC00123456</strong> isn't covered because the <code>\b</code> at each end means the ticket number has to be a
+word on its own.</p>
+
+<h3>Making it a little more forgiving</h3>
+<ul>
+  <li>If people sometimes write it in small letters, start the pattern with <code>(?i)</code>:
+    <code>(?i)\bINC[0-9]{7}\b</code> finds "inc0012345" too.</li>
+  <li>If some are written with a dash, make the dash optional with <code>-?</code>: <code>\bINC-?[0-9]{7}\b</code>
+    finds both "INC0012345" and "INC-0012345".</li>
+  <li>If the number of digits varies, give a range: <code>[0-9]{6,8}</code> means six to eight digits.</li>
+</ul>
+<p>Keep patterns as specific as you can. A pattern that's too loose, such as "any seven digits", will cover phone
+extensions, prices and order numbers you meant to show.</p>
+<p>For help building a trickier one, the <strong>Need help with regex?</strong> link in the window opens
+<a href="https://regex101.com/">regex101.com</a>, a free site where you can build and test a pattern piece by piece.</p>
+</section>
+
+<section id="more">
+<h2>A few more ideas</h2>
+<p>Patterns people often add. Change the letters and numbers to fit the way yours are written:</p>
+<div class="tablewrap"><table>
+<tr><th>For</th><th>Pattern</th><th>Finds</th></tr>
+<tr><td>Employee ID</td><td><code>\bEMP-[0-9]{6}\b</code></td><td>EMP-204816</td></tr>
+<tr><td>Customer number</td><td><code>\bCUST-[0-9]{4}-[0-9]{4}\b</code></td><td>CUST-0042-7781</td></tr>
+<tr><td>Project code</td><td><code>(?i)\bPROJ-[a-z]{3}[0-9]{2}\b</code></td><td>PROJ-abc12, proj-XYZ34</td></tr>
+<tr><td>Order number</td><td><code>\bORD[0-9]{8}\b</code></td><td>ORD20261215</td></tr>
+<tr><td>UK postcode</td><td><code>\b[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}\b</code></td><td>SW1A 1AA, M1 1AE</td></tr>
+<tr><td>Internal server names</td><td><code>\b[a-z0-9-]+\.corp\.example\.com\b</code></td><td>build-07.corp.example.com</td></tr>
+</table></div>
+<p>Whatever you add, the same caution applies: it can only cover text it can read and that matches the pattern
+exactly. Look before you share.</p>
+</section>
+</main>
+</div>
+
+<footer><div class="in">
+  <span>Grab Assistant · how Hide Sensitive Text finds what to cover</span>
+  <span><a href="https://grabass.app/">Browser</a> · <a href="https://windows.grabass.app/">Windows</a> · <a href="https://mac.grabass.app/">Mac</a> · <a href="../spec/">Technical specification</a></span>
+</div></footer>
+
+<script>
+// The page's own Try a line: the browser's regular expressions, read as the browser version of Grab Assistant reads
+// yours (a (?i) at the start means ignore case). The apps on Windows and the Mac read patterns in nearly the same way.
+const pat = document.getElementById('pat'), line = document.getElementById('line'), out = document.getElementById('out');
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function update() {
+  const text = line.value;
+  let src = pat.value, flags = 'g';
+  if (!src.trim()) { out.innerHTML = '<span class="bad">Type a pattern to try it.</span>'; return; }
+  if (src.startsWith('(?i)')) { src = src.slice(4); flags += 'i'; }
+  let re;
+  try { re = new RegExp(src, flags); } catch { out.innerHTML = '<span class="bad">That isn’t a pattern this browser can read: check the brackets and backslashes.</span>'; return; }
+  const found = [...text.matchAll(re)].filter(m => m[0].length > 0);
+  if (!found.length) { out.innerHTML = 'Nothing in that line would be covered.'; return; }
+  let html = '', at = 0;
+  for (const m of found) { html += esc(text.slice(at, m.index)) + '<mark>' + esc(m[0]) + '</mark>'; at = m.index + m[0].length; }
+  html += esc(text.slice(at));
+  out.innerHTML = 'Would cover ' + found.map(m => '<strong>' + esc(m[0]) + '</strong>').join(', ') +
+    '<div class="line" aria-label="The line, with what would be covered blacked out">' + html + '</div>';
+}
+pat.addEventListener('input', update); line.addEventListener('input', update); update();
+</script>
+<script src="https://grabass.app/iconmotion.js" defer></script>
+</body>
+</html>
