@@ -198,5 +198,31 @@ export async function readLines(picture, { keep = false, upscale = true } = {}) 
   }
 }
 
+/**
+ * readLines for a tall picture (a scrolling capture): read in strips `strip` px tall, each overlapping the next by
+ * `overlap` (more than a line), and each line kept from the one strip its middle is nearest the middle of. onProgress(0…1)
+ * after each strip. A picture not much taller than a strip is read in one go.
+ */
+export async function readLinesInStrips(picture, { strip = 1200, overlap = 120, onProgress } = {}) {
+  const W = picture.width, H = picture.height;
+  if (H <= strip * 1.5) { onProgress?.(0); const lines = await readLines(picture); onProgress?.(1); return lines; }
+  const step = strip - overlap, n = Math.ceil((H - overlap) / step), out = [];
+  for (let i = 0; i < n; i++) {
+    const y0 = i * step, y1 = Math.min(H, y0 + strip), last = i === n - 1 || y1 >= H;
+    const c = new OffscreenCanvas(W, y1 - y0);
+    c.getContext('2d').drawImage(picture, 0, y0, W, y1 - y0, 0, 0, W, y1 - y0);
+    const lines = await readLines(c, { keep: !last });
+    const lo = i ? y0 + overlap / 2 : 0, hi = last ? H : y1 - overlap / 2;
+    for (const line of lines) {
+      const top = Math.min(...line.words.map(w => w.y)), bottom = Math.max(...line.words.map(w => w.y + w.h));
+      const mid = y0 + (top + bottom) / 2;
+      if (mid >= lo && mid < hi) out.push({ words: line.words.map(w => ({ ...w, y: w.y + y0 })) });
+    }
+    onProgress?.((i + 1) / n);
+    if (last) break;
+  }
+  return out;
+}
+
 /** For the tests: read one picture now, without the queue. */
 export async function testRead(e) { return read(await reader(), e); }

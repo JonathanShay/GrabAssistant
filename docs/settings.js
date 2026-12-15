@@ -18,6 +18,7 @@ export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.user
 export const SHORTCUTS = [
   { id: 'capture', name: 'Capture', ready: 'Ready', def: { ctrl: true, alt: true, code: 'KeyS' } },
   { id: 'copy', name: 'Copy to clipboard', ready: 'Ready – copies straight to the clipboard, no editor', def: { ctrl: true, alt: true, shift: true, code: 'KeyS' } },
+  { id: 'scroll', name: 'Capture scrolling area', ready: 'Ready – captures all of an area as you scroll it', def: { ctrl: true, alt: true, shift: true, code: 'KeyC' } },
   { id: 'record', name: 'Record screen', ready: 'Ready – records a GIF, or an MP4 with narration', def: { ctrl: true, alt: true, code: 'KeyR' } },
   { id: 'sound', name: 'Record sound', ready: 'Ready – records the microphone alone, as an M4A', def: { ctrl: true, alt: true, shift: true, code: 'KeyR' } },
   { id: 'marker', name: 'Marker while recording', ready: 'Ready – tags the moment while a recording runs', def: { ctrl: true, alt: true, code: 'KeyM' } },

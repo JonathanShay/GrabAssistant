@@ -66,6 +66,7 @@ try {
   <p class="quip" aria-hidden="true"><span>Don’t get caught with your pants down.</span></p>
   <div class="start-actions">
     <button type="button" class="primary big" data-act="capture" data-icon="camera">Capture</button>
+    <button type="button" class="secondary big" data-act="scroll" data-icon="scroll" title="Capture all of something that scrolls: share it, choose the part that scrolls, then scroll it (Ctrl+Alt+Shift+C)">Scrolling</button>
     <button type="button" class="secondary big" data-act="record" data-icon="record" title="Record an area of the screen (Ctrl+Alt+R)">Record</button>
     <button type="button" class="secondary big" data-act="record-sound" data-icon="wave" title="Record the microphone alone: no screen, just sound (Ctrl+Alt+Shift+R)">Record sound</button>
   </div>
@@ -134,6 +135,23 @@ try {
     <p class="rec-note">Go ahead and switch to what you’re recording: this tab keeps recording in the background.
       Stop here, or with your browser’s <em>Stop sharing</em> button.</p>
     <p class="rec-note rec-note-sound">Just sound: nothing on screen is recorded. It keeps going while you use other tabs and apps, for up to an hour.</p>
+  </div>
+</section>
+
+<section class="scrolling" hidden>
+  <div class="rec-card">
+    <div class="rec-top"><span class="rec-dot" aria-hidden="true"></span><span class="scroll-title">Scrolling capture</span></div>
+    <div class="scroll-height">Starting…</div>
+    <div class="scroll-progress" aria-hidden="true"><i></i></div>
+    <div class="rec-warn scroll-warn" role="status" hidden></div>
+    <p class="scroll-how">Switch to what you shared and scroll down slowly, all the way. Then come back here and press <b>Done</b>.
+      Scrolling back up changes nothing.</p>
+    <div class="rec-actions">
+      <button type="button" class="secondary" data-act="scroll-cancel">Cancel</button>
+      <button type="button" class="primary" data-act="scroll-done" data-icon="check">Done</button>
+    </div>
+    <p class="rec-note">Done joins what you scrolled past into one tall picture, to mark up like any capture. Your browser’s
+      <em>Stop sharing</em> button does too.</p>
   </div>
 </section>
 

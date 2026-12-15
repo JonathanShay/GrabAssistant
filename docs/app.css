@@ -185,6 +185,21 @@ html.unbranded .title-size { margin-left: 0; }
 html.unbranded .start .logo, html.unbranded .start h1, html.unbranded .start .small { display: none; }
 html.unbranded .start .lede { font-size: 20px; color: var(--text); font-weight: 700; }
 
+/* ------------------------------------------------------------------ scrolling capture */
+.scrolling { height: 100%; display: grid; place-items: center; padding: 24px; }
+.scrolling .rec-dot { background: #4c8dff; box-shadow: none; animation: ready-breathe 2.2s ease-in-out infinite; }
+.scroll-title { font-size: 22px; font-weight: 800; }
+.scroll-height { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.5px; margin: 10px 0 4px; }
+.scroll-how { color: var(--dim); margin: 6px 0 4px; }
+/* After Done: what it's doing, with a bar (moving to and fro while how long isn't known), and nothing to press. */
+.scroll-progress { display: none; height: 6px; border-radius: calc(3px * var(--r)); background: var(--surface-hi); overflow: hidden; margin: 8px 24px 6px; position: relative; }
+.scroll-progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #4c8dff, #8b5cf6); transition: width .2s; }
+.scroll-progress.busy i { width: 35%; position: absolute; animation: scroll-busy 1.1s ease-in-out infinite alternate; }
+@keyframes scroll-busy { from { left: 0; } to { left: 65%; } }
+.scrolling.finishing .scroll-progress { display: block; }
+.scrolling.finishing .scroll-height { font-size: 20px; letter-spacing: 0; margin: 12px 0 2px; }
+.scrolling.finishing .scroll-how, .scrolling.finishing .rec-actions, .scrolling.finishing .rec-note { display: none; }
+
 /* ------------------------------------------------------------------ recording */
 .start-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 .select-hint .mic-chip {

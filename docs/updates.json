@@ -20,18 +20,18 @@
     }
   },
   "mac": {
-    "version": "1.3.0",
-    "name": "Wear This Blindfold",
+    "version": "1.3.1",
+    "name": "Take It All In",
     "date": "2026-12-14",
     "notes": [
-      "Hide Sensitive Text – email addresses, phone, card and ID numbers, IP addresses, keys and tokens covered with solid boxes: press S in the editor, or switch on Hide Sensitive Text on every capture and every recording (Settings in the menu). Nothing is kept uncovered.",
-      "Your own patterns – tell it what else to hide, such as account numbers or ticket IDs (Settings ▸ Hide Sensitive Text ▸ Your Own Patterns…)."
+      "Capture Scrolling Area – all of something that scrolls, as one tall picture: choose it in the menu (or press Control-Option-Shift-C), pick the part that scrolls, and it scrolls to the bottom for you (or you scroll). Done opens it in the editor.",
+      "Headers stay put – a page's fixed header and footer come once, and scrolling back up changes nothing."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.3.0",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.3.1",
     "dmg": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.3.0/GrabAssistant-1.3.0.dmg",
-      "sha256": "AADF587A796157BD6C337A2FE64F25BEB32A18FF97B89354590981C6E8EA72DD",
-      "size": 2919932
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.3.1/GrabAssistant-1.3.1.dmg",
+      "sha256": "9772A71F8C3A27D9D9CEFF3283DE9688CB0E054AC3040F1AFA3FA6F33B34021C",
+      "size": 3006898
     }
   }
 }

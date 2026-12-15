@@ -3,13 +3,14 @@
 import { Editor } from './editor.js';
 import { grabScreen, shareForRecording, selectArea, cropCanvas, canvasFromBlob } from './capture.js';
 import { startRecording, startSoundRecording, openMicrophone, canRecord, canRecordSound } from './recorder.js';
+import { startScrollCapture, canScrollCapture } from './scrollcapture.js';
 import { envelopeOf, placeholderEnvelope, drawWave } from './soundwave.js';
 import { VideoEditor, recordedStrips } from './videoeditor.js';
 import { videoToGif } from './videoexport.js';
 import { icon } from './icons.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
 import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn } from './settings.js';
-import { readLines } from './words.js';
+import { readLines, readLinesInStrips } from './words.js';
 import { findSensitive, shortSummary, coverAll } from './sensitive.js';
 import { coverRecording, coverThumbs, spansSummary } from './sensitivevideo.js';
 import { SettingsDialog } from './settingsdialog.js';
@@ -36,6 +37,7 @@ const start = document.querySelector('.start');
 const embedded = new URLSearchParams(location.search).has('embed') && window.parent !== window;
 const editorRoot = document.querySelector('.editor');
 const recPanel = document.querySelector('.recording');
+const scrollPanel = document.querySelector('.scrolling');
 const resultPanel = document.querySelector('.result');
 const veRoot = document.querySelector('.video-editor');
 const toastEl = document.querySelector('.toast');
@@ -72,7 +74,7 @@ const editor = new Editor(editorRoot, { onCopy: copy, onDownload: embedded ? sav
 /** Shows one of the page's views: the start page, the editor, a recording in progress, or a finished recording. */
 function showView(view) {
   if (view !== resultPanel) result?.stopSound?.();   // a sound recording playing in the result: stopped on leaving it
-  for (const v of [start, editorRoot, recPanel, resultPanel, veRoot]) v.hidden = v !== view;
+  for (const v of [start, editorRoot, recPanel, scrollPanel, resultPanel, veRoot]) v.hidden = v !== view;
   if (view !== historyRoot && historyPanel?.visible) historyRoot.hidden = true;
 }
 
@@ -179,19 +181,108 @@ async function capture() {
   const area = await selectArea(shot);
   if (!area) return;
   const whole = area.x === 0 && area.y === 0 && area.w === shot.width && area.h === shot.height;
-  const pic = whole ? shot : cropCanvas(shot, area);
+  await showCaptured(whole ? shot : cropCanvas(shot, area));
+}
+
+/** A new capture into the editor; with Hide sensitive text on every capture, read first. `onReading(share)`: a tall one
+ *  (a scrolling capture) is read in strips, and says how far along it is (the caller shows it). */
+async function showCaptured(pic, { onReading } = {}) {
   if (!hideOnCapture()) { show(pic); return; }
   // Hide sensitive text on every capture (Settings): read first, so it opens covered (locked) and nothing can be copied,
   // downloaded or saved from it before then. One that can't be read isn't kept.
-  toast('Reading the capture for sensitive text…');
+  if (!onReading) toast('Reading the capture for sensitive text…');
   let found;
-  try { found = findSensitive(await readLines(pic), hideOff(), hideOwn()); }
+  try { found = findSensitive(await (onReading ? readLinesInStrips(pic, { onProgress: onReading }) : readLines(pic)), hideOff(), hideOwn()); }
   catch (e) { toast(`The capture wasn’t kept: its text couldn’t be read to hide what’s sensitive (${e?.message || e})`, true); return; }
   show(pic);
   editor.coverFound(found, { auto: true });
 }
 
 document.querySelector('.start [data-act="capture"]').addEventListener('click', capture);
+
+// ------------------------------------------------------------------ capturing a scrolling area
+
+let scrolling = null;
+if (!canCapture || !canScrollCapture) {
+  const sb = document.querySelector('.start [data-act="scroll"]');
+  sb.disabled = true;
+  sb.title = 'This browser can’t capture a scrolling area. Grab Assistant does it in Chrome and Edge.';
+}
+
+/** Capture a scrolling area: share a window or screen, choose the part that scrolls, then scroll it while its frames are
+ *  joined into one tall picture (you scroll: a page can't scroll another app). Done, the shortcut again, or the browser's
+ *  Stop sharing opens it in the editor, as a capture. */
+async function scrollCapture() {
+  if (scrolling) { finishScrolling(); return; }
+  if (!canCapture || !canScrollCapture || recording || !mayReplace()) return;
+  let shared;
+  try {
+    shared = await shareForRecording();
+  } catch (e) {
+    toast(`Couldn’t share the screen: ${e.message}`, true);
+    return;
+  }
+  if (!shared) return;
+  const area = await selectArea(shared.still, { scroll: true });
+  if (!area || shared.stream.getVideoTracks()[0]?.readyState !== 'live') { for (const t of shared.stream.getTracks()) t.stop(); return; }
+  const heightText = scrollPanel.querySelector('.scroll-height'), warn = scrollPanel.querySelector('.scroll-warn');
+  heightText.textContent = 'Starting…';
+  warn.hidden = true;
+  showView(scrollPanel);
+  document.title = 'Scrolling capture';
+  document.body.dataset.gaBusy = '1';
+  scrolling = startScrollCapture({
+    stream: shared.stream, area,
+    onUpdate: st => {
+      heightText.textContent = `${st.height.toLocaleString()} px`;
+      warn.hidden = !(st.lost || st.full);
+      warn.textContent = st.full ? 'As long as it goes: press Done' : 'Lost its place: scroll back up a little';
+    },
+    onEnd: () => finishScrolling(),
+  });
+}
+
+async function finishScrolling(keep = true) {
+  if (!scrolling) return;
+  const s = scrolling;
+  scrolling = null;
+  if (!keep) { s.cancel(); endScrolling(); return; }
+  // Done can take a while (the joining, and with Hide sensitive text on every capture, reading it all): the card says
+  // what's happening, with a bar, until the editor opens.
+  const status = scrollPanel.querySelector('.scroll-height'), bar = scrollPanel.querySelector('.scroll-progress i');
+  const say = (text, share) => {
+    status.textContent = text;
+    bar.parentElement.classList.toggle('busy', share == null);
+    bar.style.width = share == null ? '' : `${Math.round(share * 100)}%`;
+    document.title = text;
+  };
+  scrollPanel.classList.add('finishing');
+  scrollPanel.querySelector('.scroll-warn').hidden = true;
+  say('Putting it together…', null);
+  await painted();
+  const pic = s.finish();
+  if (pic && hideOnCapture()) {
+    say('Reading it for sensitive text…', 0);
+    await painted();
+  }
+  if (pic) await showCaptured(pic, { onReading: share => say(`Reading it for sensitive text… ${Math.round(share * 100)}%`, share) });
+  endScrolling(!!pic && !editorRoot.hidden);
+}
+
+/** The card back as it was, and the start page unless the editor opened. */
+function endScrolling(opened = false) {
+  scrollPanel.classList.remove('finishing');
+  delete document.body.dataset.gaBusy;
+  document.title = pageTitle;
+  if (!opened) showView(start);
+}
+
+/** After the page has drawn what was just changed. */
+const painted = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+document.querySelector('.start [data-act="scroll"]').addEventListener('click', scrollCapture);
+scrollPanel.querySelector('[data-act="scroll-done"]').addEventListener('click', () => finishScrolling(true));
+scrollPanel.querySelector('[data-act="scroll-cancel"]').addEventListener('click', () => finishScrolling(false));
 
 /** The Copy to clipboard shortcut: capture, choose the area, and straight onto the clipboard, no editor. */
 async function captureToClipboard() {
@@ -951,6 +1042,8 @@ addEventListener('keydown', e => {
   e.preventDefault();
   e.stopImmediatePropagation();
   if (which === 'marker') { recording?.marker(); return; }
+  if (which === 'scroll') { scrollCapture(); return; }
+  if (scrolling) return;
   if (which === 'record' && readyAnswer) { readyAnswer(true); return; }   // waiting for Start: the shortcut starts
   if ((which === 'record' || which === 'sound') && countingDown()) { cancelCountdown(); return; }   // pressed again during 3, 2, 1: not after all
   if (which === 'history') { openHistory(); return; }

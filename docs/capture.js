@@ -93,11 +93,13 @@ export async function canvasFromBlob(blob) {
  * Enter, or null after Escape. With { record: true } it's the area to record, and (as on the desktop) a microphone
  * switch sits in the hint: on, an MP4 with narration; off, a silent GIF. Its choice comes back as the area's `mic`.
  */
-export function selectArea(picture, { record = false, mic = false } = {}) {
+export function selectArea(picture, { record = false, mic = false, scroll = false } = {}) {
   return new Promise(resolve => {
     const root = document.createElement('div');
     root.className = 'select-overlay';
-    root.innerHTML = record
+    root.innerHTML = scroll
+      ? `<canvas></canvas><div class="select-hint">Scrolling capture · <b>Drag</b> the part that scrolls · <b>Click</b> or <b>Enter</b> takes all of it · <b>Esc</b> cancels</div>`
+      : record
       ? `<canvas></canvas><div class="select-hint"><b>Drag</b> the area to record · <b>Click</b> or <b>Enter</b> records all of it · <b>Esc</b> cancels
          <button type="button" class="mic-chip" title="Microphone (M): on records an MP4 with your narration, off a silent GIF"></button></div>`
       : `<canvas></canvas><div class="select-hint"><b>Drag</b> the area to keep · <b>Click</b> or <b>Enter</b> keeps all of it · <b>Esc</b> cancels</div>`;
