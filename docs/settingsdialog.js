@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { canRecord } from './recorder.js';
 import {
   settings, update, onChange, SHORTCUTS, DELETE_CHOICES, SIZE_CHOICES, THEMES, shortcutStatus, chordOf, chordParts, keyName, isModifier,
-  mic, setMic, half, setHalf, waitForStart, setWaitForStart, soundEffects, setSoundEffects, resetToDefaults, applyTheme, isMac,
+  mic, setMic, half, setHalf, waitForStart, setWaitForStart, resetToDefaults, applyTheme, isMac,
   hideOnCapture, setHideOnCapture, hideOnRecording, setHideOnRecording, hideOff, setHideKind, hideOwn, setHideOwn,
 } from './settings.js';
 import { KINDS, ownKind, compileOwn, findSensitive, wordsOf, what } from './sensitive.js';
@@ -227,10 +227,6 @@ export class SettingsDialog {
         <div class="st-row">
           <div class="st-label"><b>Save edited copies at half size</b><span class="st-fine st-half-fine"></span></div>
           <button type="button" class="st-switch" role="switch" data-st="half" aria-label="Save edited copies at half size"><i></i></button>
-        </div>
-        <div class="st-row">
-          <div class="st-label"><b>Sound effects</b><span class="st-fine st-fx-fine"></span></div>
-          <button type="button" class="st-switch" role="switch" data-st="fx" aria-label="Sound effects"><i></i></button>
         </div>`;
     }
     if (id === 'hide') {
@@ -400,7 +396,6 @@ export class SettingsDialog {
     on('mic', () => setMic(!mic()));
     on('half', () => setHalf(!half()));
     on('wait', () => setWaitForStart(!waitForStart()));
-    on('fx', () => setSoundEffects(!soundEffects()));
 
     // hide sensitive text
     on('hide', () => setHideOnCapture(!hideOnCapture()));
@@ -669,11 +664,6 @@ export class SettingsDialog {
     d.querySelector('.st-half-fine').textContent = h
       ? 'On: a quarter of the pixels, a much smaller file to share.'
       : 'Off: edited copies keep the recording’s full size.';
-    const fx = soundEffects();
-    sw('fx', fx);
-    d.querySelector('.st-fx-fine').textContent = fx
-      ? 'On: Effects in the editor puts Hard Tune or Conference Call on a recording’s sound, heard as it plays and saved with it.'
-      : 'Off: the editor keeps it simple. Switch on for Hard Tune and Conference Call.';
     d.querySelector('[data-sec="recording"] .st-sum').textContent = `${m ? 'MP4 with narration' : 'Silent GIF'} · ${h ? 'half' : 'full'} size`;
     d.querySelector('[data-sec="recording"] .st-peek').innerHTML = `<span class="chip ${m ? 'on' : ''}">${icon('mic', 2)}</span>`;
   }

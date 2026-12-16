@@ -1,37 +1,37 @@
 {
   "windows": {
-    "version": "1.3.1",
-    "name": "Take It All In",
-    "date": "2026-12-14",
+    "version": "1.3.2",
+    "name": "Strip for the Camera",
+    "date": "2026-12-15",
     "notes": [
-      "Capture scrolling area – all of something that scrolls, as one tall picture: choose it in the tray menu (or press Ctrl+Alt+Shift+C), pick the part that scrolls, and it scrolls to the bottom for you. Done opens it in the editor.",
-      "Headers stay put – a page's fixed header and footer come once, and scrolling back up changes nothing."
+      "Copied as you capture – Capture opens the picture in the editor and puts it on the clipboard too, so you can paste it straight away. With Hide sensitive text on every capture, what's copied is covered.",
+      "Recordings join the strip – with One editor window on, a recording sits beside your captures; pick it to edit it in the same window."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.3.1",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.3.2",
     "full": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.1/GrabAssistant.exe",
-      "sha256": "3FEA4D6F120881EE11870BB6FE4132160ADC0D52B3D180E1DA89D5BD5F7E934B",
-      "size": 72492736
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.2/GrabAssistant.exe",
+      "sha256": "530530B785BA4A08D537CD44113B22906FF33C4819B9406421B3CB8EAF8F7D8A",
+      "size": 72425241
     },
     "lite": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.1/GrabAssistant-lite.exe",
-      "sha256": "1684D8F63F287954014165E3A1BC0B2B910054B1D05FCEC98F5364DF36E59983",
-      "size": 2253977
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.2/GrabAssistant-lite.exe",
+      "sha256": "5645B902BD06DEBD751A41572BF0C01A52C3DF9F0F99DAB4174D858D48128145",
+      "size": 2077849
     }
   },
   "mac": {
-    "version": "1.3.1",
-    "name": "Take It All In",
-    "date": "2026-12-14",
+    "version": "1.3.2",
+    "name": "Strip for the Camera",
+    "date": "2026-12-15",
     "notes": [
-      "Capture Scrolling Area – all of something that scrolls, as one tall picture: choose it in the menu (or press Control-Option-Shift-C), pick the part that scrolls, and it scrolls to the bottom for you (or you scroll). Done opens it in the editor.",
-      "Headers stay put – a page's fixed header and footer come once, and scrolling back up changes nothing."
+      "Copied as you capture – Capture opens the picture in the editor and puts it on the clipboard too, so you can paste it straight away. With Hide Sensitive Text on every capture, what's copied is covered.",
+      "Recordings join the strip – with One Editor Window on, a recording sits beside your captures; pick it to edit it in the same window."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.3.1",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.3.2",
     "dmg": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.3.1/GrabAssistant-1.3.1.dmg",
-      "sha256": "9772A71F8C3A27D9D9CEFF3283DE9688CB0E054AC3040F1AFA3FA6F33B34021C",
-      "size": 3006898
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.3.2/GrabAssistant-1.3.2.dmg",
+      "sha256": "A60DFD77F0BCB9435FA0E84A2FFA3A279B44B7A2EC1DBE761E3EBB4D87C29743",
+      "size": 3737366
     }
   }
 }

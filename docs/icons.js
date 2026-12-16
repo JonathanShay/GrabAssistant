@@ -46,8 +46,6 @@ const body = {
   wave: '<path d="M3.5 12h1M7 9v6M10.5 5.5v13M14 8v8M17.5 10v4M20.5 12h0"/>',
   // Loop: round and round (two arrows chasing each other)
   loop: '<path d="M17 3l3.5 3.5L17 10"/><path d="M3.5 12v-1a4.5 4.5 0 0 1 4.5-4.5h12.5"/><path d="M7 21l-3.5-3.5L7 14"/><path d="M20.5 12v1a4.5 4.5 0 0 1-4.5 4.5H3.5"/>',
-  // Sound effects: a knob, its pointer up and right, with its scale round it (as the desktop's, src/Icons.cs)
-  knob: '<circle cx="12" cy="12" r="5.5"/><path d="M12 12 14.8 8.6"/><path d="M5.28 18.72A9.5 9.5 0 1 1 18.72 18.72"/>',
   theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>',
   warn: '<path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4.5M12 17.2v.1"/>',
   bad: '<circle cx="12" cy="12" r="8.5"/><path d="M8.8 8.8l6.4 6.4M15.2 8.8l-6.4 6.4"/>',

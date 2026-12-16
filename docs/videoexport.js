@@ -344,7 +344,7 @@ export async function exportSound(edit, original, { onProgress = () => {}, sound
   const audio = new M.AudioSampleSource({ codec: 'aac', quality: M.QUALITY_MEDIUM });
   output.addAudioTrack(audio);
   await output.start();
-  sound ??= soundTrack(edit, original);   // (or the one given: through the sound effects)
+  sound ??= soundTrack(edit, original);   // (or the one given)
   const total = edit.outputDuration;
   // in 10-second pieces, so the progress moves and the page stays responsive
   for (let a = 0; a < total; a += 10) {

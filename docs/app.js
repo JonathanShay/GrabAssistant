@@ -187,7 +187,7 @@ async function capture() {
 /** A new capture into the editor; with Hide sensitive text on every capture, read first. `onReading(share)`: a tall one
  *  (a scrolling capture) is read in strips, and says how far along it is (the caller shows it). */
 async function showCaptured(pic, { onReading } = {}) {
-  if (!hideOnCapture()) { show(pic); return; }
+  if (!hideOnCapture()) { show(pic); copyCaptured(false); return; }
   // Hide sensitive text on every capture (Settings): read first, so it opens covered (locked) and nothing can be copied,
   // downloaded or saved from it before then. One that can't be read isn't kept.
   if (!onReading) toast('Reading the capture for sensitive text…');
@@ -196,6 +196,19 @@ async function showCaptured(pic, { onReading } = {}) {
   catch (e) { toast(`The capture wasn’t kept: its text couldn’t be read to hide what’s sensitive (${e?.message || e})`, true); return; }
   show(pic);
   editor.coverFound(found, { auto: true });
+  copyCaptured(found.length > 0);
+}
+
+/** A capture just opened: on the clipboard at once, as it's shown (covered), so Capture needn't be followed by Copy (as on
+ *  Windows and the Mac). The browser may not allow it here (the page not in front, or the click that started it too long
+ *  ago): then it says so quietly, and Copy still works. `saying`: a note about what was covered is showing; it stays. */
+async function copyCaptured(saying) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(editor.flatten()) })]);
+    if (!saying) toast('Copied to clipboard');
+  } catch {
+    if (!saying) toast('In the editor · press Copy to put it on the clipboard');
+  }
 }
 
 document.querySelector('.start [data-act="capture"]').addEventListener('click', capture);

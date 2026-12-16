@@ -6,7 +6,6 @@ const KEY = 'grab-assistant-settings';
 export const MIC_KEY = 'grab-assistant-mic';
 export const HALF_KEY = 'grab-assistant-half-size';
 export const WAIT_KEY = 'grab-assistant-wait-for-start';
-export const FX_KEY = 'grab-assistant-sound-effects';
 export const HIDE_KEY = 'grab-assistant-hide-on-capture';   // Hide sensitive text on every capture
 export const HIDE_OFF_KEY = 'grab-assistant-hide-off';       // the kinds it passes over (JSON list)
 export const HIDE_REC_KEY = 'grab-assistant-hide-on-recording';   // … and on every recording (after Stop)
@@ -74,10 +73,8 @@ export const setHalf = on => { localStorage.setItem(HALF_KEY, on ? '1' : '0'); f
 /** Wait for Start after the area is chosen (wish #10): on unless switched off. */
 export const waitForStart = () => localStorage.getItem(WAIT_KEY) !== '0';
 export const setWaitForStart = on => { localStorage.setItem(WAIT_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
-/** Sound effects (Hard Tune, Conference Call) in the editor: off unless switched on, as in the desktop apps. Most
- *  people never need them, and nothing of them is downloaded until they're used (web/effects/). */
-export const soundEffects = () => localStorage.getItem(FX_KEY) === '1';
-export const setSoundEffects = on => { localStorage.setItem(FX_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+// (1.3.1 and before had Sound effects here too, kept under 'grab-assistant-sound-effects': gone, and so is its key)
+try { localStorage.removeItem('grab-assistant-sound-effects'); } catch { /* storage blocked: nothing kept anyway */ }
 
 // Hide sensitive text (sensitive.js): on every capture (off unless switched on), and the kinds it passes over (every
 // kind is looked for unless switched off; the editor's button follows them too). As the desktop apps' Settings.
@@ -130,7 +127,6 @@ export function setStarred(keys, on) {
 export function resetToDefaults() {
   localStorage.setItem(MIC_KEY, '0');
   localStorage.setItem(HALF_KEY, '0');
-  localStorage.setItem(FX_KEY, '0');
   localStorage.setItem(HIDE_KEY, '0');
   localStorage.setItem(HIDE_REC_KEY, '0');
   localStorage.removeItem(HIDE_OFF_KEY);
