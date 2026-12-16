@@ -9,7 +9,7 @@ import { VideoEditor, recordedStrips } from './videoeditor.js';
 import { videoToGif } from './videoexport.js';
 import { icon } from './icons.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
-import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn, oneWindow } from './settings.js';
+import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn, oneWindow, chordParts, isMac } from './settings.js';
 import { ShotStrip, tileThumb } from './strip.js';
 import { readLines, readLinesInStrips } from './words.js';
 import { findSensitive, shortSummary, coverAll } from './sensitive.js';
@@ -80,7 +80,7 @@ function toast(text, bad = false, action = null) {
 }
 
 // Opened from another page, Ctrl+S (and Save) hands the picture back to it instead of downloading.
-const editor = new Editor(editorRoot, { onCopy: copy, onDownload: embedded ? saveToPage : download, onNew: capture, toast, onChange: () => refreshPictureThumb() });
+const editor = new Editor(editorRoot, { onCopy: copy, onDownload: embedded ? saveToPage : download, onNew: () => (embedded ? capture() : openNewMenu(editorRoot.querySelector('[data-act="new"]'))), toast, onChange: () => refreshPictureThumb() });
 
 /** Shows one of the page's views: the start page, the editor, a recording in progress, or a finished recording. */
 function showView(view) {
@@ -293,7 +293,12 @@ function pickShot(i) {
 /** Back to what's on show in the editor (after a recording or capture that didn't happen), else the start page. */
 function showHome() {
   const s = currentShot();
-  if (!stripOn() || !s) { showView(start); return; }
+  if (!stripOn() || !s) {
+    // (what was open stays open: a capture or recording started from it and then not made goes back to it)
+    const back = lastEditorView === editorRoot ? (editor.base ? editorRoot : null) : lastEditorView === veRoot && videoEditor.player ? veRoot : null;
+    showView(back ?? start);
+    return;
+  }
   if (s.kind === 'picture' ? s.doc : s.kept) { showShot(current); return; }
   showView(s.kind === 'picture' ? editorRoot : veRoot);
   renderStrip();
@@ -1281,7 +1286,7 @@ historyPanel = embedded ? null : new History(historyRoot, {
 function openHistory() {
   if (!historyPanel) return;
   if (recording) { toast('Stop the recording first'); return; }
-  if (!veRoot.hidden && !stripOn()) { toast('Save or cancel the edit first'); return; }
+  if (!historyPanel.visible && !mayLeaveRecording()) return;
   if (historyPanel.visible) { historyPanel.close(); return; }
   historyPanel.open().then(() => usageBars?.history.opened());
 }
@@ -1311,15 +1316,14 @@ addEventListener('keydown', e => {
   e.preventDefault();
   e.stopImmediatePropagation();
   if (which === 'marker') { recording?.marker(); return; }
-  if (which === 'scroll') { scrollCapture(); return; }
+  if (which === 'scroll') { if (scrolling || mayLeaveRecording()) scrollCapture(); return; }
   if (scrolling) return;
   if (which === 'record' && readyAnswer) { readyAnswer(true); return; }   // waiting for Start: the shortcut starts
   if ((which === 'record' || which === 'sound') && countingDown()) { cancelCountdown(); return; }   // pressed again during 3, 2, 1: not after all
   if (which === 'history') { openHistory(); return; }
   if ((which === 'record' || which === 'sound') && recording) { stopRecording(); return; }
   if (recording) return;
-  if (!veRoot.hidden && !stripOn()) { toast('Save or cancel the edit first'); return; }
-  if (!veRoot.hidden && !videoEditor.canPark) { toast(busyEditing()); return; }
+  if (!mayLeaveRecording()) return;
   if (which === 'record') record();
   else if (which === 'sound') recordSound();
   else if (which === 'capture') capture();
@@ -1480,3 +1484,77 @@ if (embedded) {
   });
   window.parent.postMessage({ type: 'grab-assistant:ready' }, '*');
 }
+
+// ------------------------------------------------------------------ New: capture or record, from either editor
+// The editors' New opens this menu: Capture, Capture scrolling area, Record screen and Record sound, as the start page
+// has them, with their shortcuts. So a recording can follow a capture (and the other way round) without going back to
+// the start page. With One editor window, what's open stays in the strip; without it, what's made takes its place.
+
+/** Whether the recording in the edit window can be left for something new: it can't while it saves or narrates; with
+ *  edits, and no One editor window to keep them, it asks first. Fine when the edit window isn't showing. */
+function mayLeaveRecording() {
+  if (veRoot.hidden) return true;
+  if (!videoEditor.canPark) { toast(busyEditing()); return false; }
+  if (stripOn() || !videoEditor.changed) return true;
+  return confirm('Leave this recording? Your edits to it will be lost (the recording itself stays under Last recording on the start page). Switch on One editor window in Settings to keep both.');
+}
+
+const shortcutLabel = id => {
+  const c = settings.shortcuts[id];
+  if (!c) return '';
+  const parts = chordParts(c);
+  return isMac ? parts.map((p, i) => (i < parts.length - 1 ? p.split(' ')[0] : p)).join('') : parts.join('+');
+};
+
+let newMenu = null;
+function closeNewMenu() {
+  if (!newMenu) return;
+  newMenu.el.remove();
+  newMenu.button.setAttribute('aria-expanded', 'false');
+  removeEventListener('pointerdown', newMenu.outside, true);
+  removeEventListener('keydown', newMenu.keys, true);
+  newMenu = null;
+}
+function openNewMenu(button) {
+  if (newMenu) { const same = newMenu.button === button; closeNewMenu(); if (same) return; }
+  const items = [
+    { id: 'capture', label: 'Capture', ico: 'camera', can: canCapture, run: capture },
+    { id: 'scroll', label: 'Capture scrolling area', ico: 'scroll', can: canCapture && canScrollCapture, run: scrollCapture },
+    { id: 'record', label: 'Record screen', ico: 'record', can: canCapture && canRecord, run: record },
+    { id: 'sound', label: 'Record sound', ico: 'wave', can: canRecordSound, run: recordSound },
+  ];
+  const el = document.createElement('div');
+  el.className = 'new-menu';
+  el.setAttribute('role', 'menu');
+  for (const it of items) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    b.dataset.new = it.id;
+    b.disabled = !it.can;
+    if (!it.can) b.title = 'This browser can’t do this. Grab Assistant does it in Chrome and Edge.';
+    b.innerHTML = `${icon(it.ico)}<span class="new-label">${it.label}</span><kbd class="new-key">${shortcutLabel(it.id)}</kbd>`;
+    b.addEventListener('click', () => { closeNewMenu(); if (mayLeaveRecording()) it.run(); });
+    el.append(b);
+  }
+  document.body.append(el);
+  const r = button.getBoundingClientRect(), w = el.offsetWidth;
+  el.style.top = `${r.bottom + 6}px`;
+  el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.right - w))}px`;
+  button.setAttribute('aria-expanded', 'true');
+  const outside = e => { if (!el.contains(e.target) && e.target !== button && !button.contains(e.target)) closeNewMenu(); };
+  const keys = e => {
+    const list = [...el.querySelectorAll('button:not(:disabled)')], at = list.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeNewMenu(); button.focus(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      list[(at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
+    } else if (e.key === 'Tab') closeNewMenu();
+  };
+  addEventListener('pointerdown', outside, true);
+  addEventListener('keydown', keys, true);
+  newMenu = { el, button, outside, keys };
+  el.querySelector('button:not(:disabled)')?.focus();
+}
+veRoot.querySelector('[data-act="ve-new"]').addEventListener('click', e => openNewMenu(e.currentTarget));
+for (const b of document.querySelectorAll('.new-btn')) b.insertAdjacentHTML('beforeend', `<span class="new-caret">${icon('chevron', 2.4)}</span>`);
