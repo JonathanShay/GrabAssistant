@@ -173,6 +173,37 @@ export class VideoEditor {
     this.#reset();
   }
 
+  /** Whether the recording open now can be set aside (park): not while it saves or a narration is being taken. */
+  get canPark() { return !this.saving && !this.narrating; }
+
+  /**
+   * One editor window (app.js): the recording open now set aside, paused, its edit, undo and place kept; the editor is
+   * left empty. Resolves to what resume needs to bring it back, or null if it can't be set aside now (canPark).
+   */
+  park() {
+    if (!this.player) return { edit: null };
+    if (!this.canPark) return null;
+    this.#commitText();
+    this.player.pause();
+    const kept = { edit: this.edit, undoStack: this.undoStack, redoStack: this.redoStack, time: this.time, original: this.original };
+    this.close();
+    this.recording = null;
+    return kept;
+  }
+
+  /** Opens `recording` (as open does) and puts back what park kept of it, if anything: the edit, undo and the place. */
+  async resume(recording, kept) {
+    await this.open(recording);
+    if (!kept?.edit || this.recording !== recording) return;
+    this.edit = kept.edit;
+    this.undoStack = kept.undoStack;
+    this.redoStack = kept.redoStack;
+    if (kept.original) this.original = kept.original;
+    this.seek(kept.time);
+    this.#updateChrome();
+    this.invalidate();
+  }
+
   get changed() { return this.undoStack.length > 0; }
 
   async cancel() {

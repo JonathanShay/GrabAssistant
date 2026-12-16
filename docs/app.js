@@ -9,7 +9,8 @@ import { VideoEditor, recordedStrips } from './videoeditor.js';
 import { videoToGif } from './videoexport.js';
 import { icon } from './icons.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
-import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn } from './settings.js';
+import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn, oneWindow } from './settings.js';
+import { ShotStrip, tileThumb } from './strip.js';
 import { readLines, readLinesInStrips } from './words.js';
 import { findSensitive, shortSummary, coverAll } from './sensitive.js';
 import { coverRecording, coverThumbs, spansSummary } from './sensitivevideo.js';
@@ -50,9 +51,19 @@ let usageBars = null;
 for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 
 let toastTimer = 0, toastGone = 0;
-function toast(text, bad = false) {
+function toast(text, bad = false, action = null) {
   toastEl.textContent = text;
   toastEl.classList.toggle('bad', bad);
+  // (a button in it, as One editor window's Bring back: the notice can be clicked while it shows)
+  toastEl.classList.toggle('acts', !!action);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-act';
+    b.textContent = action.label;
+    b.addEventListener('click', () => { clearTimeout(toastTimer); toastEl.classList.remove('show', 'acts'); action.run(); });
+    toastEl.append(' ', b);
+  }
   // In the browser's top layer (a popover), shown again each time: so it's over Settings and any other dialog open now,
   // not hidden behind it. (A browser without popovers shows it in the page, as before.)
   clearTimeout(toastGone);
@@ -65,7 +76,7 @@ function toast(text, bad = false) {
   toastTimer = setTimeout(() => {
     toastEl.classList.remove('show');
     toastGone = setTimeout(() => { if (toastEl.matches?.(':popover-open')) toastEl.hidePopover(); }, 250);   // (after it fades)
-  }, bad ? 5000 : 2200);
+  }, action ? 6000 : bad ? 5000 : 2200);
 }
 
 // Opened from another page, Ctrl+S (and Save) hands the picture back to it instead of downloading.
@@ -74,6 +85,9 @@ const editor = new Editor(editorRoot, { onCopy: copy, onDownload: embedded ? sav
 /** Shows one of the page's views: the start page, the editor, a recording in progress, or a finished recording. */
 function showView(view) {
   if (view !== resultPanel) result?.stopSound?.();   // a sound recording playing in the result: stopped on leaving it
+  if (view !== veRoot && !veRoot.hidden) videoEditor.player?.pause();   // (a recording hidden doesn't play on)
+  if (view === editorRoot || view === veRoot) lastEditorView = view;
+  else if (view === start) lastEditorView = null;
   for (const v of [start, editorRoot, recPanel, scrollPanel, resultPanel, veRoot]) v.hidden = v !== view;
   if (view !== historyRoot && historyPanel?.visible) historyRoot.hidden = true;
 }
@@ -90,7 +104,11 @@ function refreshPictureThumb() {
   clearTimeout(refreshPictureThumb.timer);
   refreshPictureThumb.timer = setTimeout(() => {
     if (!editor.base) return;
-    editor.render().toBlob(async b => {
+    const shown = editor.render();
+    // (One editor window: the tile of the picture on show, as it's marked up)
+    const s = currentShot();
+    if (s?.kind === 'picture' && !s.doc) { s.thumb = tileThumb(shown, shown.width, shown.height); renderStrip(); }
+    shown.toBlob(async b => {
       if (!b) return;
       const was = pictureThumb.getAttribute('src');
       const url = await dragUrl(b, `Grab Assistant ${stamp()}.png`);
@@ -98,6 +116,9 @@ function refreshPictureThumb() {
       // (named to the second: made again within the same second, it's the same address, now holding the new picture:
       // letting go of the old one then deleted the new one, and the picture to drag came up empty)
       if (was !== url) dropDragUrl(was);
+      // (the same address: the page may go on showing the picture it had there, as when One editor window's strip
+      // switches pictures within a second: made again, under the next second's name, once it's turned)
+      else setTimeout(refreshPictureThumb, 1020 - (Date.now() % 1000));
     }, 'image/png');
   }, 250);
 }
@@ -148,16 +169,218 @@ resultDrag.querySelector('img').addEventListener('dragend', e => {
 });
 
 function show(picture) {
+  // One editor window: it joins the editor (what was on show is set aside, in the strip), rather than replacing it
+  if (stripOn()) {
+    adoptOpen();
+    if (!parkCurrent()) return;
+    shots.push({ kind: 'picture', doc: null, thumb: tileThumb(picture, picture.width, picture.height) });
+    current = shots.length - 1;
+  } else { shots = []; current = -1; }
   showView(editorRoot);
   usageBars?.picture.opened();
   editor.open(picture);
   refreshPictureThumb();
+  renderStrip();
   editorRoot.querySelector('.stage').focus({ preventScroll: true });
 }
 
-/** Whether it's all right to replace the picture being edited. */
+/** Whether it's all right to replace the picture being edited (with One editor window nothing's replaced: whether what's
+ *  on show can be set aside now). */
 function mayReplace() {
+  if (stripOn()) {
+    if (currentShot()?.kind === 'recording' && !currentShot().kept && !videoEditor.canPark) { toast(busyEditing()); return false; }
+    return true;
+  }
   return editorRoot.hidden || !editor.dirty || confirm(`Replace this picture? Your markup hasn’t been copied or ${savedWord()}.`);
+}
+
+// ------------------------------------------------------------------ One editor window
+// As the desktop apps' (Settings ▸ Editor): each new capture or recording joins the editor that's open; once there are
+// two, a strip of thumbnails along the bottom (strip.js) switches between them. Each picture keeps its own marks, undo
+// and view; a recording keeps its edit and its place (it's paused when another is picked). ✕ closes one: a picture comes
+// back from the notice; a recording asks first if it hasn't been saved, as Close does.
+
+const strip = new ShotStrip({ onPick: i => pickShot(i), onClose: i => closeShot(i) });
+/** What the editor holds: [{ kind: 'picture', doc, thumb } | { kind: 'recording', r, kept, thumb }]. The one on show
+ *  (`current`) has no doc or kept: the editor holds it; the others' are set aside (Editor.saveDoc, VideoEditor.park). */
+let shots = [], current = -1, lastClosed = null;
+/** The editor last shown (the picture editor or the edit window), until the start page is. */
+let lastEditorView = null;
+const stripOn = () => !embedded && (oneWindow() || shots.length > 1);
+const currentShot = () => shots[current] ?? null;
+const busyEditing = () => (videoEditor.saving ? 'Wait for the recording to finish saving' : 'Finish the narration first');
+
+function shotLabel(s, i) {
+  if (s.kind === 'recording') return `${s.r.sound ? 'Sound' : 'Recording'} ${i + 1} of ${shots.length} · ${clock(s.r.durationMs)}`;
+  const b = i === current ? editor.base : s.doc?.base;
+  return `Capture ${i + 1} of ${shots.length}${b ? ` · ${b.width} × ${b.height}` : ''}`;
+}
+
+function renderStrip() {
+  const view = !editorRoot.hidden ? editorRoot : !veRoot.hidden ? veRoot : null;
+  strip.render(shots.map((s, i) => ({ kind: s.kind, thumb: s.thumb, sound: !!s.r?.sound, durationMs: s.r?.durationMs, label: shotLabel(s, i) })),
+    current, view);
+}
+
+/** Switched on with something already open (and nothing in the strip yet): that's the first in it. */
+function adoptOpen() {
+  if (shots.length) return;
+  if (lastEditorView === editorRoot && editor.base) {
+    shots.push({ kind: 'picture', doc: null, thumb: tileThumb(editor.render(), editor.base.width, editor.base.height) });
+    current = 0;
+  } else if (lastEditorView === veRoot && soundDirect && result && videoEditor.player) {
+    shots.push({ kind: 'recording', r: result, kept: null, thumb: null });
+    current = 0;
+    recordingThumb(shots[0]);
+  }
+}
+
+/** Sets the one on show aside, so another can be shown. False (and says why) if it can't be now: a recording saving. */
+function parkCurrent() {
+  const s = currentShot();
+  if (!s) return true;
+  if (s.kind === 'picture') {
+    if (!s.doc && editor.base) {
+      s.thumb = tileThumb(editor.render(), editor.base.width, editor.base.height) ?? s.thumb;
+      s.doc = editor.saveDoc();
+    }
+    return true;
+  }
+  if (s.kept) return true;
+  const kept = videoEditor.park();
+  if (!kept) { toast(busyEditing()); return false; }
+  s.kept = kept;
+  soundDirect = false;
+  forgetEditorGif();
+  return true;
+}
+
+/** Shows shots[i] (set aside: the one on show has been parked, or is gone). */
+async function showShot(i) {
+  const s = shots[i];
+  if (!s) return;
+  current = i;
+  if (s.kind === 'picture') {
+    showView(editorRoot);
+    if (s.doc) { editor.loadDoc(s.doc); s.doc = null; }
+    refreshPictureThumb();
+    renderStrip();
+    editorRoot.querySelector('.stage').focus({ preventScroll: true });
+    return;
+  }
+  result = s.r;
+  showLast();
+  soundDirect = true;
+  forgetEditorGif();
+  showView(veRoot);
+  renderStrip();
+  const kept = s.kept;
+  s.kept = null;
+  try {
+    await videoEditor.resume({ ...s.r, direct: true, name: recordingName(s.r) }, kept);
+    offerGifDrag();
+    labelSoundEditor();
+  } catch (e) {
+    toast(`Couldn’t open the recording to edit: ${e?.message || e}`, true);
+  }
+}
+
+function pickShot(i) {
+  if (i === current || !shots[i] || !parkCurrent()) return;
+  showShot(i);
+}
+
+/** Back to what's on show in the editor (after a recording or capture that didn't happen), else the start page. */
+function showHome() {
+  const s = currentShot();
+  if (!stripOn() || !s) { showView(start); return; }
+  if (s.kind === 'picture' ? s.doc : s.kept) { showShot(current); return; }
+  showView(s.kind === 'picture' ? editorRoot : veRoot);
+  renderStrip();
+}
+
+/** ✕ on a tile. A picture: closed, and the notice brings it back. A recording: closed (asked first, as Close asks). */
+async function closeShot(i) {
+  const s = shots[i];
+  if (!s) return;
+  if (s.kind === 'recording') {
+    const shown = i === current && !s.kept;
+    if (shown && !videoEditor.canPark) { toast(busyEditing()); return; }
+    if (!(await mayCloseRecording(s.r, shown ? videoEditor.changed : !!s.kept?.undoStack?.length))) return;
+    i = shots.indexOf(s);   // (the list may have changed while it asked)
+    if (i < 0) return;
+    if (i === current && !s.kept) { videoEditor.close(); soundDirect = false; forgetEditorGif(); }
+    removeShot(i);
+    return;
+  }
+  if (i === current && !s.doc) {
+    s.thumb = tileThumb(editor.render(), editor.base.width, editor.base.height) ?? s.thumb;
+    s.doc = editor.saveDoc();
+  }
+  lastClosed = { shot: s, at: i };
+  removeShot(i);
+  toast('Capture closed', false, { label: 'Bring it back', run: bringBack });
+}
+
+/** Takes shots[i] out of the strip (set aside already, or done with); the one next to it is shown if it was on show. */
+function removeShot(i) {
+  const was = i === current;
+  shots.splice(i, 1);
+  if (!shots.length) { current = -1; renderStrip(); showView(start); return; }
+  if (was) showShot(Math.min(i, shots.length - 1));
+  else { if (i < current) current--; renderStrip(); }
+}
+
+/** The notice's Bring it back: the picture closed last, back where it was, on show. */
+function bringBack() {
+  const c = lastClosed;
+  lastClosed = null;
+  if (!c || shots.includes(c.shot) || !parkCurrent()) return;
+  const at = Math.min(c.at, shots.length);
+  shots.splice(at, 0, c.shot);
+  if (at <= current) current++;
+  showShot(at);
+}
+
+/** A recording's tile picture: its first thumbnail (made as it recorded), else a frame of it. None for sound alone. */
+async function recordingThumb(s) {
+  const r = s.r;
+  if (r.sound) return;
+  try {
+    const made = recordedStrips.get(r.blob);
+    if (made?.length) { const im = made[0].image; s.thumb = tileThumb(im, im.width, im.height); }
+    else if (r.type === 'image/gif') {
+      const img = new Image();
+      img.src = r.url;
+      await img.decode();
+      s.thumb = tileThumb(img, img.naturalWidth, img.naturalHeight);
+    } else {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.preload = 'auto';
+      v.src = r.url;
+      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; setTimeout(res, 4000); });
+      v.currentTime = 0.2;
+      await new Promise(res => { v.onseeked = res; setTimeout(res, 2000); });
+      if (v.videoWidth) s.thumb = tileThumb(v, v.videoWidth, v.videoHeight);
+      v.removeAttribute('src');
+      v.load();
+    }
+  } catch { /* no picture: the tile shows its length alone */ }
+  if (shots.includes(s)) renderStrip();
+}
+
+/** Asked before a recording in the strip is closed (✕), as Close asks: not handed on yet, or edited. */
+async function mayCloseRecording(r, changed) {
+  if (!r.downloaded) {
+    const choice = await ask(`You haven’t ${savedWord()} this ${r.sound ? 'sound recording' : 'recording'}${changed ? ' (Download hands it on as it was made, without your edits)' : ''}.` +
+      (r === result ? ' It stays under Last recording on the start page until you record again or leave this page.' : ''), 'Close');
+    if (choice === 'cancel') return false;
+    if (choice === 'download') await downloadRecording(r);
+    else r.letGo = true;   // (asked already: a new recording replacing it under Last recording doesn't ask again)
+    return true;
+  }
+  return !changed || confirm('Close without saving? Your edits to this recording will be lost.');
 }
 
 // ------------------------------------------------------------------ getting a picture
@@ -287,7 +510,7 @@ function endScrolling(opened = false) {
   scrollPanel.classList.remove('finishing');
   delete document.body.dataset.gaBusy;
   document.title = pageTitle;
-  if (!opened) showView(start);
+  if (!opened) showHome();
 }
 
 /** After the page has drawn what was just changed. */
@@ -350,9 +573,9 @@ if (!canCapture || !canRecord) {
 /** Record: share a screen, window or tab, choose the area (and the microphone), and record until Stop. */
 async function record() {
   if (!canCapture || !canRecord || recording) return;
-  if (!editorRoot.hidden && !mayReplace()) return;
-  // A recording not downloaded yet would be replaced: say so first.
-  if (result && !result.downloaded) {
+  if ((!editorRoot.hidden || !veRoot.hidden) && !mayReplace()) return;
+  // A recording not downloaded yet would be replaced: say so first (not one in One editor window's strip: it stays).
+  if (result && !result.downloaded && !inStrip(result) && !result.letGo) {
     const choice = await ask(`The last recording hasn’t been ${savedWord()}, and a new one replaces it.`, 'Record again');
     if (choice === 'cancel') return;
     if (choice === 'download') downloadResult();
@@ -389,7 +612,7 @@ async function record() {
     if (!go) {
       const stopped = shared.stream.getVideoTracks()[0]?.readyState !== 'live';
       release();
-      showView(start);
+      showHome();
       if (stopped) toast('Sharing stopped before the recording started.', true);
       return;
     }
@@ -397,7 +620,7 @@ async function record() {
   if (!(await countdown(3, { track: shared.stream.getVideoTracks()[0] }))) {
     const stopped = shared.stream.getVideoTracks()[0]?.readyState !== 'live';
     release();
-    showView(start);
+    showHome();
     if (stopped) toast('Sharing stopped before the recording started.', true);
     return;
   }
@@ -412,8 +635,8 @@ async function record() {
  *  sound's live wave, markers (M) and Stop; saved as an M4A. */
 async function recordSound() {
   if (!canRecordSound || recording) return;
-  if (!editorRoot.hidden && !mayReplace()) return;
-  if (result && !result.downloaded) {
+  if ((!editorRoot.hidden || !veRoot.hidden) && !mayReplace()) return;
+  if (result && !result.downloaded && !inStrip(result) && !result.letGo) {
     const choice = await ask(`The last recording hasn’t been ${savedWord()}, and a new one replaces it.`, 'Record sound');
     if (choice === 'cancel') return;
     if (choice === 'download') downloadResult();
@@ -425,7 +648,7 @@ async function recordSound() {
   document.querySelector('.rec-what').textContent = `Sound only · ${mic.getAudioTracks()[0]?.label || 'microphone'}`;
   recPanel.classList.add('narrated', 'sound');
   soundLevels.length = 0;
-  if (!(await countdown(3, { track: mic.getAudioTracks()[0] }))) { release(); recPanel.classList.remove('sound'); showView(start); return; }
+  if (!(await countdown(3, { track: mic.getAudioTracks()[0] }))) { release(); recPanel.classList.remove('sound'); showHome(); return; }
   showView(recPanel);
   recording = startSoundRecording({ mic, onUpdate: showRecording, onEnd: () => stopRecording() });
   document.body.dataset.gaBusy = '1';
@@ -536,8 +759,8 @@ async function stopRecording() {
   recPanel.classList.remove('sound');
   document.querySelector('[data-act="stop"]').disabled = false;
   document.title = pageTitle;
-  if (notKept) { toast(`The recording wasn’t kept: its text couldn’t be read to hide what’s sensitive (${notKept})`, true); showView(start); return; }
-  if (!r.blob || !r.blob.size) { toast('The recording couldn’t be made.', true); showView(start); return; }
+  if (notKept) { toast(`The recording wasn’t kept: its text couldn’t be read to hide what’s sensitive (${notKept})`, true); showHome(); return; }
+  if (!r.blob || !r.blob.size) { toast('The recording couldn’t be made.', true); showHome(); return; }
   if (covered) setTimeout(() => toast(covered.length ? spansSummary(covered) : 'Nothing sensitive found in the recording'), 0);
   if (!embedded) { await editRecording(r); performance.mark('ga:stop:editor-open'); return; }   // (straight into the editor, as the desktop apps: no card in between)
   showResult(r);
@@ -549,19 +772,29 @@ async function stopRecording() {
  * as edited or as made; Make GIF makes one to drag into a chat; Close asks first if it hasn't been handed on.
  */
 async function editRecording(r) {
+  // One editor window: it joins the strip beside the captures (or, already there, is picked)
+  if (stripOn()) {
+    const have = shots.findIndex(s => s.kind === 'recording' && (s.r === r || s.r.blob === r.blob));
+    if (have >= 0) { if (have === current) showHome(); else pickShot(have); return; }
+    adoptOpen();
+    if (!parkCurrent()) { keepResult(r); return; }   // (a recording saving: this one waits under Last recording)
+    keepResult(r);
+    const s = { kind: 'recording', r: result, kept: null, thumb: null };
+    shots.push(s);
+    recordingThumb(s);
+    await showShot(shots.length - 1);
+    usageBars?.video.opened();
+    return;
+  }
+  shots = []; current = -1;
   if (r !== result) keepResult(r);
   forgetEditorGif();   // (one made for an earlier recording)
   soundDirect = true;
   showView(veRoot);
+  renderStrip();
   try {
-    await videoEditor.open({ ...result, direct: true,
-      name: result.sound ? `${result.edited ? 'edited · ' : ''}${clock(result.durationMs)} of sound` : result.edited ? 'edited recording' : `${result.width} × ${result.height}` });
-    // A silent recording is a GIF already: there to drag at once (as the card had it), until it's edited.
-    if (result.type === 'image/gif') {
-      const name = `Grab Assistant ${stamp()}.gif`, blob = result.blob;
-      const url = await dragUrl(blob, name);
-      if (soundDirect && result?.blob === blob && !editorGif) editorGif = { blob, name, url }; else dropDragUrl(url);
-    }
+    await videoEditor.open({ ...result, direct: true, name: recordingName(result) });
+    await offerGifDrag();
     labelSoundEditor();
     usageBars?.video.opened();
   } catch (e) {
@@ -574,6 +807,20 @@ async function editRecording(r) {
 // (whether the editor has a recording opened straight into it: its Close, Download and GIF; named for the sound's
 // first, it's any recording's now)
 let soundDirect = false;
+
+/** What the edit window's header calls a recording. */
+const recordingName = r => (r.sound ? `${r.edited ? 'edited · ' : ''}${clock(r.durationMs)} of sound` : r.edited ? 'edited recording' : `${r.width} × ${r.height}`);
+
+/** A silent recording is a GIF already: there to drag at once (as the card had it), until it's edited. */
+async function offerGifDrag() {
+  if (result?.type !== 'image/gif') return;
+  const name = `Grab Assistant ${stamp()}.gif`, blob = result.blob;
+  const url = await dragUrl(blob, name);
+  if (soundDirect && result?.blob === blob && !editorGif) { editorGif = { blob, name, url }; showEditorGif(); } else dropDragUrl(url);
+}
+
+/** Whether `r` is one of One editor window's recordings. */
+const inStrip = r => shots.some(s => s.r === r);
 
 /** The edit window's header, for a recording opened straight into it: Close, Make GIF (or Drag GIF), and Save or Download
  *  (as the folder); otherwise Cancel and Save, as before. */
@@ -630,7 +877,7 @@ veDrag.querySelector('img').addEventListener('dragend', e => {
 /** Keeps `r` as the last recording (the start page's link back to it), without showing it. */
 function keepResult(r) {
   result?.forgetSound?.();
-  if (result?.url) URL.revokeObjectURL(result.url);
+  if (result?.url && !inStrip(result)) URL.revokeObjectURL(result.url);   // (one in the strip still plays from it)
   if (result?.slackGifUrl) URL.revokeObjectURL(result.slackGifUrl);
   result = { ...r, url: URL.createObjectURL(r.blob) };
   showLast();
@@ -739,8 +986,9 @@ function soundCard(media, r) {
   r.audio = audio;
 }
 
-async function downloadResult() {
-  const r = result;
+function downloadResult() { return downloadRecording(result); }
+
+async function downloadRecording(r) {
   if (!r) return;
   if (!(await deliver(r.blob, `Grab Assistant ${stamp()}${r.edited ? ' (edited)' : ''}.${r.ext}`, 'Recordings', r.url))) return;
   r.downloaded = true;
@@ -785,15 +1033,22 @@ const videoEditor = new VideoEditor(veRoot, {
   toast,
   onSave: r => {
     if (!soundDirect) { showResult(r); return; }
-    // a recording opened straight into the editor: handed on now (saved or downloaded), then the start page
+    // a recording opened straight into the editor: handed on now (saved or downloaded), then the start page (with One
+    // editor window, it leaves the strip and the one beside it is shown: the editor closes it once this returns)
     soundDirect = false;
     forgetEditorGif();
     labelSoundEditor();
+    const i = currentShot()?.kind === 'recording' ? current : -1;
     keepResult(r);
-    showView(start);
+    if (i >= 0) setTimeout(() => removeShot(i)); else showView(start);
     downloadResult();
   },
-  onCancel: () => { const direct = soundDirect; soundDirect = false; forgetEditorGif(); labelSoundEditor(); showView(direct ? start : resultPanel); },
+  onCancel: () => {
+    const direct = soundDirect;
+    soundDirect = false; forgetEditorGif(); labelSoundEditor();
+    if (direct && currentShot()?.kind === 'recording') { const i = current; setTimeout(() => removeShot(i)); return; }   // (One editor window)
+    showView(direct ? start : resultPanel);
+  },
   // an edit: a GIF made before is out of date (made again when asked)
   onChange: () => { if (editorGif) { forgetEditorGif(); showEditorGif(); } },
   // Close (a sound opened straight into it), if the recording hasn't been handed on yet: Download it, Close or stay
@@ -803,6 +1058,7 @@ const videoEditor = new VideoEditor(veRoot, {
         'It stays under Last recording on the start page until you record again or leave this page.', 'Close');
       if (choice === 'cancel') return false;
       if (choice === 'download') await downloadResult();
+      else if (inStrip(result)) result.letGo = true;   // (One editor window: as ✕ does)
       return true;
     }
     return !changed || confirm('Close without saving? Your edits to this recording will be lost.');
@@ -815,7 +1071,7 @@ resultPanel.querySelector('[data-act="result-edit"]').addEventListener('click', 
   labelSoundEditor();
   showView(veRoot);
   try {
-    await videoEditor.open({ ...keep, name: keep.sound ? `${keep.edited ? 'edited · ' : ''}${clock(keep.durationMs)} of sound` : keep.edited ? 'edited recording' : `${keep.width} × ${keep.height}` });
+    await videoEditor.open({ ...keep, name: recordingName(keep) });
     usageBars?.video.opened();
   } catch (e) {
     toast(`Couldn’t open the recording to edit: ${e?.message || e}`, true);
@@ -1025,7 +1281,7 @@ historyPanel = embedded ? null : new History(historyRoot, {
 function openHistory() {
   if (!historyPanel) return;
   if (recording) { toast('Stop the recording first'); return; }
-  if (!veRoot.hidden) { toast('Save or cancel the edit first'); return; }
+  if (!veRoot.hidden && !stripOn()) { toast('Save or cancel the edit first'); return; }
   if (historyPanel.visible) { historyPanel.close(); return; }
   historyPanel.open().then(() => usageBars?.history.opened());
 }
@@ -1062,7 +1318,8 @@ addEventListener('keydown', e => {
   if (which === 'history') { openHistory(); return; }
   if ((which === 'record' || which === 'sound') && recording) { stopRecording(); return; }
   if (recording) return;
-  if (!veRoot.hidden) { toast('Save or cancel the edit first'); return; }
+  if (!veRoot.hidden && !stripOn()) { toast('Save or cancel the edit first'); return; }
+  if (!veRoot.hidden && !videoEditor.canPark) { toast(busyEditing()); return; }
   if (which === 'record') record();
   else if (which === 'sound') recordSound();
   else if (which === 'capture') capture();
@@ -1111,7 +1368,8 @@ const QUIPS = [
 
 addEventListener('beforeunload', e => {
   if (recording || (!veRoot.hidden && videoEditor.changed)
-      || (!embedded && ((!editorRoot.hidden && editor.dirty) || (result && !result.downloaded)))) e.preventDefault();
+      || (!embedded && ((!editorRoot.hidden && editor.dirty) || (result && !result.downloaded)))
+      || shots.some(s => s.doc?.dirty || (s.kind === 'recording' && (!s.r.downloaded || s.kept?.undoStack?.length)))) e.preventDefault();
 });
 
 // ------------------------------------------------------------------ embedded in another page (embed.js)

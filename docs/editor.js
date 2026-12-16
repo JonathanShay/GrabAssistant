@@ -80,6 +80,28 @@ export class Editor {
     this.#updateChrome();
   }
 
+  /**
+   * One editor window (app.js): the picture on show, its marks, undo and view, set aside to come back to with loadDoc.
+   * The tool, colors and size stay with the editor, as they do on the desktop.
+   */
+  saveDoc() {
+    this.#commitText();
+    return { base: this.base, marks: this.marks, undoStack: this.undoStack, redoStack: this.redoStack, dirty: this.dirty,
+      zoom: this.zoom, origin: { ...this.origin }, fitMode: this.fitMode };
+  }
+
+  /** Puts back a picture set aside with saveDoc, as it was (call it with the editor showing, so it can fit). */
+  loadDoc(d) {
+    this.#commitText(true);
+    Object.assign(this, { base: d.base, marks: d.marks, undoStack: d.undoStack, redoStack: d.redoStack, dirty: d.dirty,
+      zoom: d.zoom, origin: { ...d.origin }, fitMode: d.fitMode, selected: null, drag: null, draft: null, crop: null });
+    if (this.tool === Tool.Crop) this.setTool(this.toolBeforeCrop);
+    if (this.fitMode) this.fit(); else { this.#clampOrigin(); this.#afterViewChange(); }
+    this.#updateChrome();
+    this.#updatePalette();
+    this.invalidate();
+  }
+
   /** The picture with its marks, at full size. */
   flatten() {
     this.#commitText();

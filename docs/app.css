@@ -62,7 +62,7 @@ button:focus-visible, .stage:focus-visible, .link:focus-within { outline: 3px so
 /* ------------------------------------------------------------------ the editor */
 .editor {
   height: 100%; display: grid;
-  grid-template: "head head" 52px "rail stage" 1fr "rail foot" 56px / 60px 1fr;
+  grid-template: "head head" 52px "rail stage" 1fr "rail foot" 56px "strip strip" auto / 60px 1fr;
 }
 .editor header {
   grid-area: head; display: flex; align-items: center; gap: 16px; padding: 0 12px 0 16px;
@@ -159,6 +159,11 @@ button:focus-visible, .stage:focus-visible, .link:focus-within { outline: 3px so
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.bad { background: #b3261e; }
+.toast.acts.show { pointer-events: auto; }
+.toast-act { margin-left: 10px; padding: 3px 10px; border: 0; border-radius: calc(7px * var(--r)); background: rgba(255, 255, 255, 0.16);
+  color: #fff; font: inherit; cursor: pointer; }
+.toast-act:hover { background: rgba(255, 255, 255, 0.28); }
+body:has(.has-strip) .toast { bottom: 150px; }
 .drop-hint {
   position: fixed; inset: 12px; z-index: 15; display: none; place-items: center; border: 3px dashed var(--accent);
   border-radius: calc(18px * var(--r)); background: color-mix(in srgb, var(--bg) 85%, transparent); font-size: 20px; font-weight: 700;
@@ -286,7 +291,7 @@ dialog.ask::backdrop { background: rgba(10,12,18,.5); }
 /* ------------------------------------------------------------------ the edit window for a recording */
 .video-editor {
   height: 100%; display: grid; position: relative;
-  grid-template: "head head" 52px "rail stage" 1fr "rail palette" 56px "tl tl" auto "bar bar" 54px / 60px 1fr;
+  grid-template: "head head" 52px "rail stage" 1fr "rail palette" 56px "tl tl" auto "bar bar" 54px "strip strip" auto / 60px 1fr;
 }
 .video-editor header {
   grid-area: head; display: flex; align-items: center; gap: 16px; padding: 0 12px 0 16px;
@@ -1142,3 +1147,35 @@ textarea.fb-field { resize: vertical; min-height: 110px; line-height: 1.5; }
   dialog.fb, dialog.fb *, dialog.fb::backdrop { animation: none !important; transition: none !important; }
   .fb-send.busy .fb-spin { animation: fb-spin 2s linear infinite !important; }
 }
+
+/* ------------------------------------------------------------------ One editor window's strip (strip.js) */
+.shot-strip {
+  grid-area: strip; display: flex; align-items: center; gap: 10px; height: 82px; box-sizing: border-box; padding: 0 14px;
+  overflow-x: auto; overflow-y: hidden; background: var(--header); border-top: 1px solid var(--divider); scrollbar-width: thin;
+}
+.shot-strip[hidden] { display: none; }
+.shot-tile {
+  position: relative; flex: none; padding: 3px; border-radius: calc(10px * var(--r)); border: 2px solid transparent;
+  opacity: 0.5; cursor: pointer; outline: none; transition: opacity 0.15s, border-color 0.15s;
+}
+.shot-tile:hover, .shot-tile:focus-visible, .shot-tile.on { opacity: 1; }
+.shot-tile.on { border-color: var(--accent); cursor: default; }
+.shot-tile:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.shot-pic {
+  position: relative; height: 54px; border-radius: calc(6px * var(--r)); overflow: hidden; display: grid; place-items: center;
+  background: var(--surface-hi); color: var(--dim);
+}
+.shot-pic canvas { display: block; width: 100%; height: 100%; }
+.shot-wave .ico { width: 26px; height: 26px; }
+.shot-pill {
+  position: absolute; left: 4px; bottom: 4px; display: flex; align-items: center; gap: 3px; padding: 1px 6px 1px 4px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72); color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 16px;
+}
+.shot-pill .ico { width: 11px; height: 11px; }
+.shot-x {
+  position: absolute; top: -4px; right: -4px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; display: none;
+  place-items: center; background: var(--text); color: var(--bg); cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.shot-x .ico { width: 11px; height: 11px; }
+.shot-tile:hover .shot-x, .shot-tile:focus-within .shot-x { display: grid; }
+.has-strip > .usage { bottom: 82px; }

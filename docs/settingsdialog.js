@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { canRecord } from './recorder.js';
 import {
   settings, update, onChange, SHORTCUTS, DELETE_CHOICES, SIZE_CHOICES, THEMES, shortcutStatus, chordOf, chordParts, keyName, isModifier,
-  mic, setMic, half, setHalf, waitForStart, setWaitForStart, resetToDefaults, applyTheme, isMac,
+  mic, setMic, half, setHalf, waitForStart, setWaitForStart, oneWindow, setOneWindow, resetToDefaults, applyTheme, isMac,
   hideOnCapture, setHideOnCapture, hideOnRecording, setHideOnRecording, hideOff, setHideKind, hideOwn, setHideOwn,
 } from './settings.js';
 import { KINDS, ownKind, compileOwn, findSensitive, wordsOf, what } from './sensitive.js';
@@ -33,6 +33,8 @@ const SECTIONS = [
     lede: 'Choose the key chords for capturing, recording and History. Click a shortcut, then press the keys.' },
   { id: 'storage', icon: 'folder', title: 'Storage',
     lede: 'Where Grab Assistant keeps your captures and recordings, and for how long.' },
+  { id: 'editor', icon: 'image', title: 'Editor',
+    lede: 'How new captures and recordings open in the editor.' },
   { id: 'recording', icon: 'record', title: 'Recording',
     lede: 'How your screen recordings are made and saved.' },
   { id: 'hide', icon: 'redact', title: 'Hide sensitive text',
@@ -211,6 +213,13 @@ export class SettingsDialog {
             <button type="button" class="st-choice danger" data-st="clean-all"><b>Everything, whatever its age</b><span class="st-clean-all-sub"></span></button>
             <div class="st-cleanup-foot"><button type="button" class="secondary" data-st="clean-no">Cancel</button></div>
           </div>
+        </div>`;
+    }
+    if (id === 'editor') {
+      return `
+        <div class="st-row">
+          <div class="st-label"><b>One editor window</b><span class="st-fine st-one-fine"></span></div>
+          <button type="button" class="st-switch" role="switch" data-st="one-window" aria-label="One editor window"><i></i></button>
         </div>`;
     }
     if (id === 'recording') {
@@ -396,6 +405,7 @@ export class SettingsDialog {
     on('mic', () => setMic(!mic()));
     on('half', () => setHalf(!half()));
     on('wait', () => setWaitForStart(!waitForStart()));
+    on('one-window', () => setOneWindow(!oneWindow()));
 
     // hide sensitive text
     on('hide', () => setHideOnCapture(!hideOnCapture()));
@@ -664,6 +674,13 @@ export class SettingsDialog {
     d.querySelector('.st-half-fine').textContent = h
       ? 'On: a quarter of the pixels, a much smaller file to share.'
       : 'Off: edited copies keep the recording’s full size.';
+    const one = oneWindow();
+    sw('one-window', one);
+    d.querySelector('.st-one-fine').textContent = one
+      ? 'On: each new capture or recording joins the editor, with thumbnails along the bottom to switch between.'
+      : 'Off: each new capture takes the place of the one in the editor (it asks first if your markup isn’t copied or saved).';
+    d.querySelector('[data-sec="editor"] .st-sum').textContent = one ? 'One editor window' : 'One at a time';
+    d.querySelector('[data-sec="editor"] .st-peek').innerHTML = `<span class="chip ${one ? 'on' : ''}">${icon('image', 2)}</span>`;
     d.querySelector('[data-sec="recording"] .st-sum').textContent = `${m ? 'MP4 with narration' : 'Silent GIF'} · ${h ? 'half' : 'full'} size`;
     d.querySelector('[data-sec="recording"] .st-peek').innerHTML = `<span class="chip ${m ? 'on' : ''}">${icon('mic', 2)}</span>`;
   }

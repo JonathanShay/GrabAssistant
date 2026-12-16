@@ -10,6 +10,7 @@ export const HIDE_KEY = 'grab-assistant-hide-on-capture';   // Hide sensitive te
 export const HIDE_OFF_KEY = 'grab-assistant-hide-off';       // the kinds it passes over (JSON list)
 export const HIDE_REC_KEY = 'grab-assistant-hide-on-recording';   // … and on every recording (after Stop)
 export const HIDE_OWN_KEY = 'grab-assistant-hide-own';       // your own patterns (JSON list of { name, pattern })
+export const ONE_WINDOW_KEY = 'grab-assistant-one-window';  // One editor window
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -73,6 +74,10 @@ export const setHalf = on => { localStorage.setItem(HALF_KEY, on ? '1' : '0'); f
 /** Wait for Start after the area is chosen (wish #10): on unless switched off. */
 export const waitForStart = () => localStorage.getItem(WAIT_KEY) !== '0';
 export const setWaitForStart = on => { localStorage.setItem(WAIT_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+/** One editor window (as the desktop apps' Settings): each new capture or recording joins the editor that's open, with
+ *  thumbnails along the bottom to switch between. Off unless switched on. */
+export const oneWindow = () => localStorage.getItem(ONE_WINDOW_KEY) === '1';
+export const setOneWindow = on => { localStorage.setItem(ONE_WINDOW_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
 // (1.3.1 and before had Sound effects here too, kept under 'grab-assistant-sound-effects': gone, and so is its key)
 try { localStorage.removeItem('grab-assistant-sound-effects'); } catch { /* storage blocked: nothing kept anyway */ }
 
@@ -130,6 +135,7 @@ export function resetToDefaults() {
   localStorage.setItem(HIDE_KEY, '0');
   localStorage.setItem(HIDE_REC_KEY, '0');
   localStorage.removeItem(HIDE_OFF_KEY);
+  localStorage.removeItem(ONE_WINDOW_KEY);
   update(defaults());
 }
 
