@@ -1,37 +1,49 @@
 {
   "windows": {
-    "version": "1.3.2",
-    "name": "Strip for the Camera",
-    "date": "2026-12-15",
+    "version": "1.3.3",
+    "name": "Slow Your Roll...",
+    "date": "2026-12-17",
     "notes": [
-      "Copied as you capture – Capture opens the picture in the editor and puts it on the clipboard too, so you can paste it straight away. With Hide sensitive text on every capture, what's copied is covered.",
-      "Recordings join the strip – with One editor window on, a recording sits beside your captures; pick it to edit it in the same window."
+      "Slow your roll – hold Ctrl while picking an area and the pointer moves a quarter as far, so you can land on the exact pixel on a big screen.",
+      "Faces blurred too – switch on Faces under Settings → Hide sensitive text and the faces it finds are blurred along with the sensitive text it covers.",
+      "Recordings never leave uncovered – with Hide sensitive text on every recording, the recording is kept in memory until it's covered, so only the covered copy is ever written to disk."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.3.2",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.3.3",
     "full": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.2/GrabAssistant.exe",
-      "sha256": "530530B785BA4A08D537CD44113B22906FF33C4819B9406421B3CB8EAF8F7D8A",
-      "size": 72425241
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.3/GrabAssistant.exe",
+      "sha256": "6C8A72B4B3C6B3B64723DCB6D77086C815D4BDB42F434C19F8907EC552A3700D",
+      "size": 72444061,
+      "zip": {
+        "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.3/GrabAssistant.zip",
+        "sha256": "32D2392A4B17AFA04EC4D2353815466242C52E1D509F7C6F6B0E8F551594115A",
+        "size": 66855563
+      }
     },
     "lite": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.2/GrabAssistant-lite.exe",
-      "sha256": "5645B902BD06DEBD751A41572BF0C01A52C3DF9F0F99DAB4174D858D48128145",
-      "size": 2077849
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.3/GrabAssistant-lite.exe",
+      "sha256": "EA40D2A1E123FF92F9291F8BFCF113C8FB1D157041450E99B94953687C8036AB",
+      "size": 1796716,
+      "zip": {
+        "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.3/GrabAssistant-lite.zip",
+        "sha256": "90F5549BA6710459818AC16F76A9835821CFCD774D7B25765FD6E2DDB999519F",
+        "size": 808520
+      }
     }
   },
   "mac": {
-    "version": "1.3.2",
-    "name": "Strip for the Camera",
-    "date": "2026-12-15",
+    "version": "1.3.3",
+    "name": "Slow Your Roll...",
+    "date": "2026-12-17",
     "notes": [
-      "Copied as you capture – Capture opens the picture in the editor and puts it on the clipboard too, so you can paste it straight away. With Hide Sensitive Text on every capture, what's copied is covered.",
-      "Recordings join the strip – with One Editor Window on, a recording sits beside your captures; pick it to edit it in the same window."
+      "Slow your roll – hold Control while picking an area and the pointer moves a quarter as far, so you can land on the exact pixel on a big screen.",
+      "Faces blurred too – switch on Faces under Settings ▸ Hide Sensitive Text and the faces it finds are blurred along with the sensitive text it covers.",
+      "Recordings never leave uncovered – with Hide Sensitive Text on every recording, the recording is kept in memory until it's covered, so only the covered copy is ever written to disk."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.3.2",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.3.3",
     "dmg": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.3.2/GrabAssistant-1.3.2.dmg",
-      "sha256": "A60DFD77F0BCB9435FA0E84A2FFA3A279B44B7A2EC1DBE761E3EBB4D87C29743",
-      "size": 3737366
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.3.3/GrabAssistant-1.3.3.dmg",
+      "sha256": "33043F41D1C985F0E65EDF16039A69CD115AE5CAF8FEF06D1D0757A7233AB90E",
+      "size": 2222765
     }
   }
 }

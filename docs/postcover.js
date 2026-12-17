@@ -366,6 +366,14 @@ export function startCover({ config, W, H, read, stats = {}, frames: expect = 90
     for (let q = q0; q <= q1; q++) for (let c = c0; c <= c1; c++) { const k = cls[q * CB + c]; if (k & BLANK) continue; all++; if (k & bit) hit++; }
     return all ? hit / all : 0;
   };
+  // whether any of the cells under a box (in the frame) has something in it
+  const inked = (cls, r) => {
+    const c0 = Math.max(0, Math.floor(r.x / cellW)), c1 = Math.min(CB - 1, Math.floor((r.x + r.w - 1e-6) / cellW));
+    const q0 = Math.max(0, Math.floor(r.y / cellH)), q1 = Math.min(rowsN - 1, Math.floor((r.y + r.h - 1e-6) / cellH));
+    if (c1 < c0 || q1 < q0) return false;
+    for (let q = q0; q <= q1; q++) for (let c = c0; c <= c1; c++) if (!(cls[q * CB + c] & BLANK)) return true;
+    return false;
+  };
   const pathOf = (R, r0) => {
     const path = new Map([[R, r0]]);
     let open = false;
@@ -395,7 +403,10 @@ export function startCover({ config, W, H, read, stats = {}, frames: expect = 90
         // 2026-12-13 on Windows, the same code)
         if (!still && mode !== STAYED && edge(pos)) { next = moved; s = 1; }
         if (s < 0.2 && (edge(moved) || edge(stay)) && !still) { next = moved; s = 1; }
-        else if (s < 0.2 && edge(stay) && still) { next = stay; s = 1; }
+        // (and stays put on a still frame when nothing in view says otherwise: its cells blank. Not when there's ink there
+        // that changed: the page jumped by a step the frames' rows didn't give away (a list of even rows, 140 px at once),
+        // and a box cut by the top stayed there over the rest of the recording: the Mac's, measured 2026-12-16)
+        else if (s < 0.2 && edge(stay) && still && !inked(f.cls, stay)) { next = stay; s = 1; }
         if (s < 0.2) break;   // (it changed, or went out of sight: not there any more)
         if (next.y + next.h <= 0 || next.y >= H) break;
         // put right against how it looked where it was read (when it's wholly in the frame); and if nothing near looks as
