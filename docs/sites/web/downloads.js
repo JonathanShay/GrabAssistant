@@ -19,7 +19,8 @@
       const m = LINK.exec(a.href);
       const kind = m && kindOf(m[2]);
       if (!kind || a.nextElementSibling?.classList.contains('dl-count') || a.nextElementSibling?.classList.contains('ga-dl')) continue;
-      const button = a.classList.contains('btn') || !m[1];   // a button, or "the latest" link: the app's every version
+      // a button, a "latest" link, or one the page points at the newest version (data-ga-href): the app's every version
+      const button = a.classList.contains('btn') || !m[1] || 'gaHref' in a.dataset;
       // (before the Worker gave each installer's count, `windows` was both together)
       const n = button ? d[kind] ?? (kind === 'windows_full' ? d.windows : undefined) : d.files?.[`${m[1]}/${m[2]}`];
       if (!Number.isInteger(n) || n < 1) continue;
