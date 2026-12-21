@@ -27,6 +27,8 @@ const body = {
   camera: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="3.5"/>',
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>',
   check: '<path d="M5 12.5l5 5 9-10.5"/>',
+  // Capture in 3 seconds (src/Icons.cs Timer): a stopwatch
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2.5h4"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   record: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>',
   scroll: '<rect x="5.5" y="3" width="13" height="18" rx="2.5"/><path d="M12 7.5v8M8.8 12.5 12 15.7l3.2-3.2"/>',

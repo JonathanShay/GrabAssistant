@@ -1,7 +1,7 @@
 // Grab Assistant in the browser: capture the screen (or paste or drop a picture), mark it up, copy it.
 
 import { Editor } from './editor.js';
-import { grabScreen, shareForRecording, selectArea, cropCanvas, canvasFromBlob } from './capture.js';
+import { grabScreen, grabScreenAfter, shareForRecording, selectArea, cropCanvas, canvasFromBlob } from './capture.js';
 import { startRecording, startSoundRecording, openMicrophone, canRecord, canRecordSound } from './recorder.js';
 import { startScrollCapture, canScrollCapture } from './scrollcapture.js';
 import { envelopeOf, placeholderEnvelope, drawWave } from './soundwave.js';
@@ -392,7 +392,7 @@ async function mayCloseRecording(r, changed) {
 
 const canCapture = !!navigator.mediaDevices?.getDisplayMedia;
 if (!canCapture) {
-  for (const b of document.querySelectorAll('[data-act="capture"], [data-act="new"]')) b.disabled = true;
+  for (const b of document.querySelectorAll('[data-act="capture"], [data-act="capture-delayed"], [data-act="new"]')) b.disabled = true;
   document.querySelector('.start .why').textContent = 'This browser can’t capture the screen. Paste or drop a picture instead.';
 }
 
@@ -440,6 +440,34 @@ async function copyCaptured(saying) {
 }
 
 document.querySelector('.start [data-act="capture"]').addEventListener('click', capture);
+
+/** Capture in 3 seconds (as on Windows and the Mac): share a screen, window or tab, then a 3, 2, 1 (here, and in the
+ *  tab's title) before its frame is taken: time to hover over something for its tooltip, or open a menu. Then the area
+ *  is chosen here, as for Capture. */
+async function captureDelayed() {
+  if (!canCapture || countingDown() || !mayReplace()) return;
+  const title = document.title;
+  let shot;
+  try {
+    shot = await grabScreenAfter(stream => countdown(3, { track: stream.getVideoTracks()[0], label: 'Capturing in', background: true }));
+  } catch (e) {
+    toast(`Couldn’t capture the screen: ${e.message}`, true);
+    return;
+  }
+  if (!shot) return;
+  // Taken: the page may still be behind the window that was captured (a page can't bring itself forward).
+  if (document.hidden || !document.hasFocus()) {
+    document.title = `Captured · choose the area · ${title}`;
+    const back = () => { document.title = title; removeEventListener('focus', back); };
+    addEventListener('focus', back);
+  }
+  const area = await selectArea(shot);
+  document.title = title;
+  if (!area) return;
+  const whole = area.x === 0 && area.y === 0 && area.w === shot.width && area.h === shot.height;
+  await showCaptured(whole ? shot : cropCanvas(shot, area));
+}
+document.querySelector('.start [data-act="capture-delayed"]').addEventListener('click', captureDelayed);
 
 // ------------------------------------------------------------------ capturing a scrolling area
 
@@ -1519,6 +1547,7 @@ function openNewMenu(button) {
   if (newMenu) { const same = newMenu.button === button; closeNewMenu(); if (same) return; }
   const items = [
     { id: 'capture', label: 'Capture', ico: 'camera', can: canCapture, run: capture },
+    { id: 'capture-delayed', label: 'Capture in 3 seconds', ico: 'timer', can: canCapture, run: captureDelayed },
     { id: 'scroll', label: 'Capture scrolling area', ico: 'scroll', can: canCapture && canScrollCapture, run: scrollCapture },
     { id: 'record', label: 'Record screen', ico: 'record', can: canCapture && canRecord, run: record },
     { id: 'sound', label: 'Record sound', ico: 'wave', can: canRecordSound, run: recordSound },

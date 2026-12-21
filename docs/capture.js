@@ -16,6 +16,40 @@ export async function grabScreen() {
 }
 
 /**
+ * Capture in 3 seconds: asks for a screen, window or tab, lets the browser bring a picked window or tab to the front,
+ * and takes its frame once `wait(stream)` resolves true (a countdown: time to hover over something for its tooltip, or
+ * open a menu). Resolves to the canvas, or null when the picker or the wait was canceled. From a click or key press.
+ */
+export async function grabScreenAfter(wait) {
+  const stream = await share({ stayInFront: false });
+  if (!stream) return null;
+  try {
+    if (!(await wait(stream))) return null;
+    return await frameNow(stream);
+  } finally {
+    for (const track of stream.getTracks()) track.stop();
+  }
+}
+
+/** The stream's frame as it is now, even with this page behind another window (where a video element may not play):
+ *  straight from the track where the browser can, else through a video. */
+async function frameNow(stream) {
+  const track = stream.getVideoTracks()[0];
+  if (track && 'ImageCapture' in window) {
+    try {
+      const bmp = await new ImageCapture(track).grabFrame();
+      const canvas = document.createElement('canvas');
+      canvas.width = bmp.width;
+      canvas.height = bmp.height;
+      canvas.getContext('2d').drawImage(bmp, 0, 0);
+      bmp.close();
+      return canvas;
+    } catch { /* the video below */ }
+  }
+  return stillFrom(stream);
+}
+
+/**
  * Asks the browser for a screen, window or tab to record, and keeps sharing it. Resolves to { stream, still } (still: a
  * canvas with the first frame, to choose the area on), or null when the picker was canceled. From a click or key press.
  */
@@ -30,8 +64,9 @@ export async function shareForRecording() {
   }
 }
 
-/** The browser's picker: a screen, window or tab (not this one: it would only show Grab Assistant). Null if canceled. */
-async function share() {
+/** The browser's picker: a screen, window or tab (not this one: it would only show Grab Assistant). Null if canceled.
+ *  `stayInFront`: this page stays in front of a picked window or tab (false: the browser brings that one forward). */
+async function share({ stayInFront = true } = {}) {
   const controller = 'CaptureController' in window ? new CaptureController() : undefined;
   let stream;
   try {
@@ -47,7 +82,7 @@ async function share() {
   }
   // Stay in front after a window or tab is picked, to choose the area (and mark the picture up) straight away.
   // (Throws for a whole screen, whose focus never moves.)
-  try { controller?.setFocusBehavior('no-focus-change'); } catch { /* a screen, or not supported */ }
+  try { if (stayInFront) controller?.setFocusBehavior('no-focus-change'); } catch { /* a screen, or not supported */ }
   return stream;
 }
 
