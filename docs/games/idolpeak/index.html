@@ -399,12 +399,16 @@ function drawHero(){
   cx.save();cx.translate(p.x,p.y);
   if(p.state==='dead'){const k=p.deadT;cx.translate(0,-14-Math.min(k,.5)*30+Math.max(0,k-.5)**2*60);cx.rotate(k*14);cx.globalAlpha=clamp(1.8-k,0,1);cx.translate(0,14)}
   if(p.state==='climb'){cx.scale(1/p.sq,p.sq);climbBack(p,t,OL);cx.restore();return}
-  cx.scale(p.face/p.sq,p.sq);
+  if(p.mount>0&&p.state==='ground'){cx.scale(1/p.sq,p.sq);climbBack(p,t,OL,mountPose(1-p.mount/MOUNT,t));cx.restore();return}
   const walk=p.state==='ground'&&Math.abs(p.vx)>10,air=p.state==='air'||p.state==='dead'||p.state==='vine',cl=p.state==='climb',idle=!walk&&!air&&!cl;
   const ph=p.phase,sw=walk?Math.sin(ph):0,bored=idle&&p.idle>3.5;
-  const bob=walk?-Math.abs(Math.cos(ph))*1.4:idle?Math.sin(t*3.2)*.7:cl?Math.sin(ph*2)*.5:0;
+  // the walk bounces: up as the legs pass, down (and a touch squashed) as a foot lands; head and pack follow a beat late
+  const up=a=>Math.pow(Math.abs(Math.cos(ph-a)),1.6),spd=Math.min(1,Math.abs(p.vx)/118);
+  const bob=walk?-up(0)*3.1*spd:idle?Math.sin(t*3.2)*.7:cl?Math.sin(ph*2)*.5:0;
+  const hb=walk?-up(.5)*3.6*spd:bob,pb=walk?-up(.85)*3.5*spd:bob,wsq=walk?1+.05*spd*(up(0)*2-1):1;
+  cx.scale(p.face/(p.sq*wsq),p.sq*wsq);if(walk)cx.rotate(.075*spd);
   cx.lineCap='round';cx.lineJoin='round';
-  const leg=(hx,a1,a2,col)=>{const ky=-10+bob*.5,kx=hx-Math.sin(a1)*5,ky2=ky+Math.cos(a1)*5,fx=kx-Math.sin(a1+a2)*5.2,fy=ky2+Math.cos(a1+a2)*5.2;
+  const leg=(hx,a1,a2,col)=>{const ky=-10+bob*.35,kx=hx-Math.sin(a1)*5,ky2=ky+Math.cos(a1)*5,fx=kx-Math.sin(a1+a2)*5.2,fy=ky2+Math.cos(a1+a2)*5.2;
     cx.beginPath();cx.moveTo(hx,ky);cx.lineTo(kx,ky2);cx.lineTo(fx,fy);cx.strokeStyle=OL;cx.lineWidth=5.6;cx.stroke();cx.strokeStyle=col;cx.lineWidth=3.6;cx.stroke();
     cx.fillStyle='#3a2416';rr(cx,fx-2.4,fy-2.6,6.6,3.8,1.8);cx.fill();cx.strokeStyle=OL;cx.lineWidth=1;cx.stroke();cx.fillStyle='#c7a47a';cx.fillRect(fx-2,fy+.6,5.8,.9)};
   const arm=(a,col,hammer)=>{const sx=0,sy=-18.5+bob,ex=sx-Math.sin(a)*7.5,ey=sy+Math.cos(a)*7.5;
@@ -414,14 +418,14 @@ function drawHero(){
   let A,B,ba,fa;
   if(cl){const k=Math.sin(ph);A=[-(.3+.4*k),.7+.4*k];B=[-(.3-.4*k),.7-.4*k];ba=k>0?2.95:2.35;fa=k>0?2.35:2.95}
   else if(air){A=[.5,.9];B=[-.75,1.15];ba=2.4;fa=2.7}
-  else if(walk){A=[Math.sin(ph)*.7,Math.max(0,-Math.cos(ph))*1];B=[-Math.sin(ph)*.7,Math.max(0,Math.cos(ph))*1];ba=sw*.9;fa=-sw*.9}
+  else if(walk){A=[Math.sin(ph)*.8,Math.max(0,-Math.cos(ph))*1.2];B=[-Math.sin(ph)*.8,Math.max(0,Math.cos(ph))*1.2];ba=sw*1.15;fa=-sw*1.15}
   else{const sh=Math.sin(t*1.6)*.05,tap=bored&&Math.sin(t*11)>0;A=[.1+sh,0];B=tap?[-.2,.35]:[-.1+sh,0];ba=.12+Math.sin(t*3.2)*.06;fa=-.1-Math.sin(t*3.2)*.06}
   arm(ba,'#c79a63');
   leg(-1.5,A[0],A[1],'#6e5236');
   leg(1.5,B[0],B[1],'#8a6a45');
   // backpack + bedroll
-  cx.fillStyle='#7a4d2a';rr(cx,-11.5,-21.5+bob,6.5,11,2.6);cx.fill();cx.strokeStyle=OL;cx.lineWidth=1.1;cx.stroke();
-  cx.fillStyle='#3f6d8a';rr(cx,-12.5,-24.5+bob,8.5,4,2);cx.fill();cx.stroke();cx.strokeStyle='rgba(255,255,255,.35)';cx.beginPath();cx.moveTo(-11,-23.5+bob);cx.lineTo(-6,-23.5+bob);cx.stroke();
+  cx.fillStyle='#7a4d2a';rr(cx,-11.5,-21.5+pb,6.5,11,2.6);cx.fill();cx.strokeStyle=OL;cx.lineWidth=1.1;cx.stroke();
+  cx.fillStyle='#3f6d8a';rr(cx,-12.5,-24.5+pb,8.5,4,2);cx.fill();cx.stroke();cx.strokeStyle='rgba(255,255,255,.35)';cx.beginPath();cx.moveTo(-11,-23.5+pb);cx.lineTo(-6,-23.5+pb);cx.stroke();
   // scarf
   const fl=Math.sin(t*(walk||air?14:4.5))*(walk||air?2:1.2),ext=Math.min(1,Math.abs(p.vx)/118)*6+(air?4:0)+(idle?-3:0);
   cx.fillStyle='#e8433f';cx.strokeStyle=OL;cx.lineWidth=1;cx.beginPath();cx.moveTo(-3,-21+bob);cx.quadraticCurveTo(-10-ext,-23.5+fl+bob,-17-ext,-19+fl*1.5+bob+(idle?3:0));cx.lineTo(-15-ext,-15.5+fl+bob+(idle?3:0));cx.quadraticCurveTo(-9,-17+bob,-3,-17+bob);cx.closePath();cx.fill();cx.stroke();
@@ -434,7 +438,7 @@ function drawHero(){
   cx.fillStyle='#b8925a';rr(cx,1.2,-19.5+bob,4,3.6,1);cx.fill();
   cx.strokeStyle='#5a3a1d';cx.lineWidth=1;cx.beginPath();cx.moveTo(-4.5,-22+bob);cx.lineTo(3,-12.5+bob);cx.stroke();
   // head
-  const hy=-27+bob,look=bored&&(t%6)>4.4?-1:0,blink=(t%3.6)<.12||((t+1.3)%7.1)<.1;
+  const hy=-27+hb,look=bored&&(t%6)>4.4?-1:0,blink=(t%3.6)<.12||((t+1.3)%7.1)<.1;
   cx.fillStyle='#5a3418';E(cx,-5,hy+1.5,3,3.5);cx.fill();
   cx.fillStyle='#f2c28b';E(cx,1,hy,7.2,7);cx.fill();cx.strokeStyle=OL;cx.lineWidth=1.2;cx.stroke();
   cx.fillStyle='#e3a873';E(cx,-2.5,hy+1,1.6,2.2);cx.fill();
@@ -463,10 +467,30 @@ function drawHero(){
   }else arm(fa,'#e0b07a');
   cx.restore();
 }
-function climbBack(p,t,OL){
-  const k=Math.sin(p.phase),bob=Math.sin(p.phase*2)*.5;
+// Pulling up over a ladder's top (k 0→1): hands on the ledge, push up, a knee onto it, then stand. Feet and hands are
+// where they're planted (relative to the floor at y 0); the body's drop is dy.
+function mountPose(k,t){
+  const ez=x=>x*x*(3-2*x),seg=(a,b)=>clamp((k-a)/(b-a),0,1);
+  // body: pushed up on straight arms (to 6 below standing), a knee onto the ledge (to 2), then standing
+  const dy=k<.5?lerp(MDROP,6,1-Math.pow(1-seg(0,.5),2)):k<.78?lerp(6,2.5,ez(seg(.5,.78))):lerp(2.5,0,ez(seg(.78,1)));
+  const hip=-10+dy,hang=hip+10.4,kick=k<.5?Math.sin(t*15)*1.3*(1-seg(.3,.5)):0;
+  const lf=k<.5?[-3,hang+kick]:[lerp(-3,-5,ez(seg(.5,.6))),lerp(hang,-.3,ez(seg(.5,.62)))];
+  const rf=k<.78?[3,hang-kick]:[3,lerp(hang,0,ez(seg(.78,.95)))];
+  if(k>=.95)lf[0]=lerp(-5,-3,seg(.95,1));
+  const lift=ez(seg(.8,1)),hands=[[lerp(-9.5,-7.5,lift),lerp(-.6,hip+.5,lift)],[lerp(9.5,7.5,lift),lerp(-.6,hip+.5,lift)]];
+  return{dy,feet:[lf,rf],hands};
+}
+// Two bones from a to b (each len long), the joint bent outward (away from the middle): [jx,jy,ex,ey].
+function bones(ax,ay,bx,by,len){const dx=bx-ax,dy=by-ay,d=Math.hypot(dx,dy)||1;if(d>=len*2)return[ax+dx/2,ay+dy/2,ax+dx/d*len*2,ay+dy/d*len*2];
+  const h=Math.sqrt(len*len-d*d/4),mx=ax+dx/2,my=ay+dy/2,c1=[mx-dy/d*h,my+dx/d*h],c2=[mx+dy/d*h,my-dx/d*h],j=Math.abs(c1[0])>Math.abs(c2[0])?c1:c2;return[j[0],j[1],bx,by]}
+function climbBack(p,t,OL,m){
+  const k=Math.sin(p.phase),bob=m?m.dy:Math.sin(p.phase*2)*.5;
   cx.lineCap='round';cx.lineJoin='round';
-  [[-3,-1+k*3,-1],[3,-1-k*3,1]].forEach(([x,fy,sd])=>{const ky=(-10+fy)/2-1;cx.beginPath();cx.moveTo(x,-10+bob*.5);cx.lineTo(x+sd*1.6,ky);cx.lineTo(x,fy);cx.strokeStyle=OL;cx.lineWidth=5.6;cx.stroke();cx.strokeStyle=sd<0?'#6e5236':'#8a6a45';cx.lineWidth=3.6;cx.stroke();cx.fillStyle='#3a2416';rr(cx,x-3,fy-2.4,6,3.6,1.6);cx.fill();cx.strokeStyle=OL;cx.lineWidth=1;cx.stroke()});
+  if(m){cx.save();cx.beginPath();cx.rect(-40,-80,80,81.5);cx.clip()}   // legs below the ledge hang behind it
+  [[-3,-1+k*3,-1],[3,-1-k*3,1]].forEach(([x,fy,sd],i)=>{let kx=x+sd*1.6,ky=(-10+fy)/2-1,fx=x,hy0=-10+bob*.5;
+    if(m){hy0=-10+bob;[kx,ky,fx,fy]=bones(x,hy0,m.feet[i][0],m.feet[i][1],5.3)}
+    cx.beginPath();cx.moveTo(x,hy0);cx.lineTo(kx,ky);cx.lineTo(fx,fy);cx.strokeStyle=OL;cx.lineWidth=5.6;cx.stroke();cx.strokeStyle=sd<0?'#6e5236':'#8a6a45';cx.lineWidth=3.6;cx.stroke();cx.fillStyle='#3a2416';rr(cx,fx-3,fy-2.4,6,3.6,1.6);cx.fill();cx.strokeStyle=OL;cx.lineWidth=1;cx.stroke()});
+  if(m)cx.restore();
   cx.strokeStyle=OL;cx.lineWidth=1.1;
   cx.fillStyle='#8a6a3f';rr(cx,-6.5,-13+bob,13,4.5,2);cx.fill();cx.stroke();
   cx.fillStyle='#dcb97d';rr(cx,-7,-22+bob,14,10.5,4);cx.fill();cx.stroke();
@@ -482,7 +506,9 @@ function climbBack(p,t,OL){
   cx.fillStyle='#f1e2b4';cx.beginPath();cx.arc(0,hy-2.4,8.4,Math.PI,0);cx.closePath();cx.fill();cx.strokeStyle=OL;cx.lineWidth=1.2;cx.stroke();
   cx.fillStyle='#b5452f';cx.fillRect(-8.3,hy-3.8,16.6,2.4);
   cx.fillStyle='#e0cc94';E(cx,0,hy-2.3,11.5,2.6);cx.fill();cx.stroke();
-  [[-1,-k],[1,k]].forEach(([sd,kk])=>{const sx=sd*6,sy=-20+bob,hx=sd*8,hy2=-33+kk*5;cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(sd*9,(sy+hy2)/2);cx.lineTo(hx,hy2);cx.strokeStyle=OL;cx.lineWidth=5;cx.stroke();cx.strokeStyle=sd<0?'#c79a63':'#e0b07a';cx.lineWidth=3.2;cx.stroke();cx.fillStyle='#f2c28b';E(cx,hx,hy2,2.2,2.2);cx.fill();cx.strokeStyle=OL;cx.lineWidth=.9;cx.stroke()});
+  [[-1,-k],[1,k]].forEach(([sd,kk],i)=>{const sx=sd*6,sy=-20+bob;let ex=sd*9,hx=sd*8,hy2=-33+kk*5,ey=(sy+hy2)/2;
+    if(m)[ex,ey,hx,hy2]=bones(sx,sy,m.hands[i][0],m.hands[i][1],7.4);
+    cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(ex,ey);cx.lineTo(hx,hy2);cx.strokeStyle=OL;cx.lineWidth=5;cx.stroke();cx.strokeStyle=sd<0?'#c79a63':'#e0b07a';cx.lineWidth=3.2;cx.stroke();cx.fillStyle='#f2c28b';E(cx,hx,hy2,2.2,2.2);cx.fill();cx.strokeStyle=OL;cx.lineWidth=.9;cx.stroke()});
 }
 function stoneHead(x,y,th){const g=cx.createLinearGradient(x-8,y-5,x+8,y+5);g.addColorStop(0,'#c9c1b2');g.addColorStop(1,'#5d554a');cx.fillStyle=g;rr(cx,x-8,y-5,16,10,2.5);cx.fill();cx.strokeStyle=`rgba(${th.rune},.95)`;cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-3,y-2);cx.lineTo(x+3,y+2);cx.moveTo(x+3,y-2);cx.lineTo(x-3,y+2);cx.stroke()}
 function parrot(x,y,face,flapRate){
@@ -791,6 +817,7 @@ function bot(dt){
   for(const sg of L.segs)if(sg.gator&&sg.gator.open>.2&&Math.abs(sg.gator.x-P.x)<60)K.r=K.l=0;
   if(!P.hammer)for(const h of L.ham)if(!h.got&&Math.abs(h.x-P.x)<9&&Math.abs(h.y+52-P.y)<14)K.jp=1;
 }
+const MOUNT=.46,MDROP=20;   // the pull-up over a ladder's top: how long, and how far below the ledge it starts
 function upPlayer(dt){
   const p=P,mv=(K.r?1:0)-(K.l?1:0);
   if(K.jp){p.buf=.12;K.jp=0}else p.buf-=dt;
@@ -799,10 +826,11 @@ function upPlayer(dt){
     p.x=tx;p.y=ty+26;if(Math.abs(vxT)>8)p.face=Math.sign(vxT);
     if(p.buf>0){p.buf=0;const d2=Math.abs(vxT)>8?Math.sign(vxT):p.face;p.vx=d2*Math.max(165,Math.abs(vxT)*1.1);p.vy=-290;p.state='air';p.apex=p.y;p.vine=null;p.vcool=.4;p.fling=.6;p.face=d2;sfx('jump')}
     p.idle=0;return}
+  if(p.mount>0){p.mount-=dt;p.vx=0;p.idle=0;if(p.mount<=0){p.mount=0;p.sq=.8;sfx('step')}return}
   if(p.state==='climb'){
     p.idle=0;const l=p.ladder,dy=(K.d?1:0)-(K.u?1:0);p.y+=dy*74*dt;p.x+=(l.x-p.x)*Math.min(1,dt*20);
     if(dy){const o=Math.floor(p.phase/Math.PI);p.phase+=dt*11;if(Math.floor(p.phase/Math.PI)!==o)sfx('climb')}
-    if(p.y<=l.y0){p.y=l.y0;p.state='ground';p.seg=l.top}else if(p.y>=l.y1){p.y=l.y1;p.state='ground';p.seg=l.bot}
+    if(p.y<=l.y0+MDROP&&dy<0||p.y<=l.y0){p.y=l.y0;p.state='ground';p.seg=l.top;p.mount=MOUNT;puff(p.x-8,p.y,2,'215,200,175',18,-14,.35,2.2);puff(p.x+8,p.y,2,'215,200,175',18,-14,.35,2.2)}else if(p.y>=l.y1){p.y=l.y1;p.state='ground';p.seg=l.bot}
     return;
   }
   if(p.state==='ground'&&!p.hammer){
