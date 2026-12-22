@@ -7,6 +7,7 @@ files: no build step.
 |---|---|---|
 | `index.html` | The landing page: every game, each with its top scorer (from `/api/scores`). grabass.app's start screen links here ("Play our free games", `web/index.html`) | https://games.grabass.app/ |
 | `idolpeak/` | Idol Peak: an original arcade platformer (ladders, rolling boulders, six stages, two bosses) | https://games.grabass.app/idolpeak/ |
+| `twistwire/` | Twistwire: a 3D twisty-cube circuit puzzle (12 levels, a daily puzzle, random puzzles, a guided demo). No score board: its card on the landing page has no `data-game`, and progress stays in the browser | https://games.grabass.app/twistwire/ |
 
 - **Adding a game:** a folder of its own; a card for it in `index.html` (copy Idol Peak's `<li class="game">`, with
   `data-game` set to its id, and a 3:4 `cover.jpg`); in the game, an **All games** link back to `../` (copy Idol Peak's `.allgames`); and its id in `GAMES` in `site/src/scores.js` (deploy the
@@ -19,7 +20,7 @@ files: no build step.
   Opened as a file, or wherever that API doesn't answer, a game keeps its scores on the device instead.
 - **Everything is made in the page:** the pictures are drawn on a canvas and the music and sounds are generated with
   Web Audio. Nothing is loaded from other sites.
-- **Fonts:** `idolpeak/fonts/` holds Lilita One and Nunito (Latin), from Google Fonts, under the SIL Open Font License
-  1.1, which allows bundling them.
+- **Fonts:** `idolpeak/fonts/` holds Lilita One and Nunito (Latin), and `twistwire/fonts/` Chakra Petch and DM Sans
+  (Latin), all from Google Fonts, under the SIL Open Font License 1.1, which allows bundling them.
 - **Trying one locally:** open its `index.html` directly (scores stay on the device), or run the site Worker with
   `npx wrangler@3 dev` in `site/` to try the API (after `migrations-0008-game-scores.sql` with `--local`).
