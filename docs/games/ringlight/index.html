@@ -432,7 +432,7 @@ const UP={
  glow:{k:'r',name:'Afterglow',max:5,d:l=>`Rings leave light that burns for ${(1+.5*l).toFixed(1)} s (${10+8*l} damage a second).`},
  flare:{k:'r',name:'Chain Flare',max:5,d:l=>`Dark destroyed by a ring bursts, hurting its neighbors for ${14+8*l}.`},
  razor:{k:'r',name:'Razor Trail',max:5,d:l=>`Your trail cuts the dark that crosses it (${6+6*l} damage a second).`},
- lasso:{k:'r',name:'Lasso',max:3,d:l=>`Rings close when you come within ${18+12*l} of your trail.`},
+ lasso:{k:'r',name:'Lasso',max:3,d:l=>`Rings close when you come within ${SNAP0+12*l} of your trail.`},
  swift:{k:'s',name:'Swift',max:5,d:l=>`Move ${8*l}% faster.`},
  magnet:{k:'s',name:'Lodestar',max:5,d:l=>`Pick up light from ${30*l}% farther away.`},
  vital:{k:'s',name:'Heartlight',max:3,d:l=>'One more heart, and heal fully.'},
@@ -739,7 +739,7 @@ let SKYC=skyAt(0);
 
 /* ---------- game state ---------- */
 const G={mode:'title',ts:1,tsHold:0,trauma:0,aberr:0,flash:0,flashCol:[1,1,1],hurt:0,desat:0,dawn:0,waves:[],cam:{x:0,y:0},beat:0,overReady:false,lockT:0,choices:[],sel:0};
-const PRAD=11,TRAIL_LEN=640,SNAP0=18,MAXW=3;
+const PRAD=11,TRAIL_LEN=1100,SNAP0=34,MAXW=3;
 let R=null;
 
 function newRun(o={}){
@@ -934,7 +934,7 @@ function trailStep(){
  if(last&&tr.length>4){
   for(let i=0;i<tr.length-3;i++){const X=segX(last,np,tr[i],tr[i+1]);if(X){closeRing([X,...tr.slice(i+1)],np);return}}
   const snap=SNAP0+12*R.pas.lasso;
-  for(let i=0;i<tr.length-14;i++){const q=tr[i];if(R.t-q.t>.3&&Math.hypot(q.x-np.x,q.y-np.y)<snap){closeRing(tr.slice(i).concat([np]),np);return}}
+  for(let i=0;i<tr.length-14;i++){const q=tr[i];if(R.t-q.t>.25&&Math.hypot(q.x-np.x,q.y-np.y)<snap){closeRing(tr.slice(i).concat([np]),np);return}}
  }
  tr.push(np);
 }
@@ -1183,7 +1183,7 @@ function drawWorld(){
   ribbon(BB,pts,(i,u)=>3+u*6,(i,u)=>mix3(lin('#ffc45c'),WHITE,u*.6),(i,u)=>Math.pow(u,.7)*(R.pas.razor?1.6:1.15));
   // where the ring would close
   let best=null,bd=1e9;const snap=SNAP0+12*R.pas.lasso;
-  for(let i=0;i<tr.length-14;i++){const q=tr[i];if(R.t-q.t<.3)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best=q}}
+  for(let i=0;i<tr.length-14;i++){const q=tr[i];if(R.t-q.t<.25)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best=q}}
   if(best&&bd<snap*4){const k=1-bd/(snap*4);quad(BB,best.x,best.y,18+k*10,18+k*10,t*3,lin('#ffc45c'),k*1.2,1.08);ribbon(BB,[{x:p.x,y:p.y},best],()=>2,()=>lin('#ffc45c'),()=>k*.5)}
  }
  // bolts
