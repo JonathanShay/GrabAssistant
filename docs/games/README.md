@@ -3,9 +3,14 @@
 Small browser games, served at **games.grabass.app** (`games.grabass.app/<folder>/`). Each is a folder of static
 files: no build step.
 
-| Folder | Game | Address |
+| Path | What | Address |
 |---|---|---|
+| `index.html` | The landing page: every game, each with its top scorer (from `/api/scores`) | https://games.grabass.app/ |
 | `idolpeak/` | Idol Peak: an original arcade platformer (ladders, rolling boulders, six stages, two bosses) | https://games.grabass.app/idolpeak/ |
+
+- **Adding a game:** a folder of its own; a card for it in `index.html` (copy Idol Peak's `<li class="game">`, with
+  `data-game` set to its id, and a 3:4 `cover.jpg`); and its id in `GAMES` in `site/src/scores.js` (deploy the
+  Worker), or the landing page can't show its top score and the game can't save one.
 
 - **Publishing:** copy `games/` to the public repo's `docs/games/` and push ([wiki/releasing.md](../wiki/releasing.md),
   "Publishing the sites"). The site Worker serves that folder at games.grabass.app.
