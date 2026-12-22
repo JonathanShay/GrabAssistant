@@ -1,0 +1,20 @@
+# Games
+
+Small browser games, served at **games.grabass.app** (`games.grabass.app/<folder>/`). Each is a folder of static
+files: no build step.
+
+| Folder | Game | Address |
+|---|---|---|
+| `idolpeak/` | Idol Peak: an original arcade platformer (ladders, rolling boulders, six stages, two bosses) | https://games.grabass.app/idolpeak/ |
+
+- **Publishing:** copy `games/` to the public repo's `docs/games/` and push ([wiki/releasing.md](../wiki/releasing.md),
+  "Publishing the sites"). The site Worker serves that folder at games.grabass.app.
+- **High scores:** the site Worker's `/api/scores` (`site/src/scores.js`), with initials, one entry per browser. How
+  it's checked and how to remove an entry: [wiki/cloudflare.md](../wiki/cloudflare.md#games-gamesgrabassapp).
+  Opened as a file, or wherever that API doesn't answer, a game keeps its scores on the device instead.
+- **Everything is made in the page:** the pictures are drawn on a canvas and the music and sounds are generated with
+  Web Audio. Nothing is loaded from other sites.
+- **Fonts:** `idolpeak/fonts/` holds Lilita One and Nunito (Latin), from Google Fonts, under the SIL Open Font License
+  1.1, which allows bundling them.
+- **Trying one locally:** open its `index.html` directly (scores stay on the device), or run the site Worker with
+  `npx wrangler@3 dev` in `site/` to try the API (after `migrations-0008-game-scores.sql` with `--local`).
