@@ -11,6 +11,7 @@ files: no build step.
 | `mothstorm/` | Mothstorm: an original arcade shooter (moth swarms that fly in, form up and dive; a Matriarch can snare your ship, and shooting her as she dives wins it back as a twin; every fourth stage a glow round). Endless stages; its "stage" is the stage reached | https://games.grabass.app/mothstorm/ |
 | `starthread/` | Starthread: an original one-button climb (hold to throw a thread of light to a star, swing, let go to fly, before a rising void catches you). Drawn with WebGL 2 (a shader nebula, bloom, shockwaves); its music is generated and adds layers as the multiplier grows. Endless sectors, one every 300 m; its "stage" is the sector reached | https://games.grabass.app/starthread/ |
 | `ringlight/` | Ringlight: an original survival game (ten minutes of night; cross your own trail of light to close a ring, and what's inside burns). A new power to pick at each level (weapons, passives, four combinations), four wisps to unlock with starlight, three bosses, and a Daily Night with a set wisp and rule. WebGL 2 and generated music, as Starthread. Its "stage" is the minute reached, 1 to 10, or 11 for a run that reached dawn | https://games.grabass.app/ringlight/ |
+| `driftline/` | Driftline: an original anti-gravity racer (seeded tracks in four looks, six rivals who draft and bump, drift to charge a boost, top three to stay in the circuit, a garage between races, five craft to unlock, a Daily Track with your ghost). WebGL 2 and generated synthwave. Its "stage" is the race reached | https://games.grabass.app/driftline/ |
 
 - **Adding a game:** a folder of its own; a card for it in `index.html` (copy Idol Peak's `<li class="game">`, with
   `data-game` set to its id, and a 3:4 `cover.jpg`); in the game, an **All games** link back to `../` (copy Idol Peak's `.allgames`); and its id in `GAMES` in `site/src/scores.js` (deploy the
@@ -32,7 +33,7 @@ files: no build step.
 - **Everything is made in the page:** the pictures are drawn on a canvas and the music and sounds are generated with
   Web Audio. Nothing is loaded from other sites.
 - **Fonts:** `idolpeak/fonts/` holds Lilita One and Nunito (Latin), `twistwire/fonts/` and `mothstorm/fonts/` Chakra Petch and DM Sans,
-  `starthread/fonts/` Unbounded and Outfit, and `ringlight/fonts/` Bricolage Grotesque and Manrope (Latin), all from Google Fonts, under the SIL Open Font License 1.1, which allows bundling them.
+  `starthread/fonts/` Unbounded and Outfit, and `ringlight/fonts/` Bricolage Grotesque and Manrope , `driftline/fonts/` Big Shoulders Display and Saira (Latin), all from Google Fonts, under the SIL Open Font License 1.1, which allows bundling them.
 - **Trying one locally:** open its `index.html` directly (scores stay on the device), or run the site Worker with
   `npx wrangler@3 dev` in `site/` to try the API (after `migrations-0008-game-scores.sql` with `--local`).
 - **Mothstorm's cover:** drawn by the game itself. Open `mothstorm/index.html?cover` over HTTP (`python3 -m http.server`
@@ -45,3 +46,4 @@ files: no build step.
   `window.__ringlight.start()`, set `R.p.inv` high and `setBot(true)` (the built-in pilot that closes rings), hide all
   but the canvas, lay the title's `.logo` over the top at 80px, and screenshot about 90 ms after `R.rings` goes up.
   `?cover` shows the logo alone over the title screen.
+- **Driftline's cover:** a frame of real play: `driftline/?shot` in a 360×480 window at 2× (720×960), the autoplay bot driving race 3 (`window.__driftline`: `start`, `setBot`, `skipTo`), with the logo over a dark gradient. `?cover` fixes the title screen's background race to seed 77.
