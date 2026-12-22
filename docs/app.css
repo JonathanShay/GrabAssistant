@@ -176,6 +176,8 @@ body.dropping .drop-hint { display: grid; }
 }
 .start .small.support { margin-top: 8px; }
 .start .small.how { margin-top: 8px; }
+.start .small.games { margin-top: 8px; }
+.start .small.games a { font-weight: 700; }
 
 /* Opened from another page (embed.js), in its dialog: no start page, New or Download; Save hands the picture back to
    the page (Copy becomes the second choice), and × closes without saving. */

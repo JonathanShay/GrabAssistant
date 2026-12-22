@@ -5,11 +5,11 @@ files: no build step.
 
 | Path | What | Address |
 |---|---|---|
-| `index.html` | The landing page: every game, each with its top scorer (from `/api/scores`) | https://games.grabass.app/ |
+| `index.html` | The landing page: every game, each with its top scorer (from `/api/scores`). grabass.app's start screen links here ("Play our free games", `web/index.html`) | https://games.grabass.app/ |
 | `idolpeak/` | Idol Peak: an original arcade platformer (ladders, rolling boulders, six stages, two bosses) | https://games.grabass.app/idolpeak/ |
 
 - **Adding a game:** a folder of its own; a card for it in `index.html` (copy Idol Peak's `<li class="game">`, with
-  `data-game` set to its id, and a 3:4 `cover.jpg`); and its id in `GAMES` in `site/src/scores.js` (deploy the
+  `data-game` set to its id, and a 3:4 `cover.jpg`); in the game, an **All games** link back to `../` (copy Idol Peak's `.allgames`); and its id in `GAMES` in `site/src/scores.js` (deploy the
   Worker), or the landing page can't show its top score and the game can't save one.
 
 - **Publishing:** copy `games/` to the public repo's `docs/games/` and push ([wiki/releasing.md](../wiki/releasing.md),
