@@ -1,49 +1,49 @@
 {
   "windows": {
-    "version": "1.3.3",
-    "name": "Slow Your Roll...",
-    "date": "2026-12-17",
+    "version": "1.3.4",
+    "name": "Show Me The Point",
+    "date": "2026-12-22",
     "notes": [
-      "Slow your roll – hold Ctrl while picking an area and the pointer moves a quarter as far, so you can land on the exact pixel on a big screen.",
-      "Faces blurred too – switch on Faces under Settings → Hide sensitive text and the faces it finds are blurred along with the sensitive text it covers.",
-      "Recordings never leave uncovered – with Hide sensitive text on every recording, the recording is kept in memory until it's covered, so only the covered copy is ever written to disk."
+      "Show me the point – switch on Settings → Show pointer in screenshots and the pointer is drawn into each capture, right where it was.",
+      "Capture in 3 seconds – back in the menu: it waits three seconds before capturing, so you can open a menu or hover over something to show its tooltip.",
+      "Snappier, and fixed – copying, saving, playing and History no longer hold up the window, and with Hide sensitive text on every capture, a capture opens in the editor again."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.3.3",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/v1.3.4",
     "full": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.3/GrabAssistant.exe",
-      "sha256": "6C8A72B4B3C6B3B64723DCB6D77086C815D4BDB42F434C19F8907EC552A3700D",
-      "size": 72444061,
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.4/GrabAssistant.exe",
+      "sha256": "75F77671B17586712F8122FCC5C813A46C98F8DD2647E0881659EA1894763CB8",
+      "size": 72455814,
       "zip": {
-        "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.3/GrabAssistant.zip",
-        "sha256": "32D2392A4B17AFA04EC4D2353815466242C52E1D509F7C6F6B0E8F551594115A",
-        "size": 66855563
+        "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.4/GrabAssistant.zip",
+        "sha256": "D3568B9C00F0D5FDA276F6EEC658F3C963260B72AF053055D3417392CEFCD37E",
+        "size": 66866229
       }
     },
     "lite": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.3/GrabAssistant-lite.exe",
-      "sha256": "EA40D2A1E123FF92F9291F8BFCF113C8FB1D157041450E99B94953687C8036AB",
-      "size": 1796716,
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.4/GrabAssistant-lite.exe",
+      "sha256": "1128C916099EBB595E5A5F1D708D853BC4E9E14D07989DFFCE89BFE6B4DB6C3D",
+      "size": 1817196,
       "zip": {
-        "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.3/GrabAssistant-lite.zip",
-        "sha256": "90F5549BA6710459818AC16F76A9835821CFCD774D7B25765FD6E2DDB999519F",
-        "size": 808520
+        "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/v1.3.4/GrabAssistant-lite.zip",
+        "sha256": "114EF1E66CAA76184617749BC26163B510632E3DF2C11ED412F55DB994059B29",
+        "size": 816502
       }
     }
   },
   "mac": {
-    "version": "1.3.3",
-    "name": "Slow Your Roll...",
-    "date": "2026-12-17",
+    "version": "1.3.4",
+    "name": "Show Me The Point",
+    "date": "2026-12-22",
     "notes": [
-      "Slow your roll – hold Control while picking an area and the pointer moves a quarter as far, so you can land on the exact pixel on a big screen.",
-      "Faces blurred too – switch on Faces under Settings ▸ Hide Sensitive Text and the faces it finds are blurred along with the sensitive text it covers.",
-      "Recordings never leave uncovered – with Hide Sensitive Text on every recording, the recording is kept in memory until it's covered, so only the covered copy is ever written to disk."
+      "Show me the point – switch on Settings ▸ Show Pointer in Screenshots and the pointer is drawn into each capture, right where it was.",
+      "Capture in 3 Seconds – back in the menu: it waits three seconds before capturing, so you can open a menu or hover over something to show its tooltip.",
+      "Snappier, and easier to help – copying, saving and History's search no longer hold anything up, and Report a Problem can include your recent log (Help ▸ Show Log in Finder)."
     ],
-    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.3.3",
+    "page": "https://github.com/JonathanShay/GrabAssistant/releases/tag/mac-v1.3.4",
     "dmg": {
-      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.3.3/GrabAssistant-1.3.3.dmg",
-      "sha256": "33043F41D1C985F0E65EDF16039A69CD115AE5CAF8FEF06D1D0757A7233AB90E",
-      "size": 2222765
+      "url": "https://github.com/JonathanShay/GrabAssistant/releases/download/mac-v1.3.4/GrabAssistant-1.3.4.dmg",
+      "sha256": "11BCE6FC23AF42EF58157618A4551D940F1AF73479BAE6E2A1001778AB4E892F",
+      "size": 2217981
     }
   }
 }
