@@ -7,11 +7,12 @@ files: no build step.
 |---|---|---|
 | `index.html` | The landing page: every game, each with its top scorer (from `/api/scores`). grabass.app's start screen links here ("Play our free games", `web/index.html`) | https://games.grabass.app/ |
 | `idolpeak/` | Idol Peak: an original arcade platformer (ladders, rolling boulders, six stages, two bosses) | https://games.grabass.app/idolpeak/ |
-| `twistwire/` | Twistwire: a 3D twisty-cube circuit puzzle (12 levels, a daily puzzle, random puzzles, a guided demo). No score board: its card on the landing page has no `data-game`, and progress stays in the browser | https://games.grabass.app/twistwire/ |
+| `twistwire/` | Twistwire: a 3D twisty-cube circuit puzzle (12 levels, a daily puzzle, random puzzles, a guided demo). Its high score is the campaign score: each level's best (up to 1,000 for moves, 500 for speed, halved by a hint), added up; its "stage" is the number of levels solved | https://games.grabass.app/twistwire/ |
 
 - **Adding a game:** a folder of its own; a card for it in `index.html` (copy Idol Peak's `<li class="game">`, with
   `data-game` set to its id, and a 3:4 `cover.jpg`); in the game, an **All games** link back to `../` (copy Idol Peak's `.allgames`); and its id in `GAMES` in `site/src/scores.js` (deploy the
-  Worker), or the landing page can't show its top score and the game can't save one.
+  Worker), or the landing page can't show its top score and the game can't save one. If its stage isn't a stage, say
+  how it reads with `data-stage-text` on the card (Twistwire's: `solved {n} of 12 levels`).
 
 - **Publishing:** copy `games/` to the public repo's `docs/games/` and push ([wiki/releasing.md](../wiki/releasing.md),
   "Publishing the sites"). The site Worker serves that folder at games.grabass.app.

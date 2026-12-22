@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Twistwire</title>
-<meta name="description" content="Twistwire: a free 3D twisty-cube puzzle where every sticker carries a piece of circuit. Turn the layers to close the current from source to sink, and match par in the fewest moves.">
+<meta name="description" content="Twistwire: a free 3D twisty-cube puzzle where every sticker carries a piece of circuit. Turn the layers to close the current from source to sink, match par in the fewest moves, and put your campaign score on the high score board.">
 <meta property="og:title" content="Twistwire">
 <meta property="og:description" content="A twisty-cube circuit puzzle. Turn the layers, close the circuit, match par.">
 <meta property="og:image" content="https://games.grabass.app/twistwire/cover.jpg">
@@ -76,6 +76,21 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 #stars{font-size:34px;letter-spacing:4px;color:#d7d9ea}
 #stars .y{color:#ffb800}
 #win p{margin:4px 0 14px;color:#3a4380}
+#win #wpts{margin-top:-8px;font-size:15px}
+#fInit{margin:-4px 0 12px}
+#fInit label{display:block;font-weight:700;margin-bottom:6px}
+.initrow{display:flex;gap:8px}
+#iInit{width:7.5em;min-height:44px;border-radius:12px;border:2px solid #c9cdee;padding:0 12px;font:700 20px "Chakra Petch",sans-serif;letter-spacing:.2em;text-transform:uppercase;color:#111a55;background:#fff}
+#iInit:focus-visible{outline:3px solid #2340d8;outline-offset:1px}
+#win #lbMsg{margin:-4px 0 12px;font-weight:700;color:#2340d8}
+#win #lbMsg:empty{display:none}
+#lb{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:4px}
+#lb li{display:grid;grid-template-columns:2.2em 3.6em minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 12px;border-radius:10px;background:#eceefa;font:600 16px "Chakra Petch",sans-serif}
+#lb li.me{background:#f3ff3a}
+#lb li.empty{display:block;font:500 15px "DM Sans",sans-serif;color:#3a4380}
+#lb .lsc{text-align:end;font-variant-numeric:tabular-nums}
+#lb .llv{font:500 13px "DM Sans",sans-serif;color:#3a4380;text-align:end}
+#lbNote{font-size:13px}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .btn{min-height:44px;padding:0 18px;border-radius:12px;font-weight:700;background:#eceefa;color:#111a55}
 .btn.pri{background:#111a55;color:#fff}
@@ -157,6 +172,12 @@ body.demoing footer{opacity:.45;pointer-events:none}
   <h2>Circuit closed</h2>
   <div id="stars"></div>
   <p id="wtxt"></p>
+  <p id="wpts" hidden></p>
+  <form id="fInit" hidden>
+   <label for="iInit">Put your campaign score on the board</label>
+   <div class="initrow"><input id="iInit" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC" aria-label="Your initials"><button class="btn pri" id="bSave" type="submit">Save</button></div>
+  </form>
+  <p id="lbMsg" role="status"></p>
   <div class="row"><button class="btn pri" id="next">Next puzzle</button><button class="btn" id="again">Replay</button><button class="btn" id="share">Copy result</button><a class="btn" href="../">All games</a></div>
  </div>
 </main>
@@ -179,6 +200,10 @@ body.demoing footer{opacity:.45;pointer-events:none}
  <div id="grid"></div>
  <h3>Today and beyond</h3>
  <div class="row" id="extra"></div>
+ <h3>High scores</h3>
+ <p id="mine"></p>
+ <ol id="lb"></ol>
+ <p id="lbNote"></p>
  <div class="row" style="margin-top:18px"><button class="btn" data-close>Close</button><a class="btn" href="../">All games</a></div>
 </div></div>
 
@@ -200,6 +225,8 @@ body.demoing footer{opacity:.45;pointer-events:none}
   <kbd>Arrow keys</kbd><span>Look around</span>
  </div>
  <p>The net at top right shows all six faces flat, so nothing hides on the back.</p>
+ <h3>Scoring</h3>
+ <p>Each campaign level earns up to 1,000 points for moves (all of them when you match par) and up to 500 for speed. A hint halves them. Your campaign score is the total of your best on every level, and it goes on the high score board.</p>
  <div class="row" style="margin-top:16px"><button class="btn pri" data-close>Play</button><button class="btn" id="demoBtn">Watch a demo</button></div>
 </div></div>
 
@@ -319,7 +346,7 @@ const stage=$('#stage'),wrap=$('#wrap'),cube=$('#cube');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const LV=[[1,1],[2,1],[2,1],[3,1],[3,1],[4,1],[4,1],[5,1],[5,2],[6,2],[7,2],[8,2]];
 const DIFF=[['Easy',3,1],['Medium',6,1],['Hard',9,2]];
-let save={stars:{},daily:{},sound:true,seen:false};
+let save={stars:{},daily:{},sound:true,seen:false,pts:{},initials:'',player:'',local:[]};
 try{Object.assign(save,JSON.parse(localStorage.getItem('twistwire.v1'))||{})}catch(e){}
 const persist=()=>{try{localStorage.setItem('twistwire.v1',JSON.stringify(save))}catch(e){}};
 
@@ -458,6 +485,17 @@ function win(){
  if(cur.mode=='daily')save.daily[cur.i]=Math.max(save.daily[cur.i]||0,stars);
  persist();
  cur.result={m,stars,t:fmt(acc)};
+ $('#fInit').hidden=true;$('#lbMsg').textContent='';$('#wpts').hidden=cur.mode!='lv';
+ if(cur.mode=='lv'){
+  const pt=levelPoints(m,p,acc,hinted),prev=save.pts[cur.i]||0;
+  if(pt.p>prev){save.pts[cur.i]=pt.p;persist()}
+  const c=campaign();
+  $('#wpts').textContent=`${pt.mv.toLocaleString('en-US')} for moves + ${pt.tb} for speed${hinted?', halved for the hint':''} = ${pt.p.toLocaleString('en-US')} points. `+(pt.p>prev?`Campaign score: ${c.score.toLocaleString('en-US')}.`:`Your best here is still ${prev.toLocaleString('en-US')}.`);
+  if(pt.p>prev){
+   if(save.initials)submitScore(save.initials);
+   else{$('#fInit').hidden=false;$('#iInit').value='';}
+  }
+ }
  $('#stars').innerHTML=[0,1,2].map(i=>`<span class="${i<stars?'y':''}">★</span>`).join('');
  $('#wtxt').textContent=`${m} move${m==1?'':'s'} against par ${p}, in ${fmt(acc)}${hinted?', with a hint':''}. ${stars==3?'Optimal play.':m>p?`Can you do it in ${p}?`:'Hints cost a star.'}`;
  $('#next').textContent=cur.mode=='lv'&&cur.i<LV.length-1?'Next level':'New puzzle';
@@ -505,6 +543,7 @@ function openMenu(){
  $('#grid').innerHTML=LV.map((l,i)=>{const s=save.stars[i]||0,locked=i>0&&!save.stars[i-1]&&!s;return `<button data-l="${i}" class="${cur.mode=='lv'&&cur.i==i?'cur':''}" ${locked?'disabled':''} aria-label="Level ${i+1}"><b>${i+1}</b><small>${s?'★'.repeat(s)+'☆'.repeat(3-s):locked?'locked':'par '+l[0]}</small></button>`}).join('');
  const t=today(),ds=save.daily[t.n]||0;
  $('#extra').innerHTML=`<button class="btn pri" data-daily>Daily · ${t.label}${ds?' '+'★'.repeat(ds):''}</button>`+DIFF.map((d,i)=>`<button class="btn" data-r="${i}">${d[0]} random</button>`).join('');
+ renderLB();loadLB();
  $('#menu').classList.add('on');
 }
 $('#menu').addEventListener('click',e=>{
@@ -565,6 +604,7 @@ const end=()=>{if(drag&&drag.j>=0&&st[drag.j])st[drag.j].el.style.cursor='';drag
 stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
 
 addEventListener('keydown',e=>{
+ if(e.target.closest?.('input'))return;
  if(document.querySelector('.modal.on')){if(e.key=='Escape')document.querySelectorAll('.modal.on').forEach(m=>m.classList.remove('on'));return}
  if(demo){if(e.key=='Escape')endDemo();return}
  if((e.metaKey||e.ctrlKey)&&e.code=='KeyZ'){e.preventDefault();return undo()}
@@ -575,6 +615,81 @@ addEventListener('keydown',e=>{
  if(k=='H')return hint();
  const A={ArrowLeft:[0,-12],ArrowRight:[0,12],ArrowUp:[12,0],ArrowDown:[-12,0]}[e.code];
  if(A){e.preventDefault();vx=Math.max(-85,Math.min(85,vx+A[0]));vy+=A[1];setView()}
+});
+
+/* ---------- high scores ---------- */
+// The shared board is the site Worker's /api/scores (site/src/scores.js): one entry per player, their best campaign score,
+// and how many campaign levels they've solved. Opened from a file, or wherever that API doesn't answer, the board is kept
+// on this device instead. Values from the board are set as text.
+const API='/api/scores',GID='twistwire';
+const LB={rows:[],mode:'loading'};
+function levelPoints(m,par,ms,hint){
+ const mv=Math.round(1000*Math.min(1,par/m)),tb=Math.round(500*Math.max(0,1-ms/1000/(par*15+15)));
+ const p=hint?Math.round((mv+tb)/2):mv+tb;
+ return {mv,tb,p:Math.max(1,p)};
+}
+const campaign=()=>{const v=Object.values(save.pts||{});return {score:v.reduce((a,b)=>a+b,0),stage:v.length}};
+const cleanRow=r=>({name:String(r.name??'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3)||'???',score:Math.max(0,Math.floor(+r.score||0)),stage:Math.max(1,Math.floor(+r.stage||1)),me:!!r.me});
+function playerId(){
+ if(!/^[A-Za-z0-9_-]{16,64}$/.test(save.player||'')){save.player=[...crypto.getRandomValues(new Uint8Array(18))].map(x=>x.toString(16).padStart(2,'0')).join('');persist()}
+ return save.player;
+}
+async function api(body){
+ const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),10000);
+ try{
+  const r=await fetch(body?API:API+'?game='+GID,body?{method:'POST',body:JSON.stringify(body),headers:{'content-type':'application/json'},signal:ctl.signal}:{signal:ctl.signal});
+  return {ok:r.ok,status:r.status,j:await r.json().catch(()=>({}))};
+ }finally{clearTimeout(t)}
+}
+function goLocal(){LB.mode='local';LB.rows=(save.local||[]).map(cleanRow);renderLB()}
+async function loadLB(){
+ if(location.protocol=='file:')return goLocal();
+ try{const {ok,j}=await api();if(!ok||!Array.isArray(j.scores))throw 0;LB.mode='shared';LB.rows=j.scores.map(cleanRow);renderLB()}
+ catch(e){if(LB.mode!='shared')goLocal()}
+}
+function renderLB(){
+ const ol=$('#lb'),rows=LB.rows.slice(0,10),c=campaign();
+ if(!rows.length){const li=document.createElement('li');li.className='empty';li.textContent=LB.mode=='loading'?'Loading…':'No scores yet. Be the first!';ol.replaceChildren(li)}
+ else ol.replaceChildren(...rows.map((r,i)=>{
+  const li=document.createElement('li');
+  if(LB.mode=='local'?r.me:(save.initials&&r.name==save.initials&&r.score==c.score))li.className='me';
+  [[String(i+1),'lrk'],[r.name,'lnm'],[r.score.toLocaleString('en-US'),'lsc'],[`${r.stage} of 12 levels`,'llv']].forEach(([t,k])=>{const sp=document.createElement('span');sp.className=k;sp.textContent=t;li.appendChild(sp)});
+  return li;
+ }));
+ $('#mine').textContent=c.stage?`Your campaign score: ${c.score.toLocaleString('en-US')}, from ${c.stage} level${c.stage==1?'':'s'}${save.initials?`, as ${save.initials}`:''}.`:'Solve campaign levels to earn points and get on the board.';
+ $('#lbNote').textContent=LB.mode=='shared'?'Everyone who plays Twistwire, one entry each.':LB.mode=='local'?'Saved on this device only.':'';
+}
+async function submitScore(name){
+ const c=campaign(),msg=$('#lbMsg');
+ if(!c.score)return;
+ if(LB.mode!='shared'){
+  save.initials=name;
+  const rows=(save.local||[]).filter(r=>!r.me);rows.push({name,score:c.score,stage:c.stage,me:true});
+  rows.sort((a,b)=>b.score-a.score);save.local=rows.slice(0,10);persist();
+  $('#fInit').hidden=true;msg.textContent='Saved on this device.';goLocal();return;
+ }
+ msg.textContent='Saving to the board…';$('#bSave').disabled=true;
+ try{
+  const {ok,status,j}=await api({game:GID,player:playerId(),name,score:c.score,stage:c.stage});
+  if(!ok){
+   msg.textContent=j.error||`Couldn't save your score (${status}).`;
+   if(/initials/i.test(j.error||'')){save.initials='';persist();$('#fInit').hidden=false}
+   return;
+  }
+  save.initials=name;persist();
+  if(Array.isArray(j.scores))LB.rows=j.scores.map(cleanRow);
+  $('#fInit').hidden=true;
+  msg.textContent=`Campaign score ${(+j.best).toLocaleString('en-US')} is on the board as ${name}. You're number ${j.rank}.`;
+  renderLB();
+ }catch(e){msg.textContent="Couldn't reach the board. Your points are kept and go up with your next win."}
+ finally{$('#bSave').disabled=false}
+}
+$('#iInit').addEventListener('input',e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);if(v!==e.target.value)e.target.value=v});
+$('#fInit').addEventListener('submit',e=>{
+ e.preventDefault();
+ const name=$('#iInit').value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);
+ if(!name){$('#lbMsg').textContent='Type one to three letters first.';return}
+ submitScore(name);
 });
 
 /* ---------- demo ---------- */
@@ -667,7 +782,7 @@ function start(d){
  sndIcon();
  if(d&&d.cur&&d.cur.seed){vx=d.vx??vx;vy=d.vy??vy;load(d.cur,d.hist||[])}
  else{let i=0;while(i<LV.length-1&&save.stars[i])i++;load(defFor('lv',i))}
- setView();fit();
+ setView();fit();loadLB();
  if(!save.seen)$('#help').classList.add('on');
 }
 hot?.ready?hot.ready(start):start(hot?.data??{});
