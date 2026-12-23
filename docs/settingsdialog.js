@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { canRecord } from './recorder.js';
 import {
   settings, update, onChange, SHORTCUTS, DELETE_CHOICES, SIZE_CHOICES, THEMES, shortcutStatus, chordOf, chordParts, keyName, isModifier,
-  mic, setMic, half, setHalf, waitForStart, setWaitForStart, oneWindow, setOneWindow, resetToDefaults, applyTheme, isMac,
+  mic, setMic, computerSound, setComputerSound, half, setHalf, waitForStart, setWaitForStart, oneWindow, setOneWindow, resetToDefaults, applyTheme, isMac,
   hideOnCapture, setHideOnCapture, hideOnRecording, setHideOnRecording, hideOff, setHideKind, hideOwn, setHideOwn,
 } from './settings.js';
 import { KINDS, ownKind, compileOwn, findSensitive, wordsOf, what } from './sensitive.js';
@@ -230,6 +230,10 @@ export class SettingsDialog {
           <button type="button" class="st-switch" role="switch" data-st="mic" aria-label="Narrate with the microphone"><i></i></button>
         </div>
         <div class="st-row">
+          <div class="st-label"><b>Record the computer’s sound</b><span class="st-fine st-sound-fine"></span></div>
+          <button type="button" class="st-switch" role="switch" data-st="computer-sound" aria-label="Record the computer’s sound"><i></i></button>
+        </div>
+        <div class="st-row">
           <div class="st-label"><b>Wait for Start</b><span class="st-fine st-wait-fine"></span></div>
           <button type="button" class="st-switch" role="switch" data-st="wait" aria-label="Wait for Start before recording"><i></i></button>
         </div>
@@ -403,6 +407,7 @@ export class SettingsDialog {
 
     // recording
     on('mic', () => setMic(!mic()));
+    on('computer-sound', () => setComputerSound(!computerSound()));
     on('half', () => setHalf(!half()));
     on('wait', () => setWaitForStart(!waitForStart()));
     on('one-window', () => setOneWindow(!oneWindow()));
@@ -663,6 +668,11 @@ export class SettingsDialog {
     const sw = (name, on) => { const b = d.querySelector(`[data-st="${name}"]`); b.setAttribute('aria-checked', String(on)); b.classList.toggle('on', on); };
     sw('mic', m);
     sw('half', h);
+    const cs = computerSound();
+    sw('computer-sound', cs);
+    d.querySelector('.st-sound-fine').textContent = cs
+      ? `On: what’s playing goes in too, mixed with your voice if the microphone is on. Turn on “Share audio” when the browser asks what to share${isMac ? ' (on a Mac it can share only a tab’s sound)' : ''}. (S switches it in the recording overlay.)`
+      : 'Off: only your microphone, if it’s on.';
     const w = waitForStart();
     sw('wait', w);
     d.querySelector('.st-wait-fine').textContent = w
@@ -681,7 +691,8 @@ export class SettingsDialog {
       : 'Off: each new capture takes the place of the one in the editor (it asks first if your markup isn’t copied or saved).';
     d.querySelector('[data-sec="editor"] .st-sum').textContent = one ? 'One editor window' : 'One at a time';
     d.querySelector('[data-sec="editor"] .st-peek').innerHTML = `<span class="chip ${one ? 'on' : ''}">${icon('image', 2)}</span>`;
-    d.querySelector('[data-sec="recording"] .st-sum').textContent = `${m ? 'MP4 with narration' : 'Silent GIF'} · ${h ? 'half' : 'full'} size`;
+    const what = m && cs ? 'MP4 with narration and sound' : m ? 'MP4 with narration' : cs ? 'MP4 with the computer’s sound' : 'Silent GIF';
+    d.querySelector('[data-sec="recording"] .st-sum').textContent = `${what} · ${h ? 'half' : 'full'} size`;
     d.querySelector('[data-sec="recording"] .st-peek').innerHTML = `<span class="chip ${m ? 'on' : ''}">${icon('mic', 2)}</span>`;
   }
 

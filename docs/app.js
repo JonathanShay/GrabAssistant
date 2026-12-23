@@ -9,7 +9,7 @@ import { VideoEditor, recordedStrips } from './videoeditor.js';
 import { videoToGif } from './videoexport.js';
 import { icon } from './icons.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
-import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn, oneWindow, chordParts, isMac } from './settings.js';
+import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn, oneWindow, chordParts, isMac, computerSound, setComputerSound } from './settings.js';
 import { ShotStrip, tileThumb } from './strip.js';
 import { readLines, readLinesInStrips } from './words.js';
 import { findSensitive, shortSummary, coverAll } from './sensitive.js';
@@ -621,13 +621,21 @@ async function record() {
     return;
   }
   if (!shared) return;
-  const area = await selectArea(shared.still, { record: true, mic: localStorage.getItem(MIC_KEY) === '1' });
+  // The computer's sound (issue #36): there only if "Share audio" was on in the browser's picker.
+  const sound = shared.stream.getAudioTracks()[0] ?? null;
+  const wanted = computerSound();
+  const area = await selectArea(shared.still, { record: true, mic: localStorage.getItem(MIC_KEY) === '1', computer: wanted, shared: !!sound });
   if (!area) { for (const t of shared.stream.getTracks()) t.stop(); return; }
   localStorage.setItem(MIC_KEY, area.mic ? '1' : '0');
+  if (sound) setComputerSound(area.computer);
+  // (not wanted: let go at once, so it isn't held or recorded)
+  const computer = area.computer ? sound : null;
+  if (sound && !computer) { sound.stop(); shared.stream.removeTrack(sound); }
+  if (wanted && !sound) toast(`The computer’s sound wasn’t shared, so it isn’t in this recording. Next time, turn on “Share audio” in the browser’s picker${isMac ? ' (on a Mac, the browser can share only a tab’s sound)' : ''}.`, true);
   let mic = null;
   if (area.mic) {
     const opened = await openMicrophone();
-    if (!opened.stream) toast(`Couldn’t open a microphone (${opened.error}), so this recording is a silent GIF.`, true);
+    if (!opened.stream) toast(`Couldn’t open a microphone (${opened.error}), so this recording ${computer ? 'has only the computer’s sound' : 'is a silent GIF'}.`, true);
     mic = opened.stream;
   }
   if (shared.stream.getVideoTracks()[0]?.readyState !== 'live') { toast('Sharing stopped before the recording started.', true); return; }
@@ -635,8 +643,8 @@ async function record() {
   // screen and the microphone are let go and nothing is recorded.
   const release = () => { for (const t of [...shared.stream.getTracks(), ...(mic?.getTracks() ?? [])]) t.stop(); };
   document.querySelector('.rec-what').textContent =
-    `${Math.round(area.w)} × ${Math.round(area.h)} · ${mic ? 'MP4 with narration' : 'silent GIF'}`;
-  recPanel.classList.toggle('narrated', !!mic);
+    `${Math.round(area.w)} × ${Math.round(area.h)} · ${mic && computer ? 'MP4 with narration and the computer’s sound' : mic ? 'MP4 with narration' : computer ? 'MP4 with the computer’s sound' : 'silent GIF'}`;
+  recPanel.classList.toggle('narrated', !!(mic || computer));
   recPanel.classList.remove('sound');
   // Wish #10: with Wait for Start (the default), nothing starts until Start (or the record shortcut again), so the screen
   // being shared can be set up first.
@@ -660,7 +668,7 @@ async function record() {
   showView(recPanel);
   // (Hide sensitive text on every recording: a narrated one is covered as it records, so Stop stays quick)
   const cover = hideOnRecording() ? { off: hideOff(), own: hideOwn() } : null;
-  recording = startRecording({ stream: shared.stream, area, mic, cover, onUpdate: showRecording, onEnd: () => stopRecording() });
+  recording = startRecording({ stream: shared.stream, area, mic, computer, cover, onUpdate: showRecording, onEnd: () => stopRecording() });
   document.body.dataset.gaBusy = '1';   // the icon keeps still while recording (iconmotion.js)
 }
 

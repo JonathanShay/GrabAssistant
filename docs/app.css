@@ -215,6 +215,9 @@ html.unbranded .start .lede { font-size: 20px; color: var(--text); font-weight: 
 }
 .select-hint .mic-chip.on { background: #d93a3a; }
 .select-hint .mic-chip kbd { margin-left: 6px; background: rgba(255,255,255,.15); border: 0; color: inherit; }
+.select-hint .sound-chip { margin-left: 6px; }
+.select-hint .sound-chip.on { background: #2f6fe4; }
+.select-hint .sound-chip.unshared { cursor: help; opacity: .62; font-weight: 600; }
 .recording, .result { height: 100%; display: grid; place-items: center; padding: 24px; }
 .rec-card {
   width: min(460px, 100%); padding: 26px 28px 20px; border-radius: calc(18px * var(--r)); background: var(--surface);

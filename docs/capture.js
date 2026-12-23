@@ -54,7 +54,8 @@ async function frameNow(stream) {
  * canvas with the first frame, to choose the area on), or null when the picker was canceled. From a click or key press.
  */
 export async function shareForRecording() {
-  const stream = await share();
+  // (with the computer's sound offered: the picker's "Share audio" decides whether there is any; issue #36)
+  const stream = await share({ audio: true });
   if (!stream) return null;
   try {
     return { stream, still: await stillFrom(stream) };
@@ -66,13 +67,16 @@ export async function shareForRecording() {
 
 /** The browser's picker: a screen, window or tab (not this one: it would only show Grab Assistant). Null if canceled.
  *  `stayInFront`: this page stays in front of a picked window or tab (false: the browser brings that one forward). */
-async function share({ stayInFront = true } = {}) {
+async function share({ stayInFront = true, audio = false } = {}) {
   const controller = 'CaptureController' in window ? new CaptureController() : undefined;
   let stream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
       video: true,
-      audio: false,
+      // The computer's sound (Record the computer's sound, issue #36): a tab's sound, or on Windows and ChromeOS the
+      // whole system's; this page's own left out. A Mac's browser shares only a tab's sound.
+      audio: audio ? { restrictOwnAudio: true, suppressLocalAudioPlayback: false } : false,
+      ...(audio ? { systemAudio: 'include' } : {}),
       selfBrowserSurface: 'exclude',
       ...(controller ? { controller } : {}),
     });
@@ -127,8 +131,11 @@ export async function canvasFromBlob(blob) {
  * screen). Resolves to the area in picture pixels ({x, y, w, h}), the whole picture after a click without a drag or
  * Enter, or null after Escape. With { record: true } it's the area to record, and (as on the desktop) a microphone
  * switch sits in the hint: on, an MP4 with narration; off, a silent GIF. Its choice comes back as the area's `mic`.
+ * Beside it, the computer's sound (S, issue #36), which `shared` says was shared or not (the browser's picker decides):
+ * its choice comes back as `computer`.
  */
-export function selectArea(picture, { record = false, mic = false, scroll = false } = {}) {
+export function selectArea(picture, { record = false, mic = false, computer = false, shared = false, scroll = false } = {}) {
+  computer = computer && shared;
   return new Promise(resolve => {
     const root = document.createElement('div');
     root.className = 'select-overlay';
@@ -136,17 +143,27 @@ export function selectArea(picture, { record = false, mic = false, scroll = fals
       ? `<canvas></canvas><div class="select-hint">Scrolling capture · <b>Drag</b> the part that scrolls · <b>Click</b> or <b>Enter</b> takes all of it · <b>Esc</b> cancels</div>`
       : record
       ? `<canvas></canvas><div class="select-hint"><b>Drag</b> the area to record · <b>Click</b> or <b>Enter</b> records all of it · <b>Esc</b> cancels
-         <button type="button" class="mic-chip" title="Microphone (M): on records an MP4 with your narration, off a silent GIF"></button></div>`
+         <button type="button" class="mic-chip" title="Microphone (M): on records an MP4 with your narration, off a silent GIF"></button>
+         <button type="button" class="mic-chip sound-chip"></button></div>`
       : `<canvas></canvas><div class="select-hint"><b>Drag</b> the area to keep · <b>Click</b> or <b>Enter</b> keeps all of it · <b>Esc</b> cancels</div>`;
     document.body.append(root);
-    const chip = root.querySelector('.mic-chip');
+    const chip = root.querySelector('.mic-chip:not(.sound-chip)'), soundChip = root.querySelector('.sound-chip');
     const showMic = () => {
       if (!chip) return;
       chip.classList.toggle('on', mic);
-      chip.innerHTML = mic ? '● Mic on · MP4 with narration <kbd>M</kbd>' : '○ Mic off · silent GIF <kbd>M</kbd>';
+      chip.innerHTML = computer ? (mic ? '● Mic on <kbd>M</kbd>' : '○ Mic off <kbd>M</kbd>')
+        : mic ? '● Mic on · MP4 with narration <kbd>M</kbd>' : '○ Mic off · silent GIF <kbd>M</kbd>';
+      soundChip.classList.toggle('on', computer);
+      soundChip.classList.toggle('unshared', !shared);
+      soundChip.innerHTML = !shared ? '○ Computer’s sound not shared'
+        : computer ? `● Computer’s sound on · MP4${mic ? ' with both' : ''} <kbd>S</kbd>` : '○ Computer’s sound off <kbd>S</kbd>';
+      soundChip.title = shared ? 'The computer’s sound (S): on records what’s playing, mixed with your narration if the microphone is on'
+        : 'No sound was shared. To record the computer’s sound, record again and turn on “Share audio” in the browser’s picker. (On a Mac, the browser can share only a tab’s sound.)';
     };
+    const flipSound = () => { if (shared) { computer = !computer; showMic(); } };
     chip?.addEventListener('click', e => { e.stopPropagation(); mic = !mic; showMic(); });
-    chip?.addEventListener('pointerdown', e => e.stopPropagation());
+    soundChip?.addEventListener('click', e => { e.stopPropagation(); flipSound(); });
+    for (const c of [chip, soundChip]) c?.addEventListener('pointerdown', e => e.stopPropagation());
     showMic();
     const canvas = root.querySelector('canvas');
     const ctx = canvas.getContext('2d');
@@ -206,11 +223,12 @@ export function selectArea(picture, { record = false, mic = false, scroll = fals
       root.remove();
       resolve(result);
     };
-    const whole = () => ({ x: 0, y: 0, w: picture.width, h: picture.height, mic });
+    const whole = () => ({ x: 0, y: 0, w: picture.width, h: picture.height, mic, computer });
     const onKey = e => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
       else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(whole()); }
       else if (record && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); mic = !mic; showMic(); }
+      else if (record && !scroll && (e.key === 's' || e.key === 'S')) { e.preventDefault(); flipSound(); }
     };
 
     canvas.addEventListener('pointerdown', e => {
@@ -228,7 +246,7 @@ export function selectArea(picture, { record = false, mic = false, scroll = fals
     canvas.addEventListener('pointerup', () => {
       if (!down) return;
       down = null;
-      const r = rect && { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h), mic };
+      const r = rect && { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h), mic, computer };
       finish(r && r.w * view.k >= 4 && r.h * view.k >= 4 ? r : whole());
     });
     canvas.addEventListener('contextmenu', e => { e.preventDefault(); finish(null); });   // right-click backs out

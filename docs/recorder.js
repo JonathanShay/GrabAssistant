@@ -1,5 +1,6 @@
 // Recording an area of a shared screen, window or tab, as the desktop app does (src/Recorder.cs): with the microphone
-// on, an MP4 with narration (up to 10 minutes); off, a silent animated GIF (up to 2 minutes). Frames are cropped to
+// on, an MP4 with narration (up to 10 minutes); off, a silent animated GIF (up to 2 minutes). With the computer's sound
+// (issue #36) it's an MP4 too, the two mixed into one track when both are on. Frames are cropped to
 // the area as they arrive, which keeps working while this tab is in the background (the usual case: the person is
 // in the window being recorded). Markers can be dropped while it runs.
 
@@ -35,7 +36,8 @@ export async function openMicrophone() {
 
 /**
  * Starts recording `area` ({x, y, w, h} in the shared picture's pixels) of `stream` (from getDisplayMedia). With `mic`
- * (a getUserMedia stream) it's an MP4 with narration, otherwise a GIF. `onUpdate(state)` is called a few times a second
+ * (a getUserMedia stream) or `computer` (the shared stream's sound track) it's an MP4 with that sound (both: mixed),
+ * otherwise a GIF. `onUpdate(state)` is called a few times a second
  * ({ elapsedMs, limitMs, level, muted, silent, markers }); `onEnd()` when it stops by itself (the limit, or sharing
  * stopped from the browser). Returns { marker(), stop(onProgress) → Promise<result> }; the result is
  * { blob, type, ext, width, height, durationMs, markers, thumbs, covered? } (covered: with `cover` ({ off }: Hide
@@ -44,9 +46,18 @@ export async function openMicrophone() {
  * the slow way; markers in seconds; thumbs, for a narrated one,
  * [{ t, image }]: small pictures of it along the way, for the editor's strip).
  */
-export function startRecording({ stream, area, mic = null, cover = null, onUpdate = () => {}, onEnd = () => {} }) {
+export function startRecording({ stream, area, mic = null, computer = null, cover = null, onUpdate = () => {}, onEnd = () => {} }) {
   const source = stream.getVideoTracks()[0];
-  const narrated = !!mic;
+  // The sound: the microphone, the computer's, or both mixed into one track (Web Audio).
+  let mixCtx = null, soundTrack = mic?.getAudioTracks()[0] ?? computer ?? null;
+  if (mic && computer) {
+    mixCtx = new AudioContext();
+    const out = mixCtx.createMediaStreamDestination();
+    mixCtx.createMediaStreamSource(mic).connect(out);
+    mixCtx.createMediaStreamSource(new MediaStream([computer])).connect(out);
+    soundTrack = out.stream.getAudioTracks()[0];
+  }
+  const narrated = !!soundTrack;
   // H.264 (and cropping a 4:2:0 frame) wants even sizes and offsets.
   const even = v => Math.max(2, Math.floor(v / 2) * 2);
   const crop = { x: Math.floor(area.x / 2) * 2, y: Math.floor(area.y / 2) * 2, width: even(area.w), height: even(area.h) };
@@ -73,7 +84,7 @@ export function startRecording({ stream, area, mic = null, cover = null, onUpdat
     // A keyframe every second (as the Mac app writes them): left to itself the browser made one every few seconds, or one
     // in a whole minute of a still screen, and every seek in the editor decoded everything since the last one.
     // (Browsers that don't know the option leave it out.)
-    mediaRecorder = new MediaRecorder(new MediaStream([generator, ...mic.getAudioTracks()]),
+    mediaRecorder = new MediaRecorder(new MediaStream([generator, soundTrack]),
       { ...(type ? { mimeType: type } : {}), videoKeyFrameIntervalDuration: 1000 });
     mediaRecorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     mediaRecorder.start(1000);
@@ -83,7 +94,7 @@ export function startRecording({ stream, area, mic = null, cover = null, onUpdat
     if (stopping) return;
     if (config) {
       try {
-        live = await startLiveWorker({ track: source, micTrack: mic.getAudioTracks()[0] ?? null, crop, fps, config, cover, thumbH: THUMB_H });
+        live = await startLiveWorker({ track: source, micTrack: soundTrack, crop, fps, config, cover, thumbH: THUMB_H });
         liveSize = { width: config.width, height: config.height };
         return;
       } catch { live = null; }   // (it couldn't start here: recorded as before)
@@ -189,15 +200,22 @@ onmessage = e => {
     } catch { /* the stream ended */ }
   })();
 
-  // ---- the microphone: how loud, muted, or nothing but silence (a muted or blocked microphone sends pure zeros)
-  let audioCtx = null, analyser = null, samples = null, lastSound = performance.now();
+  // ---- the sound: how loud (what's recorded); the microphone muted, or nothing but silence from it (a muted or blocked
+  // microphone sends pure zeros)
+  let audioCtx = null, analyser = null, samples = null, micAnalyser = null, micSamples = null, lastSound = performance.now();
   const micTrack = mic?.getAudioTracks()[0];
-  if (mic) {
+  if (soundTrack) {
     audioCtx = new AudioContext();
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 2048;
-    audioCtx.createMediaStreamSource(mic).connect(analyser);
+    audioCtx.createMediaStreamSource(new MediaStream([soundTrack])).connect(analyser);
     samples = new Float32Array(analyser.fftSize);
+    if (mic && computer) {
+      micAnalyser = audioCtx.createAnalyser();
+      micAnalyser.fftSize = 2048;
+      audioCtx.createMediaStreamSource(mic).connect(micAnalyser);
+      micSamples = new Float32Array(micAnalyser.fftSize);
+    }
   }
   const state = () => {
     let level = 0;
@@ -205,8 +223,13 @@ onmessage = e => {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0, any = false;
       for (const s of samples) { sum += s * s; if (s !== 0) any = true; }
-      if (any) lastSound = performance.now();
       level = Math.min(1, Math.sqrt(sum / samples.length) * 4);
+      // (silence from the microphone itself, not the mix: the computer's sound would hide it)
+      if (micAnalyser) {
+        micAnalyser.getFloatTimeDomainData(micSamples);
+        any = micSamples.some(s => s !== 0);
+      }
+      if (any) lastSound = performance.now();
     }
     return {
       elapsedMs: performance.now() - startedAt, limitMs, narrated, level,
@@ -267,7 +290,9 @@ onmessage = e => {
         ext = 'gif';
       }
       for (const t of mic?.getTracks() ?? []) t.stop();
+      computer?.stop();
       audioCtx?.close();
+      mixCtx?.close();
       return { blob, type, ext, ...size, durationMs, markers: [...markers], thumbs, ...(liveStats ? { live: liveStats } : {}), ...(covered ? { covered } : {}) };
     })();
     return stopping;
