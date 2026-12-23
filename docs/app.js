@@ -9,7 +9,7 @@ import { VideoEditor, recordedStrips } from './videoeditor.js';
 import { videoToGif } from './videoexport.js';
 import { icon } from './icons.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
-import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn, oneWindow, chordParts, isMac, computerSound, setComputerSound } from './settings.js';
+import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn, oneWindow, chordParts, isMac, computerSound } from './settings.js';
 import { ShotStrip, tileThumb } from './strip.js';
 import { readLines, readLinesInStrips } from './words.js';
 import { findSensitive, shortSummary, coverAll } from './sensitive.js';
@@ -486,7 +486,7 @@ async function scrollCapture() {
   if (!canCapture || !canScrollCapture || recording || !mayReplace()) return;
   let shared;
   try {
-    shared = await shareForRecording();
+    shared = await shareForRecording({ audio: false });   // (pictures only: no sound to offer)
   } catch (e) {
     toast(`Couldn’t share the screen: ${e.message}`, true);
     return;
@@ -615,23 +615,21 @@ async function record() {
   }
   let shared;
   try {
-    shared = await shareForRecording();
+    shared = await shareForRecording({ audio: computerSound() });
   } catch (e) {
     toast(`Couldn’t share the screen: ${e.message}`, true);
     return;
   }
   if (!shared) return;
-  // The computer's sound (issue #36): there only if "Share audio" was on in the browser's picker.
+  // The computer's sound (issue #36): there if "Share audio" was on in the browser's picker, and then recorded unless S
+  // leaves it out.
   const sound = shared.stream.getAudioTracks()[0] ?? null;
-  const wanted = computerSound();
-  const area = await selectArea(shared.still, { record: true, mic: localStorage.getItem(MIC_KEY) === '1', computer: wanted, shared: !!sound });
+  const area = await selectArea(shared.still, { record: true, mic: localStorage.getItem(MIC_KEY) === '1', shared: !!sound, offered: computerSound() });
   if (!area) { for (const t of shared.stream.getTracks()) t.stop(); return; }
   localStorage.setItem(MIC_KEY, area.mic ? '1' : '0');
-  if (sound) setComputerSound(area.computer);
-  // (not wanted: let go at once, so it isn't held or recorded)
+  // (left out: let go at once, so it isn't held or recorded)
   const computer = area.computer ? sound : null;
   if (sound && !computer) { sound.stop(); shared.stream.removeTrack(sound); }
-  if (wanted && !sound) toast(`The computer’s sound wasn’t shared, so it isn’t in this recording. Next time, turn on “Share audio” in the browser’s picker${isMac ? ' (on a Mac, the browser can share only a tab’s sound)' : ''}.`, true);
   let mic = null;
   if (area.mic) {
     const opened = await openMicrophone();

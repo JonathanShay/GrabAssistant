@@ -53,9 +53,9 @@ async function frameNow(stream) {
  * Asks the browser for a screen, window or tab to record, and keeps sharing it. Resolves to { stream, still } (still: a
  * canvas with the first frame, to choose the area on), or null when the picker was canceled. From a click or key press.
  */
-export async function shareForRecording() {
+export async function shareForRecording({ audio = true } = {}) {
   // (with the computer's sound offered: the picker's "Share audio" decides whether there is any; issue #36)
-  const stream = await share({ audio: true });
+  const stream = await share({ audio });
   if (!stream) return null;
   try {
     return { stream, still: await stillFrom(stream) };
@@ -131,11 +131,11 @@ export async function canvasFromBlob(blob) {
  * screen). Resolves to the area in picture pixels ({x, y, w, h}), the whole picture after a click without a drag or
  * Enter, or null after Escape. With { record: true } it's the area to record, and (as on the desktop) a microphone
  * switch sits in the hint: on, an MP4 with narration; off, a silent GIF. Its choice comes back as the area's `mic`.
- * Beside it, the computer's sound (S, issue #36), which `shared` says was shared or not (the browser's picker decides):
- * its choice comes back as `computer`.
+ * Beside it, the computer's sound (S, issue #36): on when `shared` (the browser's picker had "Share audio" on), S
+ * leaving it out of this recording; `offered` false when Settings doesn't offer it. Its choice comes back as `computer`.
  */
-export function selectArea(picture, { record = false, mic = false, computer = false, shared = false, scroll = false } = {}) {
-  computer = computer && shared;
+export function selectArea(picture, { record = false, mic = false, shared = false, offered = true, scroll = false } = {}) {
+  let computer = shared;
   return new Promise(resolve => {
     const root = document.createElement('div');
     root.className = 'select-overlay';
@@ -155,9 +155,10 @@ export function selectArea(picture, { record = false, mic = false, computer = fa
         : mic ? '● Mic on · MP4 with narration <kbd>M</kbd>' : '○ Mic off · silent GIF <kbd>M</kbd>';
       soundChip.classList.toggle('on', computer);
       soundChip.classList.toggle('unshared', !shared);
-      soundChip.innerHTML = !shared ? '○ Computer’s sound not shared'
-        : computer ? `● Computer’s sound on · MP4${mic ? ' with both' : ''} <kbd>S</kbd>` : '○ Computer’s sound off <kbd>S</kbd>';
-      soundChip.title = shared ? 'The computer’s sound (S): on records what’s playing, mixed with your narration if the microphone is on'
+      soundChip.innerHTML = !offered ? '○ Computer’s sound off in Settings' : !shared ? '○ Computer’s sound not shared'
+        : computer ? `● Computer’s sound on · MP4${mic ? ' with both' : ''} <kbd>S</kbd>` : '○ Computer’s sound left out <kbd>S</kbd>';
+      soundChip.title = !offered ? 'Settings ▸ Recording ▸ Record the computer’s sound is off, so the browser didn’t offer to share sound'
+        : shared ? 'The computer’s sound (S): on records what’s playing, mixed with your narration if the microphone is on. S leaves it out of this recording'
         : 'No sound was shared. To record the computer’s sound, record again and turn on “Share audio” in the browser’s picker. (On a Mac, the browser can share only a tab’s sound.)';
     };
     const flipSound = () => { if (shared) { computer = !computer; showMic(); } };

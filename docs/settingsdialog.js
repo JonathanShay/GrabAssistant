@@ -671,8 +671,8 @@ export class SettingsDialog {
     const cs = computerSound();
     sw('computer-sound', cs);
     d.querySelector('.st-sound-fine').textContent = cs
-      ? `On: what’s playing goes in too, mixed with your voice if the microphone is on. Turn on “Share audio” when the browser asks what to share${isMac ? ' (on a Mac it can share only a tab’s sound)' : ''}. (S switches it in the recording overlay.)`
-      : 'Off: only your microphone, if it’s on.';
+      ? `On: when the browser asks what to share, turn on “Share audio”${isMac ? ' (on a Mac it can share only a tab’s sound)' : ''} and what’s playing goes in too, mixed with your voice if the microphone is on. (S leaves it out of one recording.)`
+      : 'Off: the browser doesn’t offer to share sound. Only your microphone, if it’s on.';
     const w = waitForStart();
     sw('wait', w);
     d.querySelector('.st-wait-fine').textContent = w

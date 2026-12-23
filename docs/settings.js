@@ -11,7 +11,7 @@ export const HIDE_OFF_KEY = 'grab-assistant-hide-off';       // the kinds it pas
 export const HIDE_REC_KEY = 'grab-assistant-hide-on-recording';   // … and on every recording (after Stop)
 export const HIDE_OWN_KEY = 'grab-assistant-hide-own';       // your own patterns (JSON list of { name, pattern })
 export const ONE_WINDOW_KEY = 'grab-assistant-one-window';  // One editor window
-export const COMPUTER_SOUND_KEY = 'grab-assistant-computer-sound';   // Record the computer's sound (issue #36)
+export const COMPUTER_SOUND_KEY = 'grab-assistant-offer-computer-sound';   // Record the computer's sound (issue #36)
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -70,8 +70,9 @@ export function onChange(f) { listeners.add(f); }
 
 export const mic = () => localStorage.getItem(MIC_KEY) === '1';
 export const setMic = on => { localStorage.setItem(MIC_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
-/** Record the computer's sound (issue #36): off unless switched on. What's shared is up to the browser's picker. */
-export const computerSound = () => localStorage.getItem(COMPUTER_SOUND_KEY) === '1';
+/** Record the computer's sound (issue #36): whether sharing to record offers the sound ("Share audio" in the browser's
+ *  picker). On unless switched off. Sound shared is recorded (S in the area chooser leaves it out of that recording). */
+export const computerSound = () => localStorage.getItem(COMPUTER_SOUND_KEY) !== '0';
 export const setComputerSound = on => { localStorage.setItem(COMPUTER_SOUND_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
 export const half = () => localStorage.getItem(HALF_KEY) === '1';
 export const setHalf = on => { localStorage.setItem(HALF_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
@@ -135,7 +136,7 @@ export function setStarred(keys, on) {
 /** Back to how it came: shortcuts, theme, keeping files forever, microphone off, full size. The save folder stays. */
 export function resetToDefaults() {
   localStorage.setItem(MIC_KEY, '0');
-  localStorage.setItem(COMPUTER_SOUND_KEY, '0');
+  localStorage.removeItem(COMPUTER_SOUND_KEY);
   localStorage.setItem(HALF_KEY, '0');
   localStorage.setItem(HIDE_KEY, '0');
   localStorage.setItem(HIDE_REC_KEY, '0');
