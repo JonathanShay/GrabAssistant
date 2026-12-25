@@ -10,7 +10,7 @@ import { exportVideo, exportGif, exportGifAsVideo, exportSound, decodeGif, compo
 import { listen, segmentsFrom, mergeTake, decodeSound, soundTrack, envelope, narrationAt, RATE } from './narration.js';
 import { openMicrophone } from './recorder.js';
 import { icon } from './icons.js';
-import { hideOff, hideOwn } from './settings.js';
+import { hideOff, hideOwn, toolWidth, setToolWidth } from './settings.js';
 import { findInRecording, spansSummary, redactMarks } from './sensitivevideo.js';
 import { overlap } from './sensitive.js';
 
@@ -97,7 +97,7 @@ export class VideoEditor {
     this.tlCtx = this.tlCanvas.getContext('2d');
     this.colors = new ToolColors();
     this.tool = Tool.Arrow;
-    this.width = 4;
+    this.width = toolWidth();   // the size last chosen (issue #38)
     this.half = localStorage.getItem(HALF_KEY) === '1';
     root.querySelector('.ve-half input').checked = this.half;
     this.#buildRail();
@@ -112,6 +112,7 @@ export class VideoEditor {
     this.recording = recording;
     this.half = localStorage.getItem(HALF_KEY) === '1';   // Settings may have changed it
     this.loop = localStorage.getItem(LOOP_KEY) === '1';
+    this.width = toolWidth();   // the size last chosen (the picture editor may have chosen another since)
     this.root.querySelector('.ve-half input').checked = this.half;
     this.#reset();
     this.root.querySelector('.ve-name').textContent = recording.name || '';
@@ -269,6 +270,7 @@ export class VideoEditor {
 
   setWidth(w) {
     this.width = w;
+    setToolWidth(w);
     const m = this.selected?.mark;
     if (m && m.width !== w) {
       this.pushUndo();

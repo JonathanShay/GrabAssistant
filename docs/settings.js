@@ -2,6 +2,8 @@
 // files are kept. The microphone and Half size switches keep the keys they always had, so nothing already chosen is
 // lost. The save folder itself lives in savefolder.js (a folder can't be kept in localStorage).
 
+import { SIZES } from './markup.js';
+
 const KEY = 'grab-assistant-settings';
 export const MIC_KEY = 'grab-assistant-mic';
 export const HALF_KEY = 'grab-assistant-half-size';
@@ -134,6 +136,22 @@ export function setStarred(keys, on) {
 }
 
 /** Back to how it came: shortcuts, theme, keeping files forever, microphone off, full size. The save folder stays. */
+// ------------------------------------------------------------------ the size last chosen
+
+export const TOOL_SIZE_KEY = 'grab-assistant-tool-size';
+
+/** The size last chosen (its width: Thin 2, Medium 4, Thick 7, Heavy 12), kept in this browser (issue #38: "It remembers
+ *  my selection only for that current session"). Both editors start with it. Medium until one is chosen, as before. */
+export function toolWidth() {
+  const w = Number(localStorage.getItem(TOOL_SIZE_KEY));
+  return SIZES.some(([s]) => s === w) ? w : 4;
+}
+
+/** Keeps `w` as the size last chosen (only when it's chosen: not when selecting a mark shows that mark's size). */
+export function setToolWidth(w) {
+  if (SIZES.some(([s]) => s === w)) localStorage.setItem(TOOL_SIZE_KEY, String(w));
+}
+
 export function resetToDefaults() {
   localStorage.setItem(MIC_KEY, '0');
   localStorage.removeItem(COMPUTER_SOUND_KEY);

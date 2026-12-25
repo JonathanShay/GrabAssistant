@@ -8,7 +8,7 @@ import {
 import { icon } from './icons.js';
 import { findSensitive, summary, overlap } from './sensitive.js';
 import { readLines } from './words.js';
-import { hideOff, hideOwn } from './settings.js';
+import { hideOff, hideOwn, toolWidth, setToolWidth } from './settings.js';
 import { cropCanvas } from './capture.js';
 import { themeColor } from './theme.js';
 
@@ -25,7 +25,7 @@ export class Editor {
   // the tools
   tool = Tool.Arrow;
   toolBeforeCrop = Tool.Arrow;
-  width = 4;
+  width = toolWidth();   // the size last chosen (issue #38)
   colors = new ToolColors();
   selected = null;
 
@@ -75,6 +75,7 @@ export class Editor {
     this.redoStack = [];
     this.selected = null;
     this.dirty = false;
+    this.width = toolWidth();   // (the recording editor may have chosen another since)
     this.setTool(Tool.Arrow);
     this.fit();
     this.#updateChrome();
@@ -220,6 +221,7 @@ export class Editor {
 
   setWidth(w) {
     this.width = w;
+    setToolWidth(w);
     if (this.selected && this.selected.width !== w) {
       this.pushUndo();
       this.selected.width = w;
