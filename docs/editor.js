@@ -8,7 +8,7 @@ import {
 import { icon } from './icons.js';
 import { findSensitive, summary, overlap } from './sensitive.js';
 import { readLines } from './words.js';
-import { hideOff, hideOwn, toolWidth, setToolWidth } from './settings.js';
+import { hideOff, hideOwn, toolWidth, setToolWidth, savedTool, setSavedTool, savedToolColors, setSavedToolColors } from './settings.js';
 import { cropCanvas } from './capture.js';
 import { themeColor } from './theme.js';
 
@@ -26,7 +26,7 @@ export class Editor {
   tool = Tool.Arrow;
   toolBeforeCrop = Tool.Arrow;
   width = toolWidth();   // the size last chosen (issue #38)
-  colors = new ToolColors();
+  colors = new ToolColors(savedToolColors());   // each tool's color last chosen (issue #38)
   selected = null;
 
   // the view (CSS pixels): a picture pixel at (x, y) is drawn at (origin.x + x * zoom, origin.y + y * zoom)
@@ -61,7 +61,7 @@ export class Editor {
     this.#buildRail();
     this.#buildPalette();
     this.#wire();
-    this.setTool(Tool.Arrow);
+    this.setTool(this.#startTool());
   }
 
   // ================================================================== the document
@@ -76,7 +76,8 @@ export class Editor {
     this.selected = null;
     this.dirty = false;
     this.width = toolWidth();   // (the recording editor may have chosen another since)
-    this.setTool(Tool.Arrow);
+    this.colors = new ToolColors(savedToolColors());
+    this.setTool(this.#startTool());
     this.fit();
     this.#updateChrome();
   }
@@ -194,6 +195,12 @@ export class Editor {
 
   get color() { return this.colors.get(this.tool); }
 
+  /** The tool last picked (issue #38), else Arrow as before. */
+  #startTool() { return savedTool(TOOLS.map(d => d.tool), Tool.Arrow); }
+
+  /** A tool picked (the rail, its key): that tool, kept for next time. */
+  #pickTool(t) { this.setTool(t); setSavedTool(t); }
+
   setTool(t) {
     this.#commitText();
     if (t === Tool.Crop && this.tool !== Tool.Crop) {
@@ -215,6 +222,7 @@ export class Editor {
     }
     if (this.text) { this.text.color = c; this.#styleTextBox(); }
     this.colors.remember(this.tool, this.selected, c);
+    setSavedToolColors(this.colors.saved());
     this.#updatePalette();
     this.invalidate();
   }
@@ -670,7 +678,7 @@ export class Editor {
       if (cs?.size) { this.setWidth(stepSize(this.width, cs.size)); return true; }
       if (!e.shiftKey && !ctrl && !e.altKey && k === 's') { this.hideSensitive(); return true; }   // Hide sensitive text
       const def = !e.shiftKey && TOOLS.find(d => d.key === k);
-      if (def) { this.setTool(def.tool); return true; }
+      if (def) { this.#pickTool(def.tool); return true; }
       return false;
     })();
     if (handled) e.preventDefault();
@@ -687,7 +695,7 @@ export class Editor {
       b.title = `${d.name} (${d.key.toUpperCase()})`;
       b.setAttribute('aria-label', d.name);
       b.innerHTML = icon(d.tool);
-      b.addEventListener('click', () => this.setTool(d.tool));
+      b.addEventListener('click', () => this.#pickTool(d.tool));
       rail.append(b);
       if (d.tool === Tool.Blur) {
         // Hide sensitive text: not a tool, a button (it reads the picture and covers what it finds)

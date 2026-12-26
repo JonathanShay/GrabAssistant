@@ -2,7 +2,7 @@
 // files are kept. The microphone and Half size switches keep the keys they always had, so nothing already chosen is
 // lost. The save folder itself lives in savefolder.js (a folder can't be kept in localStorage).
 
-import { SIZES } from './markup.js';
+import { SIZES, Tool } from './markup.js';
 
 const KEY = 'grab-assistant-settings';
 export const MIC_KEY = 'grab-assistant-mic';
@@ -150,6 +150,38 @@ export function toolWidth() {
 /** Keeps `w` as the size last chosen (only when it's chosen: not when selecting a mark shows that mark's size). */
 export function setToolWidth(w) {
   if (SIZES.some(([s]) => s === w)) localStorage.setItem(TOOL_SIZE_KEY, String(w));
+}
+
+// ------------------------------------------------------------------ the tool and colors last chosen
+
+export const TOOL_KEY = 'grab-assistant-tool';
+export const TOOL_COLORS_KEY = 'grab-assistant-tool-colors';
+const TOOL_NAMES = new Set(Object.values(Tool));
+
+/** The tool last picked, kept with the size (issue #38), if it's one of `tools` (the editor's own); else `fallback`
+ *  (Arrow, as before). Crop is never kept: it's a one-off, not a way to start. */
+export function savedTool(tools, fallback) {
+  const t = localStorage.getItem(TOOL_KEY);
+  return t && t !== Tool.Crop && tools.includes(t) ? t : fallback;
+}
+
+/** Keeps `t` as the tool last picked (only when it's picked: the rail or its key, not Crop handing back). */
+export function setSavedTool(t) {
+  if (t !== Tool.Crop && TOOL_NAMES.has(t)) localStorage.setItem(TOOL_KEY, t);
+}
+
+/** Each tool's color last chosen ({ box: '#0a84ff' }): what can be read of it, else nothing (red, the highlighter
+ *  yellow, as before). '#rrggbb', as the swatches and the color picker give. */
+export function savedToolColors() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(TOOL_COLORS_KEY) || '{}'); } catch { return {}; }
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+  return Object.fromEntries(Object.entries(saved).filter(([t, c]) =>
+    TOOL_NAMES.has(t) && typeof c === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c)));
+}
+
+export function setSavedToolColors(colors) {
+  localStorage.setItem(TOOL_COLORS_KEY, JSON.stringify(colors));
 }
 
 export function resetToDefaults() {

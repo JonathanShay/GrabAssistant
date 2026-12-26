@@ -447,9 +447,13 @@ export function nextStep(marks) {
 /** Each tool's last color: the highlighter stays yellow while arrows stay red. */
 export class ToolColors {
   #colors = new Map([[Tool.Highlight, '#ffd60a']]);
+  /** `saved`: each tool's color last chosen ({ box: '#0a84ff' }, from settings.js), over the defaults. */
+  constructor(saved = {}) { for (const [t, c] of Object.entries(saved)) this.#colors.set(t, c); }
   get(tool) { return this.#colors.get(tool) ?? DEFAULT_COLOR; }
   remember(tool, selected, c) {
     const key = selected instanceof RectMark && selected.kind === RectKind.Highlight ? Tool.Highlight : tool;
     this.#colors.set(key, c);
   }
+  /** Every tool's color, to save ({ highlight: '#ffd60a', box: '#0a84ff' }). */
+  saved() { return Object.fromEntries(this.#colors); }
 }

@@ -10,7 +10,7 @@ import { exportVideo, exportGif, exportGifAsVideo, exportSound, decodeGif, compo
 import { listen, segmentsFrom, mergeTake, decodeSound, soundTrack, envelope, narrationAt, RATE } from './narration.js';
 import { openMicrophone } from './recorder.js';
 import { icon } from './icons.js';
-import { hideOff, hideOwn, toolWidth, setToolWidth } from './settings.js';
+import { hideOff, hideOwn, toolWidth, setToolWidth, savedTool, setSavedTool, savedToolColors, setSavedToolColors } from './settings.js';
 import { findInRecording, spansSummary, redactMarks } from './sensitivevideo.js';
 import { overlap } from './sensitive.js';
 
@@ -95,8 +95,8 @@ export class VideoEditor {
     this.tl = root.querySelector('.ve-timeline');
     this.tlCanvas = this.tl.querySelector('canvas');
     this.tlCtx = this.tlCanvas.getContext('2d');
-    this.colors = new ToolColors();
-    this.tool = Tool.Arrow;
+    this.colors = new ToolColors(savedToolColors());   // each tool's color last chosen (issue #38)
+    this.tool = this.#startTool();
     this.width = toolWidth();   // the size last chosen (issue #38)
     this.half = localStorage.getItem(HALF_KEY) === '1';
     root.querySelector('.ve-half input').checked = this.half;
@@ -113,6 +113,7 @@ export class VideoEditor {
     this.half = localStorage.getItem(HALF_KEY) === '1';   // Settings may have changed it
     this.loop = localStorage.getItem(LOOP_KEY) === '1';
     this.width = toolWidth();   // the size last chosen (the picture editor may have chosen another since)
+    this.colors = new ToolColors(savedToolColors());   // and the colors and tool
     this.root.querySelector('.ve-half input').checked = this.half;
     this.#reset();
     this.root.querySelector('.ve-name').textContent = recording.name || '';
@@ -137,7 +138,7 @@ export class VideoEditor {
     this.baseCtx = this.base.getContext('2d');
     this.comp = new OffscreenCanvas(this.player.width, this.player.height);
     this.compCtx = this.comp.getContext('2d');
-    this.setTool(Tool.Arrow);
+    this.setTool(this.#startTool());
     this.#layout();
     this.#makeThumbnails();
     this.#loop();
@@ -249,6 +250,12 @@ export class VideoEditor {
 
   get color() { return this.colors.get(this.tool); }
 
+  /** The tool last picked (issue #38) if this editor has it (no Crop), else Arrow as before. */
+  #startTool() { return savedTool(VIDEO_TOOLS.map(d => d.tool), Tool.Arrow); }
+
+  /** A tool picked (the rail, its key): that tool, kept for next time. */
+  #pickTool(t) { this.setTool(t); setSavedTool(t); }
+
   setTool(t) {
     this.#commitText();
     this.tool = t;
@@ -265,6 +272,7 @@ export class VideoEditor {
     if (m?.usesColor && m.color !== c) { this.pushUndo(); this.#selectedNow().mark.color = c; }
     if (this.text) { this.text.color = c; this.#styleTextBox(); }
     this.colors.remember(this.tool, m, c);
+    setSavedToolColors(this.colors.saved());
     this.#updatePalette();
   }
 
@@ -1627,7 +1635,7 @@ export class VideoEditor {
       if (cs?.size) { this.setWidth(stepSize(this.width, cs.size)); return true; }
       if (!e.shiftKey && !this.soundOnly && k === 's') { this.hideSensitive(); return true; }   // Hide sensitive text
       const def = !e.shiftKey && !this.soundOnly && VIDEO_TOOLS.find(d => d.key === k);
-      if (def) { this.setTool(def.tool); return true; }
+      if (def) { this.#pickTool(def.tool); return true; }
       return false;
     })();
     if (done) e.preventDefault();
@@ -1644,7 +1652,7 @@ export class VideoEditor {
       b.title = `${d.name} (${d.key.toUpperCase()})`;
       b.setAttribute('aria-label', d.name);
       b.innerHTML = icon(d.tool);
-      b.addEventListener('click', () => this.setTool(d.tool));
+      b.addEventListener('click', () => this.#pickTool(d.tool));
       rail.append(b);
       if (d.tool === Tool.Blur) {
         // Hide sensitive text: not a tool, a button (it reads the recording and covers what it finds, while it shows)
