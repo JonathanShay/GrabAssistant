@@ -78,18 +78,19 @@ export function closeFlyout() {
 }
 export const flyoutOpen = kind => (kind ? current?.kind === kind : !!current);
 
-/** Shows `el` beside `anchor` (to its right, its arrow pointing at it, kept on screen). `keys(e)` sees each key first. */
-function show(kind, anchor, el, { keys, onClose } = {}) {
+/** Shows `el` beside `anchor` (to its right, or `above` it, its arrow pointing at it, kept on screen). `keys(e)` sees
+ *  each key first. */
+function show(kind, anchor, el, { keys, onClose, above = false } = {}) {
   closeFlyout();
   el.classList.add('flyout');
   el.setAttribute('role', 'dialog');
   el.dataset.flyout = kind;
   // Pressing its controls doesn't take the focus (the text being typed keeps it), but clicks still do what they do
-  el.addEventListener('mousedown', e => { if (!e.target.closest('input[type="text"]')) e.preventDefault(); });
+  el.addEventListener('mousedown', e => { if (!e.target.closest('input[type="text"], input[type="range"]')) e.preventDefault(); });
   // (a label pressed would hand its checkbox the focus, so the flyout ticks them itself: the boxes take no clicks, CSS)
   el.addEventListener('click', e => {
     const lab = e.target.closest('label');
-    if (!lab) return;
+    if (!lab || lab.querySelector('input[type="range"]')) return;
     e.preventDefault();
     const i = lab.querySelector('input');
     if (!i || i.disabled || (i.type === 'radio' && i.checked)) return;
@@ -97,8 +98,16 @@ function show(kind, anchor, el, { keys, onClose } = {}) {
     i.dispatchEvent(new Event('change', { bubbles: true }));
   });
   document.body.append(el);
+  el.classList.toggle('above', above);
   const place = () => {
-    const r = anchor.getBoundingClientRect(), h = el.offsetHeight;
+    const r = anchor.getBoundingClientRect(), h = el.offsetHeight, w = el.offsetWidth;
+    if (above) {
+      const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+      el.style.left = `${left}px`;
+      el.style.top = `${Math.max(8, r.top - h - 12)}px`;
+      el.style.setProperty('--arrow-x', `${Math.max(14, Math.min(w - 14, r.left + r.width / 2 - left))}px`);
+      return;
+    }
     const top = Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2));
     el.style.left = `${r.right + 12}px`;
     el.style.top = `${top}px`;
@@ -228,4 +237,44 @@ export function openTextStyle(anchor, { style, color, set }) {
   sync();
   // (a font that wasn't loaded yet when first drawn: draw again once it is)
   document.fonts?.ready.then(() => { if (current?.el === el) sync(); });
+}
+
+// ------------------------------------------------------------------ LEVELS: a recording with its two sounds kept apart
+
+/**
+ * Opens the levels' sliders over `anchor` (the recording editor's LEVELS chip): the microphone and the computer's
+ * sound, 0–100% each, as the desktop apps' (issue #36). `levels()` the levels now ({ mic, computer }, 0–1);
+ * `narrated`: the narration is in the microphone's place (its slider is off); `set(which, v)` a slider moved
+ * ('mic' / 'computer', 0–1) or Both 100% ('both').
+ */
+export function openLevels(anchor, { levels, narrated, set }) {
+  if (flyoutOpen('levels')) { closeFlyout(); return; }
+  const el = document.createElement('div');
+  el.className = 'fo-levels';
+  el.setAttribute('aria-label', 'Levels');
+  const row = (which, label, tip, off) => `<label class="fo-level" data-level="${which}" title="${esc(tip)}">
+      <span class="fo-level-name">${esc(label)}</span>
+      <input type="range" min="0" max="100" step="1" ${off ? 'disabled' : ''} aria-label="${esc(label)}">
+      <output></output></label>`;
+  el.innerHTML = `
+    <div class="fo-title">Levels</div>
+    ${row('mic', narrated ? 'Microphone (off)' : 'Microphone', narrated ? 'The narration is in the microphone’s place' : 'How loud the microphone is', narrated)}
+    ${row('computer', 'Computer’s sound', 'How loud the computer’s sound is', false)}
+    <p class="fo-note">${narrated
+      ? 'Narrated: your narration takes the microphone’s place. The computer’s sound plays under it.'
+      : 'Each sound was kept as it was recorded. The copy you save mixes them at these levels.'}</p>
+    <div class="fo-foot"><button type="button" class="fo-plain" data-fo="both">Both 100%</button></div>`;
+  const sync = () => {
+    const lv = levels();
+    for (const lab of el.querySelectorAll('.fo-level')) {
+      const v = Math.round(lv[lab.dataset.level] * 100), input = lab.querySelector('input');
+      if (document.activeElement !== input || Number(input.value) !== v) input.value = String(v);
+      lab.querySelector('output').textContent = lab.dataset.level === 'mic' && narrated ? '–' : `${v}%`;
+    }
+  };
+  for (const input of el.querySelectorAll('.fo-level input'))
+    input.addEventListener('input', () => { set(input.closest('.fo-level').dataset.level, Number(input.value) / 100); sync(); });
+  el.querySelector('[data-fo="both"]').addEventListener('click', () => { set('both'); sync(); });
+  show('levels', anchor, el, { above: true });
+  sync();
 }

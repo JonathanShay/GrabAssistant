@@ -3,8 +3,9 @@
 // loaded only when saving); a GIF is read with the browser's own image decoder and written with GifEncoder.
 
 import { GifEncoder } from './gif.js';
-import { RATE, soundTrack } from './narration.js';
+import { RATE } from './narration.js';
 import { yuvReader } from './yuv.js';
+import { isApart, mixGetsTopId } from './soundtracks.js';
 
 const even = v => Math.max(2, Math.floor(v / 2) * 2);
 
@@ -145,27 +146,117 @@ export async function exportGif(frames, edit, { half = false, onProgress = () =>
   }
 }
 
-/** Adds the made sound track `sound` (mono at RATE) from output time a to b. */
-async function addSound(M, audio, sound, a, b) {
-  const from = Math.round(a * RATE), to = Math.min(sound.length, Math.round(b * RATE));
-  if (to <= from) return;
-  const sample = new M.AudioSample({ data: sound.slice(from, to), format: 'f32', numberOfChannels: 1, sampleRate: RATE, timestamp: from / RATE });
-  await audio.add(sample);
-  sample.close();
+/**
+ * How the copy's sound is made when the edit changed it (muted stretches, a narration, a kept-apart recording's
+ * levels), a window at a time: the recording's own sound tracks (`tracks`, Mediabunny's audio tracks; none for a GIF)
+ * decoded only for the window being written, the narration (held already: it was recorded on the page) placed by its
+ * segments. Nothing as long as the recording is held. null when there's no sound to make.
+ * - A kept-apart recording (soundtracks.js): stereo; the microphone (or, narrated, the narration) in both channels at
+ *   its level, the computer's sound as recorded at its; clipped at full scale.
+ * - Narrated otherwise: the narration, mono. Else the recording's own sound (its first track), as many channels as it
+ *   has (up to two).
+ * - Muted stretches silent, whatever the levels.
+ * Returns { channels, write(audioSource, a, b) }: the copy's sound from output time a to b, added to `audioSource`.
+ */
+async function soundPlan(M, tracks, edit) {
+  const apart = isApart(tracks);
+  const narrated = edit.narrated, n = edit.narration;
+  const mic = apart ? tracks[1] : null, computer = apart ? tracks[2] : null;
+  const own = !apart && !narrated && tracks.length ? tracks[0] : null;
+  for (const t of [mic, computer, own]) if (t && !(await t.canDecode())) throw new Error('this browser can’t read the recording’s sound');
+  if (!apart && !narrated && !own) return null;
+  const channels = apart ? 2 : narrated ? 1 : Math.min(2, Math.max(1, own.numberOfChannels ?? 1));
+  const sinks = new Map([mic, computer, own].filter(Boolean).map(t => [t, new M.AudioSampleSink(t)]));
+  const clip = v => (v > 1 ? 1 : v < -1 ? -1 : v);
+
+  /** Adds `track`'s sound from source time s0 to s1 into planes[c][off … off+len), times `gain`, as `want` channels
+   *  (mono from stereo: the two averaged; stereo from mono: the same in both). */
+  const decodeInto = async (track, s0, s1, planes, off, len, gain) => {
+    if (gain === 0) return;
+    let buf = null;
+    for await (const smp of sinks.get(track).samples(s0, s1)) {
+      const frames = smp.numberOfFrames, have = smp.numberOfChannels, sr = smp.sampleRate, ts = smp.timestamp;
+      const from = Math.max(0, Math.ceil((ts - s0) * RATE)), to = Math.min(len, Math.ceil((ts + frames / sr - s0) * RATE));
+      if (to > from) {
+        const ps = [];
+        for (let c = 0; c < have; c++) { buf = new Float32Array(frames); smp.copyTo(buf, { planeIndex: c, format: 'f32-planar' }); ps.push(buf); }
+        for (let c = 0; c < planes.length; c++) {
+          const dst = planes[c];
+          for (let i = from; i < to; i++) {
+            const j = Math.floor((s0 + i / RATE - ts) * sr);
+            if (j < 0 || j >= frames) continue;
+            const v = planes.length === 1 && have > 1 ? ps.reduce((a, p) => a + p[j], 0) / have : ps[Math.min(c, have - 1)][j];
+            dst[off + i] += v * gain;
+          }
+        }
+      }
+      smp.close();
+    }
+  };
+  /** The narration from source time s0 to s1 into every plane at off. */
+  const narrationInto = (s0, s1, planes, off, len) => {
+    for (const seg of n.segments) {
+      const a = Math.max(s0, seg.start), b = Math.min(s1, seg.end);
+      if (b <= a) continue;
+      const d = off + Math.round((a - s0) * RATE), from = Math.round((seg.offset + (a - seg.start)) * n.rate);
+      const cnt = Math.min(Math.round((b - a) * RATE), n.pcm.length - from, off + len - d);
+      if (cnt <= 0 || from < 0) continue;
+      for (const p of planes) for (let i = 0; i < cnt; i++) p[d + i] += n.pcm[from + i];
+    }
+  };
+
+  return {
+    channels,
+    async write(audio, a, b) {
+      const iA = Math.round(a * RATE), count = Math.round(b * RATE) - iA;
+      if (count <= 0) return;
+      const planes = Array.from({ length: channels }, () => new Float32Array(count));
+      for (const k of edit.kept) {
+        const kEnd = k.out + (k.end - k.start);
+        const oa = Math.max(a, k.out), ob = Math.min(b, kEnd);
+        if (ob <= oa) continue;
+        const s0 = k.start + (oa - k.out), s1 = k.start + (ob - k.out);
+        const off = Math.round(oa * RATE) - iA, len = Math.min(count - off, Math.round(ob * RATE) - Math.round(oa * RATE));
+        if (len <= 0) continue;
+        if (narrated) narrationInto(s0, s1, planes, off, len);
+        if (apart) {
+          if (!narrated) await decodeInto(mic, s0, s1, planes, off, len, edit.levels.mic);
+          await decodeInto(computer, s0, s1, planes, off, len, edit.levels.computer);
+        } else if (own) await decodeInto(own, s0, s1, planes, off, len, 1);
+        for (const m of edit.muted) {
+          const ma = Math.max(s0, m.start), mb = Math.min(s1, m.end);
+          if (mb <= ma) continue;
+          const z0 = off + Math.round((ma - s0) * RATE), z1 = Math.min(off + len, off + Math.round((mb - s0) * RATE));
+          for (const p of planes) p.fill(0, z0, z1);
+        }
+      }
+      const data = new Float32Array(count * channels);
+      for (let i = 0, j = 0; i < count; i++) for (let c = 0; c < channels; c++, j++) data[j] = clip(planes[c][i]);
+      const sample = new M.AudioSample({ data, format: 'f32', numberOfChannels: channels, sampleRate: RATE, timestamp: iA / RATE });
+      await audio.add(sample);
+      sample.close();
+    },
+  };
 }
 
 /**
- * Saves an edited MP4 (or WebM) as an MP4, through Mediabunny. Resolves to a Blob. `sound` (from narration.js
- * soundTrack, when the sound was changed) replaces the recording's own; `noSound` (Remove sound) leaves the copy with
- * no sound track at all.
+ * Saves an edited MP4 (or WebM) as an MP4, through Mediabunny. Resolves to a Blob. When the edit changed the sound
+ * (edit.soundChanged: mutes, a narration, a kept-apart recording's levels), the copy's sound is made from the edit
+ * (soundPlan, a window at a time); otherwise the recording's own is copied. `noSound` (Remove sound) leaves the copy
+ * with no sound track at all. `keepTracks`: every sound track kept as it is, flags and all (a copy made only to cover
+ * sensitive text: a recording with the two sounds kept apart stays so), else one.
  */
-export async function exportVideo(blob, edit, { half = false, onProgress = () => {}, sound = null, noSound = false } = {}) {
+export async function exportVideo(blob, edit, { half = false, onProgress = () => {}, noSound = false, keepTracks = false } = {}) {
   const M = await import('./vendor/mediabunny/mediabunny.min.js');
   const input = new M.Input({ formats: M.ALL_FORMATS, source: new M.BlobSource(blob) });
   try {
     const videoTrack = await input.getPrimaryVideoTrack();
     if (!videoTrack) throw new Error('the recording has no picture');
-    const audioTrack = await input.getPrimaryAudioTrack();
+    const allSound = await input.getAudioTracks();
+    // (a kept-apart recording's own sound is its first track, the mix: its IDs are swapped, so not the "primary")
+    const audioTrack = isApart(allSound) ? allSound[0] : await input.getPrimaryAudioTrack();
+    const plan = !noSound && edit.soundChanged ? await soundPlan(M, allSound, edit) : null;
+    const apart = keepTracks && !plan && !noSound && isApart(allSound);
     const W = await videoTrack.getDisplayWidth(), H = await videoTrack.getDisplayHeight();
     const size = outputSize(W, H, half);
     const base = new OffscreenCanvas(W, H), baseCtx = base.getContext('2d');
@@ -177,17 +268,29 @@ export async function exportVideo(blob, edit, { half = false, onProgress = () =>
     const video = new M.CanvasSource(out, { codec: 'avc', quality: M.QUALITY_HIGH });
     output.addVideoTrack(video, { frameRate: 30 });
     let audio = null;
-    if (noSound) sound = null;
-    else if (sound || (audioTrack && await audioTrack.canDecode())) {
+    // each of the recording's own sound tracks copied: { sink, source, lastEnd } (one, or a kept-apart recording's three)
+    const owns = [];
+    if (noSound) { /* no sound track */ }
+    else if (plan) {
       audio = new M.AudioSampleSource({ codec: 'aac', quality: M.QUALITY_MEDIUM });
       output.addAudioTrack(audio);
+    } else if (apart) {
+      for (const t of allSound) {
+        if (!(await t.canDecode())) throw new Error('this browser can’t read one of the recording’s sound tracks');
+        const source = new M.AudioSampleSource({ codec: 'aac', quality: M.QUALITY_MEDIUM });
+        output.addAudioTrack(source, { disposition: { default: owns.length === 0 } });
+        owns.push({ sink: new M.AudioSampleSink(t), source, lastEnd: 0 });
+      }
+    } else if (audioTrack && await audioTrack.canDecode()) {
+      audio = new M.AudioSampleSource({ codec: 'aac', quality: M.QUALITY_MEDIUM });
+      output.addAudioTrack(audio);
+      owns.push({ sink: new M.AudioSampleSink(audioTrack), source: audio, lastEnd: 0 });
     }
     await output.start();
 
     const frames = new M.VideoSampleSink(videoTrack);
-    const own = audio && !sound ? new M.AudioSampleSink(audioTrack) : null;
     const total = edit.outputDuration;
-    let lastVideo = -1, lastAudioEnd = 0;
+    let lastVideo = -1;
     for (const k of edit.kept) {
       // In windows of 2 seconds, picture then its sound, so the file is written as it goes.
       for (let a = k.start; a < k.end; a += 2) {
@@ -207,18 +310,18 @@ export async function exportVideo(blob, edit, { half = false, onProgress = () =>
           lastVideo = outT;
           onProgress(Math.min(1, outT / total));
         }
-        if (sound) await addSound(M, audio, sound, k.out + (a - k.start), k.out + (b - k.start));
-        if (own) {
-          for await (const s of own.samples(a, b)) {
+        if (plan) await plan.write(audio, k.out + (a - k.start), k.out + (b - k.start));
+        for (const own of owns) {
+          for await (const s of own.sink.samples(a, b)) {
             const t = s.timestamp, end = t + s.duration;
             // A sound sample straddling a window's edge goes in once: with the window it starts in (or, at the start
             // of a kept stretch, the first window it reaches into).
             const inWindow = a === k.start ? end > a && t < b : t >= a && t < b;
             const outT = Math.max(0, k.out + (t - k.start));
-            if (!inWindow || outT < lastAudioEnd - 0.005) { s.close(); continue; }
+            if (!inWindow || outT < own.lastEnd - 0.005) { s.close(); continue; }
             s.setTimestamp(outT);
-            await audio.add(s);
-            lastAudioEnd = outT + s.duration;
+            await own.source.add(s);
+            own.lastEnd = outT + s.duration;
             s.close();
           }
         }
@@ -226,8 +329,11 @@ export async function exportVideo(blob, edit, { half = false, onProgress = () =>
     }
     video.close();
     audio?.close();
+    for (const own of owns) if (own.source !== audio) own.source.close();
     await output.finalize();
-    return new Blob([output.target.buffer], { type: 'video/mp4' });
+    const bytes = new Uint8Array(output.target.buffer);
+    if (apart) mixGetsTopId(bytes);   // (the mix gets the highest track ID: Windows' players play that one)
+    return new Blob([bytes], { type: 'video/mp4' });
   } finally {
     input.dispose?.();
   }
@@ -235,10 +341,11 @@ export async function exportVideo(blob, edit, { half = false, onProgress = () =>
 
 /**
  * Saves an edited GIF recording that has sound now (a narration) as an MP4: a GIF can't hold sound. `frames` from
- * decodeGif, `sound` from narration.js soundTrack. Resolves to a Blob.
+ * decodeGif; the sound made from the edit (soundPlan: the narration, muted stretches silent). Resolves to a Blob.
  */
-export async function exportGifAsVideo(frames, edit, sound, { half = false, onProgress = () => {} } = {}) {
+export async function exportGifAsVideo(frames, edit, { half = false, onProgress = () => {} } = {}) {
   const M = await import('./vendor/mediabunny/mediabunny.min.js');
+  const plan = await soundPlan(M, [], edit);
   const W = frames[0].image.width, H = frames[0].image.height;
   const size = outputSize(W, H, half);
   const base = new OffscreenCanvas(W, H), baseCtx = base.getContext('2d');
@@ -270,13 +377,13 @@ export async function exportGifAsVideo(frames, edit, sound, { half = false, onPr
         const outT = k.out + (cuts[i] - k.start), outEnd = k.out + (cuts[i + 1] - k.start);
         await video.add(outT, outEnd - outT);
         // the sound alongside, up to where the picture has got to
-        if (outEnd > soundDone) { await addSound(M, audio, sound, soundDone, outEnd); soundDone = outEnd; }
+        if (outEnd > soundDone) { await plan.write(audio, soundDone, outEnd); soundDone = outEnd; }
         onProgress(Math.min(1, outEnd / total));
       }
     }
     await tick();
   }
-  if (soundDone < total) await addSound(M, audio, sound, soundDone, total);
+  if (soundDone < total) await plan.write(audio, soundDone, total);
   video.close();
   audio.close();
   await output.finalize();
@@ -336,22 +443,28 @@ export async function videoToGif(blob, { fps = 10, maxWidth = 800, onProgress = 
 
 /**
  * Saves an edited sound recording (Record sound, wish #30) as an M4A: the kept stretches closed up, muted stretches
- * silent. `original` is the recording's own sound (narration.js decodeSound). Resolves to a Blob ('audio/mp4').
+ * silent, a narration in its place; read from `blob` a window at a time (soundPlan). Resolves to a Blob ('audio/mp4').
  */
-export async function exportSound(edit, original, { onProgress = () => {}, sound = null } = {}) {
+export async function exportSound(blob, edit, { onProgress = () => {} } = {}) {
   const M = await import('./vendor/mediabunny/mediabunny.min.js');
-  const output = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() });
-  const audio = new M.AudioSampleSource({ codec: 'aac', quality: M.QUALITY_MEDIUM });
-  output.addAudioTrack(audio);
-  await output.start();
-  sound ??= soundTrack(edit, original);   // (or the one given)
-  const total = edit.outputDuration;
-  // in 10-second pieces, so the progress moves and the page stays responsive
-  for (let a = 0; a < total; a += 10) {
-    await addSound(M, audio, sound, a, Math.min(total, a + 10));
-    onProgress(Math.min(1, (a + 10) / total));
+  const input = new M.Input({ formats: M.ALL_FORMATS, source: new M.BlobSource(blob) });
+  try {
+    const plan = await soundPlan(M, await input.getAudioTracks(), edit);
+    if (!plan) throw new Error('the recording has no sound to save');
+    const output = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() });
+    const audio = new M.AudioSampleSource({ codec: 'aac', quality: M.QUALITY_MEDIUM });
+    output.addAudioTrack(audio);
+    await output.start();
+    const total = edit.outputDuration;
+    // in 10-second pieces, so the progress moves and the page stays responsive
+    for (let a = 0; a < total; a += 10) {
+      await plan.write(audio, a, Math.min(total, a + 10));
+      onProgress(Math.min(1, (a + 10) / total));
+    }
+    audio.close();
+    await output.finalize();
+    return new Blob([output.target.buffer], { type: 'audio/mp4' });
+  } finally {
+    input.dispose?.();
   }
-  audio.close();
-  await output.finalize();
-  return new Blob([output.target.buffer], { type: 'audio/mp4' });
 }

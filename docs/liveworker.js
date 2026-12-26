@@ -9,6 +9,7 @@
 // far along that is, before the file is made.
 
 import { coverWorker } from './postcover.js';
+import { mixGetsTopId } from './soundtracks.js';
 
 const MAX_WAITING = 2;
 
@@ -170,8 +171,8 @@ function coverThumbs(thumbs, boxes, times, width) {
 }
 
 /**
- * The file being written (in the worker). `config` from pickVideoConfig; `sound` the microphone's samples ({ port,
- * sampleRate, zeroMs }: livefile.js soundTap) or null; `coverer` (postcover.js coverWorker) to hide sensitive text.
+ * The file being written (in the worker). `config` from pickVideoConfig; `sound` the samples ({ port, sampleRate,
+ * zeroMs, layout }: livefile.js soundTap: the microphone, the computer's sound, or both) or null; `coverer` (postcover.js coverWorker) to hide sensitive text.
  * Returns { add(frame, timestampUs), busy, stats, finish() → Promise<{ blob, spans, needsCover, boxes, times }>,
  * cancel() }: add takes a VideoFrame of the area (visibleRect marked; closed by the caller) at its own timestamp; busy
  * says the encoder is full (skip the frame). spans: what was covered ({ kind, text, r, start, end }, seconds, in the
@@ -182,13 +183,31 @@ async function startLiveFile({ config, fps, sound, coverer, onProgress }) {
   const output = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() });
   const video = new M.EncodedVideoPacketSource('avc');
   output.addVideoTrack(video, { frameRate: fps });
-  let audio = null, audioCodec = null;
-  if (sound) {
+  // The sound tracks (issue #36, as the desktop apps): the microphone alone, mono at 128 kb/s; the computer's sound
+  // alone, stereo at 160 kb/s; both, three: the two mixed (stereo, enabled: what players play), the microphone as
+  // recorded (mono, off), the computer's sound as recorded (stereo, off). Each: { source, channels, bitrate, take(data):
+  // its channels from the tap's (data: the microphone's, then the computer's left and right) }.
+  const layout = sound?.layout ?? (sound ? ['mic'] : []);
+  const clip = v => (v > 1 ? 1 : v < -1 ? -1 : v);
+  const mixed = (m, c) => { const o = new Float32Array(m.length); for (let i = 0; i < m.length; i++) o[i] = clip(m[i] + c[i]); return o; };
+  const plan = layout.length === 2 ? [
+    { channels: 2, bitrate: 160000, on: true, take: d => [mixed(d[0], d[1]), mixed(d[0], d[2])] },
+    { channels: 1, bitrate: 128000, on: false, take: d => [d[0]] },
+    { channels: 2, bitrate: 160000, on: false, take: d => [d[1], d[2]] },
+  ] : layout[0] === 'computer' ? [{ channels: 2, bitrate: 160000, on: true, take: d => [d[0], d[1]] }]
+    : layout.length ? [{ channels: 1, bitrate: 128000, on: true, take: d => [d[0]] }] : [];
+  let audioCodec = null;
+  if (plan.length) {
     for (const [codec, name] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) {
-      const ok = await AudioEncoder.isConfigSupported({ codec, sampleRate: sound.sampleRate, numberOfChannels: 1, bitrate: 128000 }).then(s => s.supported, () => false);
+      const ok = (await Promise.all(plan.map(p => AudioEncoder.isConfigSupported({ codec, sampleRate: sound.sampleRate, numberOfChannels: p.channels, bitrate: p.bitrate })
+        .then(s => s.supported, () => false)))).every(Boolean);
       if (ok) { audioCodec = { codec, name }; break; }
     }
-    if (audioCodec) { audio = new M.EncodedAudioPacketSource(audioCodec.name); output.addAudioTrack(audio); }
+  }
+  const tracks = audioCodec ? plan : [];
+  for (const t of tracks) {
+    t.source = new M.EncodedAudioPacketSource(audioCodec.name);
+    output.addAudioTrack(t.source, plan.length > 1 ? { disposition: { default: t.on } } : {});
   }
   await output.start();
 
@@ -227,20 +246,30 @@ async function startLiveFile({ config, fps, sound, coverer, onProgress }) {
   });
   encoder.configure(config);
 
-  // ---- sound: the microphone's samples as they come from the audio thread (1024 at a time), into the audio encoder
-  let audioEncoder = null, soundOpen = false;
-  if (audio) {
-    audioEncoder = new AudioEncoder({ output: (chunk, meta) => write(audio, chunk, meta), error: e => { failed ??= e; } });
-    audioEncoder.configure({ codec: audioCodec.codec, sampleRate: sound.sampleRate, numberOfChannels: 1, bitrate: 128000 });
+  // ---- sound: the samples as they come from the audio thread (1024 at a time), into each track's encoder
+  let soundOpen = false;
+  for (const t of tracks) {
+    t.encoder = new AudioEncoder({ output: (chunk, meta) => write(t.source, chunk, meta), error: e => { failed ??= e; } });
+    t.encoder.configure({ codec: audioCodec.codec, sampleRate: sound.sampleRate, numberOfChannels: t.channels, bitrate: t.bitrate });
+  }
+  if (tracks.length) {
     soundOpen = true;
     sound.port.onmessage = e => {
       if (!soundOpen || base === null) return;   // (before the first frame: the file starts with the first frame)
-      const { frame, data } = e.data;
+      const { frame } = e.data;
+      // (the channels: an array of them; a tap from before kept-apart sound sent the microphone's alone)
+      const data = Array.isArray(e.data.data) ? e.data.data : [e.data.data];
       const at = (sound.zeroMs + frame / sound.sampleRate * 1000) * 1000;
       if (at < base) return;
-      const ad = new AudioData({ format: 'f32-planar', sampleRate: sound.sampleRate, numberOfFrames: data.length, numberOfChannels: 1, timestamp: at - base, data });
-      audioEncoder.encode(ad);
-      ad.close();
+      const n = data[0].length;
+      for (const t of tracks) {
+        const planes = t.take(data);
+        const buf = new Float32Array(n * planes.length);
+        planes.forEach((p, c) => buf.set(p, c * n));
+        const ad = new AudioData({ format: 'f32-planar', sampleRate: sound.sampleRate, numberOfFrames: n, numberOfChannels: planes.length, timestamp: at - base, data: buf });
+        t.encoder.encode(ad);
+        ad.close();
+      }
       stats.audioIn++;
     };
   }
@@ -272,7 +301,7 @@ async function startLiveFile({ config, fps, sound, coverer, onProgress }) {
       soundOpen = false;   // (the sound up to now; then no more)
       mark();
       await encoder.flush(); mark();
-      if (audioEncoder?.state === 'configured') await audioEncoder.flush();
+      for (const t of tracks) if (t.encoder.state === 'configured') await t.encoder.flush();
       mark();
       let spans = [], needsCover = false, boxes = null, times = null;
       if (coverer && held.length) {
@@ -289,13 +318,15 @@ async function startLiveFile({ config, fps, sound, coverer, onProgress }) {
       await writing; mark();
       if (failed) throw failed;
       video.close();
-      audio?.close();
+      for (const t of tracks) t.source.close();
       await output.finalize(); mark();
       const ms = i => Math.round(t[i + 1] - t[i]);
       stats.stopMs = { sound: ms(0), video: ms(1), soundEncoder: ms(2), cover: ms(3), writing: ms(4), file: ms(5) };
       encoder.close();
-      audioEncoder?.close();
-      return { blob: new Blob([output.target.buffer], { type: 'video/mp4' }), spans, needsCover, boxes, times };
+      for (const t of tracks) t.encoder.close();
+      const bytes = new Uint8Array(output.target.buffer);
+      if (tracks.length === 3) mixGetsTopId(bytes);   // (the mix gets the highest track ID: Windows' players play that one)
+      return { blob: new Blob([bytes], { type: 'video/mp4' }), spans, needsCover, boxes, times };
     },
   };
 }

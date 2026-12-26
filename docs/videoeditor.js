@@ -7,14 +7,15 @@ import { Tool, TOOLS, PALETTE, SIZES, ToolColors, TextMark, StepMark, RectMark, 
   newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, isLight, colorSizeKey, stepSize, sameTextStyle } from './markup.js';
 import { VideoEdit, VideoMark } from './videoedit.js';
 import { exportVideo, exportGif, exportGifAsVideo, exportSound, decodeGif, compose, outputSize } from './videoexport.js';
-import { listen, segmentsFrom, mergeTake, decodeSound, soundTrack, envelope, narrationAt, RATE } from './narration.js';
+import { listen, segmentsFrom, mergeTake, soundSummary, SUMMARY_RATE, envelope, narrationAt, RATE } from './narration.js';
 import { openMicrophone } from './recorder.js';
 import { icon } from './icons.js';
 import {
   hideButtonOff, hideOwn, toolWidth, setToolWidth, savedTool, setSavedTool, savedToolColors, setSavedToolColors,
   savedTextStyle, setSavedTextStyle,
 } from './settings.js';
-import { splitButton, openHideKinds, openTextStyle, closeFlyout } from './flyout.js';
+import { splitButton, openHideKinds, openTextStyle, openLevels, closeFlyout, flyoutOpen } from './flyout.js';
+import { apartPlayers } from './soundtracks.js';
 import { findInRecording, spansSummary, redactMarks } from './sensitivevideo.js';
 import { overlap, FACE } from './sensitive.js';
 import { facesOn } from './faces.js';
@@ -134,11 +135,23 @@ export class VideoEditor {
     if (this.soundOnly) { this.player.width = 1600; this.player.height = 520; }   // the stage's own shape for the sound
     this.edit = new VideoEdit(this.player.duration);
     this.edit.markers = (recording.markers || []).filter(m => m >= 0 && m <= this.player.duration).sort((a, b) => a - b);
-    // The recording's own sound, read in the background (for the timeline's picture of it, and for saving mutes).
-    this.original = this.gif ? null : undefined;   // undefined: still reading
+    // How loud the recording's own sound is along it (narration.js soundSummary: a peak and a loudness a millisecond,
+    // read in one pass in the background, for drawing it). The sound itself isn't held: the media element plays it,
+    // and saving reads it a window at a time. undefined: still reading; null: it has none.
+    this.summary = this.gif ? null : undefined;
     if (!this.gif) {
       const owner = this.player;
-      decodeSound(recording.blob).then(pcm => { if (this.player === owner) { this.original = pcm; this.invalidate(); } });
+      soundSummary(recording.blob).then(sum => { if (this.player === owner) { this.summary = sum; this.invalidate(); } });
+    }
+    // The microphone and the computer's sound kept apart (issue #36: soundtracks.js): each in an audio element of its
+    // own (its track copied out, still encoded), played at its level in step with the picture, rather than the mix.
+    // undefined: still getting them ready; null: not such a recording.
+    this.apart = this.gif || this.soundOnly ? null : undefined;
+    if (this.apart === undefined) {
+      const owner = this.player;
+      apartPlayers(recording.blob).then(a => {
+        if (this.player === owner) { this.apart = a; this.#layout(); this.invalidate(); } else a?.dispose();
+      });
     }
     this.base = new OffscreenCanvas(this.player.width, this.player.height);
     this.baseCtx = this.base.getContext('2d');
@@ -156,8 +169,11 @@ export class VideoEditor {
     this.frame = 0;
     if (this.narrating) this.#finishNarrating(false);
     this.#stopNarrationPlayback();
+    this.#stopApart();
+    this.apart?.dispose?.();
     this.envFor = null;
-    this.original = null;
+    this.summary = null;
+    this.apart = null;
     this.player?.dispose();
     if (this.url) URL.revokeObjectURL(this.url);
     this.player = null;
@@ -194,7 +210,7 @@ export class VideoEditor {
     if (!this.canPark) return null;
     this.#commitText();
     this.player.pause();
-    const kept = { edit: this.edit, undoStack: this.undoStack, redoStack: this.redoStack, time: this.time, original: this.original };
+    const kept = { edit: this.edit, undoStack: this.undoStack, redoStack: this.redoStack, time: this.time, summary: this.summary };
     this.close();
     this.recording = null;
     return kept;
@@ -207,7 +223,7 @@ export class VideoEditor {
     this.edit = kept.edit;
     this.undoStack = kept.undoStack;
     this.redoStack = kept.redoStack;
-    if (kept.original) this.original = kept.original;
+    if (kept.summary) this.summary = kept.summary;
     this.seek(kept.time);
     this.#updateChrome();
     this.invalidate();
@@ -469,7 +485,8 @@ export class VideoEditor {
   #previewSound() {
     const p = this.player, t = this.time;
     const playing = p.playing && !this.narrating;
-    if (p.video) p.video.muted = !!this.narrating || this.edit.noSound || this.edit.narrated || this.edit.isMuted(t);
+    if (p.video) p.video.muted = !!this.narrating || this.edit.noSound || this.edit.narrated || this.edit.isMuted(t) || !!this.apart;
+    this.#previewApart(t, playing);
     const n = this.edit.narrated && !this.edit.noSound ? this.edit.narration : null;
     const seg = n && playing && !this.edit.isMuted(t) ? n.segments.find(s => t >= s.start && t < s.end) : null;
     if (!seg) { this.#stopNarrationPlayback(); return; }
@@ -490,6 +507,78 @@ export class VideoEditor {
     this.narrPlay = { seg, src, ctx, at: ctx.currentTime, offset: want };
   }
 
+  /** A kept-apart recording (soundtracks.js): the microphone and the computer's sound, each in its own audio element at
+   *  its level (a narration in the microphone's place), kept in step with the picture as the narration is. */
+  #previewApart(t, playing) {
+    const a = this.apart;
+    if (!a) return;
+    if (!playing || this.edit.noSound) { this.#stopApart(); return; }
+    const muted = this.edit.isMuted(t);
+    a.mic.volume = this.edit.narrated ? 0 : this.edit.levels.mic;
+    a.computer.volume = this.edit.levels.computer;
+    for (const el of [a.mic, a.computer]) {
+      el.muted = muted;
+      if (el.paused) { el.currentTime = t; el.play().catch(() => {}); }
+      else if (!el.seeking && Math.abs(el.currentTime - t) > 0.15) el.currentTime = t;   // (a cut skipped, or drift)
+    }
+  }
+
+  #stopApart() {
+    const a = this.apart;
+    if (!a) return;
+    for (const el of [a.mic, a.computer]) if (!el.paused) el.pause();
+  }
+
+  // ================================================================== LEVELS (a recording with its two sounds kept apart)
+
+  /** The two sounds are kept apart, and there's sound to set. */
+  get #showsLevels() { return !!this.apart && !this.edit.noSound && !this.soundOnly; }
+
+  get #levelsText() {
+    const pct = v => `${Math.round(v * 100)}%`;
+    return `LEVELS · ${this.edit.narrated ? 'NARRATION' : `MIC ${pct(this.edit.levels.mic)}`} · COMPUTER ${pct(this.edit.levels.computer)}`;
+  }
+
+  /** The LEVELS chip, at the sound lane's right end (lit with the accent when either level isn't 100%). */
+  #paintLevelsChip(ctx, g) {
+    if (!this.#showsLevels) { this.levelsChip = null; return; }
+    ctx.save();
+    ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+    const text = this.#levelsText, w = ctx.measureText(text).width + 18, h = g.soundH - 6;
+    const r = { x: g.x1 - w - 4, y: g.soundY + 3, w, h };
+    this.levelsChip = r;
+    ctx.fillStyle = this.edit.levelsChanged ? this.#css('--accent') : 'rgba(14,16,22,0.8)';
+    ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, r.h / 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+    ctx.restore();
+  }
+
+  #onLevelsChip(x, y) { const r = this.levelsChip; return !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+
+  /** The levels' sliders, over the chip: one Undo step for each time it's opened and changed. */
+  showLevels() {
+    if (!this.#showsLevels || this.saving || this.narrating) return;
+    const r = this.levelsChip, box = this.tlCanvas.getBoundingClientRect();
+    if (!r) return;
+    let pushed = false;
+    this.player.pause();
+    // (the chip as the anchor: a press on it while open closes the panel, rather than closing and opening it again)
+    openLevels({ getBoundingClientRect: () => new DOMRect(box.left + r.x, box.top + r.y, r.w, r.h), setAttribute() {},
+      contains: el => el === this.tlCanvas && this.overLevels }, {
+      levels: () => this.edit.levels,
+      narrated: this.edit.narrated,
+      set: (which, v) => {
+        if (!pushed) { this.pushUndo(); pushed = true; }
+        if (which === 'both') { this.edit.setLevel('mic', 1); this.edit.setLevel('computer', 1); } else this.edit.setLevel(which, v);
+        this.#updateChrome();
+        this.invalidate();
+      },
+    });
+  }
+
   #stopNarrationPlayback() {
     if (!this.narrPlay) return;
     try { this.narrPlay.src.stop(); } catch { /* already over */ }
@@ -498,7 +587,7 @@ export class VideoEditor {
   }
 
   /** Whether there's any sound to mute: the narration, or the recording's own (while it's still being read: assume so). */
-  get #hasSound() { return this.edit.narrated || this.original !== null; }
+  get #hasSound() { return this.edit.narrated || this.summary !== null; }
 
   /** Remove sound: the saved copy has no sound track at all; again, the sound comes back as it was (mutes and all). */
   toggleNoSound() {
@@ -559,7 +648,9 @@ export class VideoEditor {
     panel.querySelector('.nr-text').textContent = nr.phase === 'ready'
       ? (again
         ? `The recording plays while you talk. Only the stretch you talk over is replaced: stop whenever you like, and the rest of your earlier narration stays.`
-        : `The recording plays (${len} long) while you talk${this.original ? ', with its own sound turned off' : ''}. What you say becomes its sound, and you can switch back to ${this.original ? 'the original' : 'no sound'} any time.${this.gif ? ' A GIF can’t hold sound, so it will save as an MP4.' : ''}`) + ' Headphones help.'
+        : this.apart
+          ? `The recording plays (${len} long) while you talk, with its own sound turned off. What you say takes the microphone’s place, and the computer’s sound plays under it (LEVELS sets how loud). You can switch back to the original any time.`
+          : `The recording plays (${len} long) while you talk${this.summary ? ', with its own sound turned off' : ''}. What you say becomes its sound, and you can switch back to ${this.summary ? 'the original' : 'no sound'} any time.${this.gif ? ' A GIF can’t hold sound, so it will save as an MP4.' : ''}`) + ' Headphones help.'
       : nr.phase === 'countdown' ? `Talk when it starts. Stop whenever you like: ${again ? 'the rest of your earlier narration stays' : 'the rest stays quiet'}.`
       : `Stop and keep (Enter) keeps this take${again ? ' over the stretch it covers' : ''} · Cancel (Esc) throws it away${again ? ' and keeps your earlier narration' : ''}`;
     const here = panel.querySelector('[data-nr="here"]');
@@ -714,22 +805,22 @@ export class VideoEditor {
 
   /** The sound's loudness in `buckets` steps along the whole recording (0..1, loudest 1), cached per size. */
   #soundShape(buckets) {
-    if (!this.original) return null;
+    if (!this.summary) return null;
     const key = `${buckets}`;
-    if (this.shapeFor !== this.original || this.shapeKey !== key) {
-      const D = this.player.duration, pcm = this.original, per = Math.max(1, Math.floor(pcm.length / buckets));
+    if (this.shapeFor !== this.summary || this.shapeKey !== key) {
+      // (each bucket's loudness from the summary's milliseconds in it)
+      const rms = this.summary.rms, len = Math.min(rms.length, Math.ceil(this.player.duration * SUMMARY_RATE));
       const env = new Float32Array(buckets);
       let top = 0;
       for (let b = 0; b < buckets; b++) {
+        const a = Math.floor(b * len / buckets), e = Math.max(a + 1, Math.floor((b + 1) * len / buckets));
         let sum = 0;
-        const a = b * per, e = Math.min(pcm.length, a + per);
-        for (let i = a; i < e; i += 4) sum += pcm[i] * pcm[i];
-        env[b] = Math.sqrt(sum / Math.max(1, (e - a) / 4));
+        for (let i = a; i < e; i++) sum += rms[i] * rms[i];
+        env[b] = Math.sqrt(sum / (e - a));
         top = Math.max(top, env[b]);
       }
       if (top > 0) for (let b = 0; b < buckets; b++) env[b] = Math.min(1, Math.pow(env[b] / top, 0.8));
-      this.shape = env; this.shapeFor = this.original; this.shapeKey = key;
-      void D;
+      this.shape = env; this.shapeFor = this.summary; this.shapeKey = key;
     }
     return this.shape;
   }
@@ -770,7 +861,7 @@ export class VideoEditor {
       g.fillStyle = this.#css('--faint');
       g.font = '600 14px "Segoe UI", system-ui, sans-serif';
       g.textAlign = 'center';
-      g.fillText(this.original === null ? 'This recording has no sound' : 'Reading the sound…', left + width / 2, top + bh / 2);
+      g.fillText(this.summary === null ? 'This recording has no sound' : 'Reading the sound…', left + width / 2, top + bh / 2);
       g.textAlign = 'left';
       return;
     }
@@ -1050,10 +1141,10 @@ export class VideoEditor {
     ctx.fillStyle = 'rgba(127,127,140,0.12)';
     ctx.fillRect(g.x0, y, g.x1 - g.x0, h);
     const n = this.edit.narrated ? this.edit.narration : null;
-    const source = n ?? this.original;
+    const source = n ?? this.summary;
     if (source && this.envFor !== source) {
       const buckets = Math.max(50, Math.round((g.x1 - g.x0) / 3));
-      this.env = n ? envelope(D, buckets, t => narrationAt(n, t)) : envelope(D, buckets, t => this.original[Math.round(t * RATE)] ?? 0);
+      this.env = n ? envelope(D, buckets, t => narrationAt(n, t)) : this.#peaks(buckets);
       this.envFor = source;
     }
     if (source && this.env) {
@@ -1090,13 +1181,27 @@ export class VideoEditor {
     ctx.restore();
     // what it is, on the left
     ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-    if (this.edit.noSound) { this.#paintNoSound(ctx, g); return; }
-    const label = n ? 'NARRATION' : this.original === undefined ? 'SOUND' : this.original ? 'ORIGINAL SOUND' : 'NO SOUND · Narrate… to add some';
+    if (this.edit.noSound) { this.levelsChip = null; this.#paintNoSound(ctx, g); return; }
+    const label = n ? 'NARRATION' : this.summary === undefined ? 'SOUND' : this.summary ? 'ORIGINAL SOUND' : 'NO SOUND · Narrate… to add some';
     const lw = ctx.measureText(label).width + 12;
     ctx.fillStyle = 'rgba(10,12,18,0.55)';
     ctx.beginPath(); ctx.roundRect(g.x0 + 4, y + 4, lw, h - 8, 4); ctx.fill();
-    ctx.fillStyle = n ? '#ffb38a' : this.original ? '#a3c2ff' : faint;
+    ctx.fillStyle = n ? '#ffb38a' : this.summary ? '#a3c2ff' : faint;
     ctx.fillText(label, g.x0 + 10, y + h / 2 + 0.5);
+    this.#paintLevelsChip(ctx, g);
+  }
+
+  /** The recording's own sound's loudest in `buckets` steps along it (0–1), from the summary's milliseconds. */
+  #peaks(buckets) {
+    const peak = this.summary.peak, len = Math.min(peak.length, Math.ceil(this.player.duration * SUMMARY_RATE));
+    const env = new Float32Array(buckets);
+    for (let b = 0; b < buckets; b++) {
+      const a = Math.floor(b * len / buckets), e = Math.max(a + 1, Math.floor((b + 1) * len / buckets));
+      let top = 0;
+      for (let i = a; i < e; i++) if (peak[i] > top) top = peak[i];
+      env[b] = Math.min(1, top * 1.4);
+    }
+    return env;
   }
 
   /** Remove sound, on the sound lane: the sound it had, faded under a quiet veil, and what saving will do. */
@@ -1184,7 +1289,7 @@ export class VideoEditor {
     const sw = bar.querySelector('.ve-sound');
     sw.hidden = !this.edit.narration || off;
     if (this.edit.narration) {
-      sw.querySelector('[data-sound="original"]').textContent = this.original === null ? 'No sound' : 'Original';
+      sw.querySelector('[data-sound="original"]').textContent = this.summary === null ? 'No sound' : 'Original';
       for (const b of sw.querySelectorAll('[data-sound]')) b.classList.toggle('on', (b.dataset.sound === 'narration') === this.edit.useNarration);
     }
   }
@@ -1362,6 +1467,8 @@ export class VideoEditor {
       this.drag = i >= 0 ? null : { kind: 'scrub' };
       return;
     }
+    // the LEVELS chip: its sliders
+    if (this.#onLevelsChip(x, y)) { this.tlCanvas.releasePointerCapture?.(e.pointerId); if (flyoutOpen('levels')) closeFlyout(); else this.showLevels(); return; }
     // the strip (and the sound under it): a trim handle, else select a stretch (a click just moves the playhead, or
     // picks a cut, or on the sound a muted stretch)
     if (y < g.soundY + g.soundH + 4) {
@@ -1403,7 +1510,9 @@ export class VideoEditor {
     const t = this.#tt(x), d = this.drag, D = this.player.duration;
     if (!d) {
       let cursor = 'default';
-      if (y >= g.stripY && y < g.soundY + g.soundH + 4) {
+      this.overLevels = this.#onLevelsChip(x, y);
+      if (this.overLevels) cursor = 'pointer';
+      else if (y >= g.stripY && y < g.soundY + g.soundH + 4) {
         const near = (tt, side) => { const hx = this.#tx(tt); return side < 0 ? x >= hx - 10 && x <= hx + 3 : x >= hx - 3 && x <= hx + 10; };
         cursor = near(this.edit.trimStart, -1) || near(this.edit.trimEnd, 1) ? 'ew-resize' : 'text';
       } else if (y >= g.tracksY) {
@@ -1605,20 +1714,15 @@ export class VideoEditor {
     const markers = () => this.edit.markers.filter(m => !this.edit.isRemoved(m)).map(m => Math.round(this.edit.toOutput(m) * 10) / 10);
     try {
       const options = { half: this.half, onProgress: progress };
-      // The sound, when it was changed: the narration, or the recording's own with its muted stretches silent.
-      let sound = null;
-      if (this.edit.soundChanged && !this.edit.noSound) {
-        const original = this.edit.narrated ? null : (this.original === undefined ? await decodeSound(this.recording.blob) : this.original);
-        if (this.edit.narrated || original) sound = soundTrack(this.edit, original);
-      }
+      // (the sound, when the edit changed it: made from the edit as it saves, a window at a time: videoexport.js
+      // soundPlan; a recording with its two sounds kept apart, the two at their levels, stereo)
       if (this.soundOnly) {
-        const original = this.original ?? await decodeSound(this.recording.blob);
-        const blob = await exportSound(this.edit, original, { onProgress: progress, sound });
+        const blob = await exportSound(this.recording.blob, this.edit, { onProgress: progress });
         return { blob, type: 'audio/mp4', ext: 'm4a', durationMs: this.edit.outputDuration * 1000, sound: true, edited: true, markers: markers() };
       }
       const blob = this.gif
-        ? (sound ? await exportGifAsVideo(this.player.frames, this.edit, sound, options) : await exportGif(this.player.frames, this.edit, options))
-        : await exportVideo(this.recording.blob, this.edit, { ...options, sound, noSound: this.edit.noSound });
+        ? (this.edit.narrated && !this.edit.noSound ? await exportGifAsVideo(this.player.frames, this.edit, options) : await exportGif(this.player.frames, this.edit, options))
+        : await exportVideo(this.recording.blob, this.edit, { ...options, noSound: this.edit.noSound });
       const size = outputSize(this.player.width, this.player.height, this.half);
       return { blob, type: blob.type, ext: blob.type === 'image/gif' ? 'gif' : 'mp4', ...size, durationMs: this.edit.outputDuration * 1000, markers: markers(), edited: true };
     } catch (e) {

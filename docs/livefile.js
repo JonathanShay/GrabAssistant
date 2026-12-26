@@ -56,7 +56,8 @@ export async function pickVideoConfig(w, h, fps) {
 
 /**
  * Starts the worker the recording's made in (liveworker.js): `track` the shared screen's video track, `micTrack` the
- * microphone's (or null), `crop` the area in the screen's pixels, `config` from pickVideoConfig, `cover` ({ off }) to
+ * microphone's (or null), `computerTrack` the computer's sound (the shared stream's, or null: issue #36; with both, the
+ * file keeps them apart as well as mixed, as the desktop apps': soundtracks.js), `crop` the area in the screen's pixels, `config` from pickVideoConfig, `cover` ({ off }) to
  * hide sensitive text as it records (read in the worker), `thumbH` the strip's height.
  * Resolves to { stop(onProgress) → Promise<{ blob, spans, needsCover, thumbsCovered, stats, thumbs }> } once it's taking
  * frames. With `cover`, Stop reads and covers the recording before the file is made: onProgress(0..1) as it does.
@@ -66,7 +67,7 @@ export async function pickVideoConfig(w, h, fps) {
  * by a channel of their own, so nothing on this page holds it up: through a stream handed over like the frames', with
  * this page busy, a 15 s recording kept 10 s of its sound (measured 2026-12-12).
  */
-export async function startLiveWorker({ track, micTrack, crop, fps, config, cover = null, thumbH = 120 }) {
+export async function startLiveWorker({ track, micTrack, computerTrack = null, crop, fps, config, cover = null, thumbH = 120 }) {
   // (made from a small module, not a file of its own, so it also runs on a page that embeds Grab Assistant)
   const src = `import { run } from ${JSON.stringify(new URL('./liveworker.js', import.meta.url).href)}; run();`;
   const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
@@ -75,7 +76,7 @@ export async function startLiveWorker({ track, micTrack, crop, fps, config, cove
   // (the default queue: given room for 3 frames, the screen's capture held more of its frames and slowed to a crawl,
   // 10 s of a 15 s recording, measured 2026-12-12)
   const video = new MediaStreamTrackProcessor({ track }).readable;
-  const sound = micTrack ? await soundTap(micTrack) : null;
+  const sound = micTrack || computerTrack ? await soundTap({ mic: micTrack, computer: computerTrack }) : null;
   let readyRes, readyRej, doneRes, doneRej;
   const ready = new Promise((a, b) => { readyRes = a; readyRej = b; });
   const done = new Promise((a, b) => { doneRes = a; doneRej = b; });
@@ -91,35 +92,51 @@ export async function startLiveWorker({ track, micTrack, crop, fps, config, cove
   };
   worker.onerror = e => { const err = new Error(e.message || 'the recording worker failed'); readyRej(err); doneRej(err); end(); };
   const transfer = [video, ...(sound ? [sound.port] : [])];
-  worker.postMessage({ type: 'start', video, sound: sound && { port: sound.port, sampleRate: sound.sampleRate, zeroMs: sound.zeroMs },
+  worker.postMessage({ type: 'start', video, sound: sound && { port: sound.port, sampleRate: sound.sampleRate, zeroMs: sound.zeroMs, layout: sound.layout },
     crop, fps, config, cover: cover && { off: cover.off ?? [] }, thumbH }, transfer);
   await ready;
   return { stop(onProgress = () => {}) { progress = onProgress; worker.postMessage({ type: 'stop' }); return done; } };
 }
 
 /**
- * The microphone's sound, from the browser's audio thread: an AudioWorklet that sends each 1024 samples (mono, the
- * first channel), with the number of the first, down `port` (to hand to the worker). `zeroMs`: when sample 0 was, on
- * the absolute clock (performance.timeOrigin + performance.now(), ms), so the worker can put it with the frames.
+ * The sound, from the browser's audio thread: an AudioWorklet that sends each 1024 samples down `port` (to hand to the
+ * worker), with the number of the first: the microphone mono (its channels averaged), the computer's sound stereo,
+ * `layout` saying which ([mic], [computer] or both, mic first). Both come through the one worklet, so they're on one
+ * clock, sample for sample (the worker mixes them by that). `zeroMs`: when sample 0 was, on the absolute clock
+ * (performance.timeOrigin + performance.now(), ms), so the worker can put it with the frames.
  */
-async function soundTap(micTrack) {
+async function soundTap({ mic = null, computer = null }) {
+  const layout = [...(mic ? ['mic'] : []), ...(computer ? ['computer'] : [])];
   const ctx = new AudioContext();
   await ctx.resume().catch(() => {});
   const code = `registerProcessor('ga-tap', class extends AudioWorkletProcessor {
-  constructor() { super(); this.out = null; this.buf = new Float32Array(1024); this.n = 0; this.first = 0;
+  constructor(o) { super(); this.layout = o.processorOptions.layout; this.out = null; this.n = 0; this.first = 0;
+    this.width = this.layout.reduce((a, k) => a + (k === 'mic' ? 1 : 2), 0); this.fresh();
     this.port.onmessage = e => { this.out = e.data.port; }; }
+  fresh() { this.buf = Array.from({ length: this.width }, () => new Float32Array(1024)); }
   process(inputs) {
-    const ch = inputs[0] && inputs[0][0];
-    if (ch && this.out) {
-      if (this.n === 0) this.first = currentFrame;
-      let i = 0;
-      while (i < ch.length) {
-        const k = Math.min(ch.length - i, this.buf.length - this.n);
-        this.buf.set(ch.subarray(i, i + k), this.n); this.n += k; i += k;
-        if (this.n === this.buf.length) {
-          this.out.postMessage({ frame: this.first, data: this.buf }, [this.buf.buffer]);
-          this.buf = new Float32Array(1024); this.n = 0; this.first = currentFrame + i;
-        }
+    if (!this.out) return true;
+    const len = (inputs.find(i => i && i[0]) || [[]])[0].length || 128;
+    // the channels this quantum: the microphone's averaged, the computer's left and right (silence where none came)
+    const chans = [];
+    this.layout.forEach((k, j) => {
+      const inp = inputs[j] || [], z = () => new Float32Array(len);
+      if (k === 'mic') {
+        if (!inp.length) { chans.push(z()); return; }
+        const m = new Float32Array(len);
+        for (const c of inp) for (let i = 0; i < len; i++) m[i] += c[i] / inp.length;
+        chans.push(m);
+      } else { chans.push(inp[0] || z(), inp[1] || inp[0] || z()); }
+    });
+    if (this.n === 0) this.first = currentFrame;
+    let i = 0;
+    while (i < len) {
+      const k = Math.min(len - i, 1024 - this.n);
+      for (let c = 0; c < this.width; c++) this.buf[c].set(chans[c].subarray(i, i + k), this.n);
+      this.n += k; i += k;
+      if (this.n === 1024) {
+        this.out.postMessage({ frame: this.first, data: this.buf }, this.buf.map(b => b.buffer));
+        this.fresh(); this.n = 0; this.first = currentFrame + i;
       }
     }
     return true;
@@ -127,9 +144,9 @@ async function soundTap(micTrack) {
 });`;
   const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
   try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
-  const node = new AudioWorkletNode(ctx, 'ga-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-  const source = ctx.createMediaStreamSource(new MediaStream([micTrack]));
-  source.connect(node);
+  const node = new AudioWorkletNode(ctx, 'ga-tap', { numberOfInputs: layout.length, numberOfOutputs: 1, outputChannelCount: [1],
+    channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers', processorOptions: { layout } });
+  const sources = [mic, computer].filter(Boolean).map((t, j) => { const src = ctx.createMediaStreamSource(new MediaStream([t])); src.connect(node, 0, j); return src; });
   node.connect(ctx.destination);   // (silent: it writes nothing out; connected so the browser runs it)
   const channel = new MessageChannel();
   node.port.postMessage({ port: channel.port1 }, [channel.port1]);
@@ -140,5 +157,5 @@ async function soundTap(micTrack) {
   const zeroMs = ts.performanceTime > 0
     ? performance.timeOrigin + ts.performanceTime - ts.contextTime * 1000
     : performance.timeOrigin + performance.now() - ctx.currentTime * 1000 - (ctx.baseLatency || 0) * 1000;
-  return { port: channel.port2, sampleRate: ctx.sampleRate, zeroMs, close() { try { source.disconnect(); node.disconnect(); } catch { /* gone */ } ctx.close().catch(() => {}); } };
+  return { port: channel.port2, sampleRate: ctx.sampleRate, zeroMs, layout, close() { try { for (const src of sources) src.disconnect(); node.disconnect(); } catch { /* gone */ } ctx.close().catch(() => {}); } };
 }

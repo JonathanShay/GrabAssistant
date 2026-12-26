@@ -2,7 +2,7 @@
 // copy gets. The narration is recorded while the recording plays, and tied to the recording's own time as it goes
 // (playback skips the cut stretches), so it lines up wherever playback jumped.
 
-export const RATE = 48000;   // what the saved copy's sound is made at (mono)
+export const RATE = 48000;   // what the saved copy's sound is made at
 
 // Hands the microphone's sound to the page as it arrives, each piece with its place on the audio clock.
 const WORKLET = `class C extends AudioWorkletProcessor {
@@ -107,65 +107,51 @@ export function mergeTake(old, take, coverA, coverB) {
   return { pcm, rate, segments };
 }
 
+/** How finely soundSummary measures the sound: a peak and a loudness for every millisecond. */
+export const SUMMARY_RATE = 1000;
+
 /**
- * The recording's own sound, decoded to mono at RATE: a Float32Array along the recording's time (each piece placed
- * by its own timestamp, so it lines up with the picture even when the sound track starts a little late), or null if
- * it has no sound.
+ * How loud the recording's own sound is along its time, read in one pass and not kept: { peak, rms } (Float32Arrays,
+ * one value a millisecond: SUMMARY_RATE), for drawing it (the sound lane, a sound recording's stage). null when it has
+ * no sound the browser can read. The sound itself is never held: it's read again as it plays (the media element) or
+ * saves (videoexport.js, a window at a time). About 8 kB a second of recording.
  */
-export async function decodeSound(blob) {
+export async function soundSummary(blob) {
   const M = await import('./vendor/mediabunny/mediabunny.min.js');
   const input = new M.Input({ formats: M.ALL_FORMATS, source: new M.BlobSource(blob) });
   try {
-    const track = await input.getPrimaryAudioTrack();
+    const tracks = await input.getAudioTracks();
+    // (a recording with its two sounds kept apart: its first track, the mix: soundtracks.js)
+    const track = tracks.length === 3 ? tracks[0] : await input.getPrimaryAudioTrack();
     if (!track || !(await track.canDecode())) return null;
-    const out = new Float32Array(Math.ceil((await input.computeDuration()) * RATE) + RATE);
+    const n = Math.ceil((await input.computeDuration()) * SUMMARY_RATE) + SUMMARY_RATE;
+    const peak = new Float32Array(n), sq = new Float32Array(n), count = new Uint32Array(n);
+    let plane = null;
     for await (const s of new M.AudioSampleSink(track).samples()) {
-      const n = s.numberOfFrames, ch = s.numberOfChannels, k = RATE / s.sampleRate;
-      const plane = new Float32Array(n), mono = new Float32Array(n);
+      const frames = s.numberOfFrames, ch = s.numberOfChannels, per = s.sampleRate / SUMMARY_RATE;
+      if (!plane || plane.length < frames) plane = new Float32Array(frames);
+      const start = s.timestamp * SUMMARY_RATE;
       for (let c = 0; c < ch; c++) {
         s.copyTo(plane, { planeIndex: c, format: 'f32-planar' });
-        for (let i = 0; i < n; i++) mono[i] += plane[i] / ch;
+        for (let i = 0; i < frames; i++) {
+          const b = Math.floor(start + i / per);
+          if (b < 0 || b >= n) continue;
+          const v = plane[i] / ch, a = Math.abs(plane[i]);
+          if (a > peak[b]) peak[b] = a;
+          if (c === 0) count[b]++;
+          sq[b] += v * v * ch;   // (each channel's share of the bucket's loudness)
+        }
       }
-      const at = Math.round(s.timestamp * RATE), len = Math.round(n * k);
-      for (let i = 0; i < len && at + i < out.length; i++) if (at + i >= 0) out[at + i] = mono[Math.min(n - 1, Math.floor(i / k))];
       s.close();
     }
-    return out;
+    const rms = new Float32Array(n);
+    for (let b = 0; b < n; b++) rms[b] = count[b] ? Math.sqrt(sq[b] / count[b]) : 0;
+    return { peak, rms };
   } catch {
     return null;   // no sound the browser can read
   } finally {
     input.dispose?.();
   }
-}
-
-/**
- * The saved copy's sound track: mono at RATE, as long as the edited recording. The kept stretches of the narration
- * (when it's in use) or of the recording's own sound (`original`, from decodeSound), with muted stretches silent.
- */
-export function soundTrack(edit, original) {
-  const out = new Float32Array(Math.ceil(edit.outputDuration * RATE));
-  const at = s => Math.round(s * RATE);
-  for (const k of edit.kept) {
-    if (edit.narrated) {
-      const n = edit.narration;
-      for (const seg of n.segments) {
-        const a = Math.max(k.start, seg.start), b = Math.min(k.end, seg.end);
-        if (b <= a) continue;
-        const dst = at(k.out + (a - k.start));
-        const from = Math.round((seg.offset + (a - seg.start)) * n.rate);
-        const len = Math.min(at(b - a), n.pcm.length - from, out.length - dst);
-        if (len > 0 && from >= 0) out.set(n.pcm.subarray(from, from + len), dst);
-      }
-    } else if (original) {
-      const from = at(k.start), len = Math.min(at(k.end - k.start), original.length - from, out.length - at(k.out));
-      if (len > 0) out.set(original.subarray(from, from + len), at(k.out));
-    }
-    for (const m of edit.muted) {
-      const a = Math.max(k.start, m.start), b = Math.min(k.end, m.end);
-      if (b > a) out.fill(0, at(k.out + (a - k.start)), Math.min(out.length, at(k.out + (b - k.start))));
-    }
-  }
-  return out;
 }
 
 /** How loud the sound is along source time, in `buckets` pieces (0–1): for drawing it on the timeline. */

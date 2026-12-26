@@ -57,6 +57,12 @@ export class VideoEdit {
     this.useNarration = true;
     /** Remove sound: the saved copy has no sound track at all (the mutes and narration are kept, for turning it off). */
     this.noSound = false;
+    /**
+     * A recording with the microphone and the computer's sound kept apart (issue #36: soundtracks.js): how loud each
+     * plays and is saved, 0 to 1. A narration takes the microphone's place (its level is then not used). As the
+     * desktop apps' edit files hold it ("levels": { "mic", "computer" }).
+     */
+    this.levels = { mic: 1, computer: 1 };
   }
 
   clone() {
@@ -68,6 +74,7 @@ export class VideoEdit {
     c.narration = this.narration;
     c.useNarration = this.useNarration;
     c.noSound = this.noSound;
+    c.levels = { ...this.levels };
     return c;
   }
 
@@ -103,7 +110,13 @@ export class VideoEdit {
 
 
   /** Whether the sound differs from the recording's own (so saving has to make the sound track itself). */
-  get soundChanged() { return this.narrated || this.#muted.length > 0; }
+  get soundChanged() { return this.narrated || this.#muted.length > 0 || this.levelsChanged; }
+
+  /** Whether either level isn't 100% (the LEVELS chip is lit). */
+  get levelsChanged() { return this.levels.mic !== 1 || this.levels.computer !== 1; }
+
+  /** A level set (its slider), brought inside 0–1. */
+  setLevel(which, v) { this.levels = { ...this.levels, [which]: Math.min(1, Math.max(0, Number(v) || 0)) }; }
 
   get removed() { return this.#removed; }
 

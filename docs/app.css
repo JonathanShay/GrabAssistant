@@ -1261,3 +1261,12 @@ textarea.fb-field { resize: vertical; min-height: 110px; line-height: 1.5; }
 }
 .fo-weights button.on { background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
 .fo-italic { margin-top: 10px; }
+
+/* LEVELS (the recording editor, a recording with its two sounds kept apart): over the chip */
+.flyout.above::before { left: calc(var(--arrow-x, 50%) - 6px); top: auto; bottom: -7px; transform: rotate(-45deg); }
+.fo-levels { width: 300px; }
+.fo-level { display: grid; grid-template-columns: 118px 1fr 40px; align-items: center; gap: 10px; min-height: 34px; }
+.fo-level input { width: 100%; accent-color: var(--accent); margin: 0; }
+.fo-level input:disabled { opacity: 0.4; }
+.fo-level output { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
+.fo-levels .fo-title { margin-bottom: 6px; }

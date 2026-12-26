@@ -1,6 +1,7 @@
 // Recording an area of a shared screen, window or tab, as the desktop app does (src/Recorder.cs): with the microphone
 // on, an MP4 with narration (up to 10 minutes); off, a silent animated GIF (up to 2 minutes). With the computer's sound
-// (issue #36) it's an MP4 too, the two mixed into one track when both are on. Frames are cropped to
+// (issue #36) it's an MP4 too; with both, the two mixed and each kept apart as well (three sound tracks, as the desktop
+// apps': soundtracks.js; where the browser can't make the file in the worker, MediaRecorder's has only the mix). Frames are cropped to
 // the area as they arrive, which keeps working while this tab is in the background (the usual case: the person is
 // in the window being recorded). Markers can be dropped while it runs.
 
@@ -48,7 +49,8 @@ export async function openMicrophone() {
  */
 export function startRecording({ stream, area, mic = null, computer = null, cover = null, onUpdate = () => {}, onEnd = () => {} }) {
   const source = stream.getVideoTracks()[0];
-  // The sound: the microphone, the computer's, or both mixed into one track (Web Audio).
+  // The sound: the microphone, the computer's, or both mixed into one track (Web Audio: for the meter, and the file
+  // MediaRecorder makes where the worker can't; the worker takes the two apart, livefile.js).
   let mixCtx = null, soundTrack = mic?.getAudioTracks()[0] ?? computer ?? null;
   if (mic && computer) {
     mixCtx = new AudioContext();
@@ -94,7 +96,8 @@ export function startRecording({ stream, area, mic = null, computer = null, cove
     if (stopping) return;
     if (config) {
       try {
-        live = await startLiveWorker({ track: source, micTrack: soundTrack, crop, fps, config, cover, thumbH: THUMB_H });
+        // (the microphone and the computer's sound each on its own: with both, the file keeps them apart as well as mixed)
+        live = await startLiveWorker({ track: source, micTrack: mic?.getAudioTracks()[0] ?? null, computerTrack: computer, crop, fps, config, cover, thumbH: THUMB_H });
         liveSize = { width: config.width, height: config.height };
         return;
       } catch { live = null; }   // (it couldn't start here: recorded as before)

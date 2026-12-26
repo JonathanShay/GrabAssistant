@@ -98,7 +98,8 @@ export async function coverRecording(r, off = [], onProgress = () => {}, own = [
   const edit = new VideoEdit(duration);
   edit.marks = redactMarks(spans);
   const progress = p => onProgress(0.6 + 0.4 * p);
-  const blob = gif ? await exportGif(frames, edit, { onProgress: progress }) : await exportVideo(r.blob, edit, { onProgress: progress });
+  // (every sound track kept: a recording with the two sounds kept apart stays so)
+  const blob = gif ? await exportGif(frames, edit, { onProgress: progress }) : await exportVideo(r.blob, edit, { onProgress: progress, keepTracks: true });
   onProgress(1);
   return { blob, type: blob.type, ext: blob.type === 'image/gif' ? 'gif' : blob.type.includes('webm') ? 'webm' : 'mp4', spans };
 }

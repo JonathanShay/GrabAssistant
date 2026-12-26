@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { canRecord } from './recorder.js';
 import {
   settings, update, onChange, SHORTCUTS, DELETE_CHOICES, SIZE_CHOICES, THEMES, shortcutStatus, chordOf, chordParts, keyName, isModifier,
-  mic, setMic, computerSound, setComputerSound, half, setHalf, waitForStart, setWaitForStart, oneWindow, setOneWindow, resetToDefaults, applyTheme, isMac,
+  mic, setMic, computerSound, setComputerSound, half, setHalf, waitForStart, setWaitForStart, oneWindow, setOneWindow, rememberTools, setRememberTools, resetToDefaults, applyTheme, isMac,
   hideOnCapture, setHideOnCapture, hideOnRecording, setHideOnRecording, hideOff, setHideKind, hideOwn, setHideOwn,
 } from './settings.js';
 import { KINDS, ownKind, compileOwn, findSensitive, wordsOf, what } from './sensitive.js';
@@ -220,6 +220,10 @@ export class SettingsDialog {
         <div class="st-row">
           <div class="st-label"><b>One editor window</b><span class="st-fine st-one-fine"></span></div>
           <button type="button" class="st-switch" role="switch" data-st="one-window" aria-label="One editor window"><i></i></button>
+        </div>
+        <div class="st-row">
+          <div class="st-label"><b>Remember tool settings</b><span class="st-fine st-remember-fine"></span></div>
+          <button type="button" class="st-switch" role="switch" data-st="remember-tools" aria-label="Remember tool settings"><i></i></button>
         </div>`;
     }
     if (id === 'recording') {
@@ -412,6 +416,7 @@ export class SettingsDialog {
     on('half', () => setHalf(!half()));
     on('wait', () => setWaitForStart(!waitForStart()));
     on('one-window', () => setOneWindow(!oneWindow()));
+    on('remember-tools', () => setRememberTools(!rememberTools()));
 
     // hide sensitive text
     on('hide', () => setHideOnCapture(!hideOnCapture()));
@@ -690,7 +695,12 @@ export class SettingsDialog {
     d.querySelector('.st-one-fine').textContent = one
       ? 'On: each new capture or recording joins the editor, with thumbnails along the bottom to switch between.'
       : 'Off: each new capture takes the place of the one in the editor (it asks first if your markup isn’t copied or saved).';
-    d.querySelector('[data-sec="editor"] .st-sum').textContent = one ? 'One editor window' : 'One at a time';
+    const remember = rememberTools();
+    sw('remember-tools', remember);
+    d.querySelector('.st-remember-fine').textContent = remember
+      ? 'On: each editor starts with the tool, colors and size you chose last, on every visit.'
+      : 'Off: kept until you close or reload this page, then Arrow, red and Medium again.';
+    d.querySelector('[data-sec="editor"] .st-sum').textContent = `${one ? 'One editor window' : 'A new capture replaces the last'} · tool settings ${remember ? 'remembered' : 'reset each visit'}`;
     d.querySelector('[data-sec="editor"] .st-peek').innerHTML = `<span class="chip ${one ? 'on' : ''}">${icon('image', 2)}</span>`;
     const what = m && cs ? 'MP4 with narration and sound' : m ? 'MP4 with narration' : cs ? 'MP4 with the computer’s sound' : 'Silent GIF';
     d.querySelector('[data-sec="recording"] .st-sum').textContent = `${what} · ${h ? 'half' : 'full'} size`;
