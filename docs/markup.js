@@ -331,18 +331,51 @@ export class PenMark extends Mark {
   }
 }
 
+/**
+ * A text mark's look (the Text flyout, Shift+T): font, weight, italic. Generic names, as the desktop apps' edit files
+ * hold them ("font": serif / mono / hand; "weight": regular / medium / heavy; left out for the default), each drawn in
+ * this computer's own match (wiki/editor-text.md). The default, System Bold upright, is how text always looked.
+ */
+export const TEXT_FONTS = [
+  { id: 'system', name: 'System', family: FONT_FAMILY },
+  { id: 'serif', name: 'Serif', family: '"New York", Georgia, Cambria, "Times New Roman", serif' },
+  { id: 'mono', name: 'Mono', family: 'ui-monospace, "SF Mono", Consolas, "Cascadia Mono", Menlo, monospace' },
+  { id: 'hand', name: 'Handwritten', family: 'Noteworthy, "Segoe Print", "Ink Free", "Bradley Hand", "Comic Sans MS", cursive' },
+];
+export const TEXT_WEIGHTS = [
+  { id: 'regular', name: 'Regular', css: 400 },
+  { id: 'medium', name: 'Medium', css: 500 },
+  { id: 'bold', name: 'Bold', css: 700 },
+  { id: 'heavy', name: 'Heavy', css: 900 },
+];
+export const DEFAULT_TEXT_STYLE = Object.freeze({ font: 'system', weight: 'bold', italic: false });
+/** `s` made whole and known: a font or weight it doesn't know is the default's (as the desktop apps read edit files). */
+export const textStyle = (s = {}) => ({
+  font: TEXT_FONTS.some(f => f.id === s?.font) ? s.font : 'system',
+  weight: TEXT_WEIGHTS.some(w => w.id === s?.weight) ? s.weight : 'bold',
+  italic: s?.italic === true,
+});
+export const sameTextStyle = (a, b) => { const x = textStyle(a), y = textStyle(b); return x.font === y.font && x.weight === y.weight && x.italic === y.italic; };
+/** The canvas and CSS font for `size` px in `style`. Handwritten has no italic of its own: the browser slants it. */
+export function textFont(size, style) {
+  const s = textStyle(style);
+  return `${s.italic ? 'italic ' : ''}${TEXT_WEIGHTS.find(w => w.id === s.weight).css} ${size}px ${TEXT_FONTS.find(f => f.id === s.font).family}`;
+}
+
 export class TextMark extends Mark {
-  constructor(pos, text, size, color, width) { super(color, width); this.pos = pos; this.text = text; this.size = size; }
+  constructor(pos, text, size, color, width, style) {
+    super(color, width); this.pos = pos; this.text = text; this.size = size; this.style = textStyle(style);
+  }
 
   static sizeForWidth(width) { return 12 + width * 3.5; }
   static lineHeight(size) { return size * 1.33; }
-  static font(size) { return `700 ${size}px ${FONT_FAMILY}`; }
+  static font(size, style) { return textFont(size, style); }
 
   get lines() { return this.text.split('\n'); }
 
   draw(ctx) {
     if (!this.text) return;
-    ctx.font = TextMark.font(this.size);
+    ctx.font = TextMark.font(this.size, this.style);
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
@@ -357,7 +390,7 @@ export class TextMark extends Mark {
   get bounds() {
     if (!this.text) return { x: this.pos.x, y: this.pos.y, w: this.size, h: this.size };
     const ctx = measureContext();
-    ctx.font = TextMark.font(this.size);
+    ctx.font = TextMark.font(this.size, this.style);
     const w = Math.max(...this.lines.map(l => ctx.measureText(l).width));
     const h = TextMark.lineHeight(this.size) * this.lines.length;
     return inflate({ x: this.pos.x, y: this.pos.y, w, h }, this.size / 5 + 3);

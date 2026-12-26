@@ -4,13 +4,17 @@
 // narration recorded over the recording (narration.js), even a recording made without sound.
 
 import { Tool, TOOLS, PALETTE, SIZES, ToolColors, TextMark, StepMark, RectMark, RectKind, LineMark,
-  newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, isLight, colorSizeKey, stepSize } from './markup.js';
+  newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, isLight, colorSizeKey, stepSize, sameTextStyle } from './markup.js';
 import { VideoEdit, VideoMark } from './videoedit.js';
 import { exportVideo, exportGif, exportGifAsVideo, exportSound, decodeGif, compose, outputSize } from './videoexport.js';
 import { listen, segmentsFrom, mergeTake, decodeSound, soundTrack, envelope, narrationAt, RATE } from './narration.js';
 import { openMicrophone } from './recorder.js';
 import { icon } from './icons.js';
-import { hideOff, hideOwn, toolWidth, setToolWidth, savedTool, setSavedTool, savedToolColors, setSavedToolColors } from './settings.js';
+import {
+  hideButtonOff, hideOwn, toolWidth, setToolWidth, savedTool, setSavedTool, savedToolColors, setSavedToolColors,
+  savedTextStyle, setSavedTextStyle,
+} from './settings.js';
+import { splitButton, openHideKinds, openTextStyle, closeFlyout } from './flyout.js';
 import { findInRecording, spansSummary, redactMarks } from './sensitivevideo.js';
 import { overlap, FACE } from './sensitive.js';
 import { facesOn } from './faces.js';
@@ -110,6 +114,7 @@ export class VideoEditor {
 
   /** Opens `recording` ({ blob, type, ext, width, height, durationMs, markers, name }). */
   async open(recording) {
+    closeFlyout();
     this.recording = recording;
     this.half = localStorage.getItem(HALF_KEY) === '1';   // Settings may have changed it
     this.loop = localStorage.getItem(LOOP_KEY) === '1';
@@ -173,6 +178,7 @@ export class VideoEditor {
   }
 
   close() {
+    closeFlyout();
     this.#reset();
   }
 
@@ -289,6 +295,40 @@ export class VideoEditor {
     }
     if (this.text) { this.text.size = TextMark.sizeForWidth(w); this.#styleTextBox(); }
     this.#updatePalette();
+  }
+
+  /** The text look the Text flyout shows: the text being typed, else the text mark selected, else what new text gets. */
+  textStyle() {
+    if (this.text) return this.text.style;
+    return this.selected?.mark instanceof TextMark ? this.selected.mark.style : savedTextStyle();
+  }
+
+  /** A look chosen in the Text flyout: for new text from then on, and the text being typed or the text mark selected. */
+  setTextStyle(style) {
+    setSavedTextStyle(style);
+    if (this.text) { this.text.style = style; this.#styleTextBox(); }
+    else if (this.selected?.mark instanceof TextMark && !sameTextStyle(this.selected.mark.style, style)) {
+      this.pushUndo();
+      this.#selectedNow().mark.style = style;
+    }
+    this.invalidate();
+  }
+
+  /** The Text flyout (Shift+T, or the Text button's corner arrow, right-click or a held press). */
+  openTextStyle() {
+    if (!this.player || this.soundOnly) return;
+    const anchor = this.root.querySelector(`.ve-rail button[data-tool="${Tool.Text}"]`);
+    openTextStyle(anchor, {
+      style: () => this.textStyle(),
+      color: () => this.text?.color ?? (this.selected?.mark instanceof TextMark ? this.selected.mark.color : this.colors.get(Tool.Text)),
+      set: s => this.setTextStyle(s),
+    });
+  }
+
+  /** What Hide sensitive text looks for (Shift+S, or its button's corner arrow, right-click or a held press). */
+  openHideKinds() {
+    if (!this.player || this.soundOnly) return;
+    openHideKinds(this.root.querySelector('[data-act="ve-hide-sensitive"]'), { hide: () => this.hideSensitive() });
   }
 
   /** The selected mark in the current edit (after pushUndo the edit is the same object; marks keep identity). */
@@ -1471,6 +1511,7 @@ export class VideoEditor {
       box, vm: existing, pos: existing?.mark.pos ?? p,
       size: existing?.mark.size ?? TextMark.sizeForWidth(this.width),
       color: existing?.mark.color ?? this.color, at: this.time,
+      style: existing?.mark.style ?? savedTextStyle(),
     };
     box.addEventListener('input', () => this.#styleTextBox());
     box.addEventListener('keydown', e => {
@@ -1492,13 +1533,13 @@ export class VideoEditor {
     const px = Math.max(6, t.size * k);
     s.left = `${x + t.pos.x * k - 2}px`;
     s.top = `${y + t.pos.y * k - 2}px`;
-    s.font = TextMark.font(px);
+    s.font = TextMark.font(px, t.style);
     s.lineHeight = `${TextMark.lineHeight(px)}px`;
     s.color = t.color;
     s.background = isLight(t.color) ? 'rgb(32,33,38)' : 'rgb(250,250,252)';
     const m = this.ctx;
     m.save();
-    m.font = TextMark.font(px);
+    m.font = TextMark.font(px, t.style);
     const lines = (t.box.value || 'Type here').split('\n');
     const w = Math.max(...lines.map(l => m.measureText(l + 'W').width));
     m.restore();
@@ -1524,14 +1565,14 @@ export class VideoEditor {
     const orig = t.vm;
     if (orig) {
       const m = orig.mark;
-      if (value !== m.text || m.color !== t.color || m.size !== t.size) {
+      if (value !== m.text || m.color !== t.color || m.size !== t.size || !sameTextStyle(m.style, t.style)) {
         this.pushUndo();
         if (!value) { this.edit.marks = this.edit.marks.filter(x => x !== orig); this.selected = null; this.#layout(); }
-        else { m.text = value; m.color = t.color; m.size = t.size; }
+        else { m.text = value; m.color = t.color; m.size = t.size; m.style = t.style; }
       }
     } else if (value) {
       this.pushUndo();
-      this.#select(this.#newMark(new TextMark(t.pos, value, t.size, t.color, this.width), t.at));
+      this.#select(this.#newMark(new TextMark(t.pos, value, t.size, t.color, this.width, t.style), t.at));
     }
   }
 
@@ -1635,6 +1676,8 @@ export class VideoEditor {
       if (cs?.color) { this.setColor(cs.color); return true; }
       if (cs?.size) { this.setWidth(stepSize(this.width, cs.size)); return true; }
       if (!e.shiftKey && !this.soundOnly && k === 's') { this.hideSensitive(); return true; }   // Hide sensitive text
+      if (e.shiftKey && !this.soundOnly && k === 's') { this.openHideKinds(); return true; }   // … what it looks for (its flyout)
+      if (e.shiftKey && !this.soundOnly && k === 't') { this.openTextStyle(); return true; }   // the Text flyout
       const def = !e.shiftKey && !this.soundOnly && VIDEO_TOOLS.find(d => d.key === k);
       if (def) { this.#pickTool(def.tool); return true; }
       return false;
@@ -1653,7 +1696,11 @@ export class VideoEditor {
       b.title = `${d.name} (${d.key.toUpperCase()})`;
       b.setAttribute('aria-label', d.name);
       b.innerHTML = icon(d.tool);
-      b.addEventListener('click', () => this.#pickTool(d.tool));
+      if (d.tool === Tool.Text) {
+        // A split button, as in the picture editor: the corner arrow, a right-click, a held press or Shift+T opens the Text flyout
+        b.title = 'Text (T) · font, weight and italic: Shift+T, the corner arrow or a right-click';
+        splitButton(b, { act: () => this.#pickTool(d.tool), open: () => this.openTextStyle() });
+      } else b.addEventListener('click', () => this.#pickTool(d.tool));
       rail.append(b);
       if (d.tool === Tool.Blur) {
         // Hide sensitive text: not a tool, a button (it reads the recording and covers what it finds, while it shows)
@@ -1661,10 +1708,10 @@ export class VideoEditor {
         h.type = 'button';
         h.className = 'rail-action';
         h.dataset.act = 've-hide-sensitive';
-        h.title = 'Hide sensitive text (S): reads the recording and covers email addresses, phone and card numbers, keys and tokens with solid boxes, while they show (and blurs faces, when Settings has Faces on)';
+        h.title = 'Hide sensitive text (S): reads the recording and covers email addresses, phone and card numbers, keys and tokens with solid boxes, while they show (and blurs faces, when Settings has Faces on) · what it looks for: Shift+S, the corner arrow or a right-click';
         h.setAttribute('aria-label', 'Hide sensitive text');
         h.innerHTML = icon('redact');
-        h.addEventListener('click', () => this.hideSensitive());
+        splitButton(h, { act: () => this.hideSensitive(), open: () => this.openHideKinds() });
         rail.append(h);
       }
     }
@@ -1686,12 +1733,12 @@ export class VideoEditor {
     button?.classList.add('busy');
     button?.setAttribute('aria-busy', 'true');
     const hint = this.root.querySelector('.ve-hint');
-    const looking = facesOn(hideOff()) ? 'sensitive text and faces' : 'sensitive text';
+    const looking = facesOn(hideButtonOff()) ? 'sensitive text and faces' : 'sensitive text';
     const say = p => { hint.textContent = `Reading the recording for ${looking}… ${Math.round(p * 100)}%`; };
     say(0);
     try {
       const video = this.gif ? { frames: owner.frames, duration: owner.duration } : { blob: this.recording.blob, duration: owner.duration };
-      const spans = await findInRecording(video, hideOff(), { onProgress: say, cancelled: () => this.hideRun !== run, own: hideOwn() });
+      const spans = await findInRecording(video, hideButtonOff(), { onProgress: say, cancelled: () => this.hideRun !== run, own: hideOwn() });
       if (!spans || this.hideRun !== run) return;
       this.#coverSpans(spans);
     } catch (e) {
@@ -1716,7 +1763,7 @@ export class VideoEditor {
     const fresh = spans.filter(s => !this.edit.marks.some(vm => covered(vm, s)));
     if (!fresh.length) {
       this.toast(spans.length ? 'Everything it found is covered already'
-        : `Found nothing to hide (it looks for email addresses, phone and card numbers, keys and tokens${facesOn(hideOff()) ? ', and faces' : ''})`);
+        : `Found nothing to hide (it looks for email addresses, phone and card numbers, keys and tokens${facesOn(hideButtonOff()) ? ', and faces' : ''})`);
       return;
     }
     this.pushUndo();

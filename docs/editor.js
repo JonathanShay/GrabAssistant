@@ -4,11 +4,16 @@
 import {
   Tool, TOOLS, PALETTE, SIZES, TextMark, StepMark, RectMark, RectKind, ToolColors, LineMark, PenMark,
   newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, norm, isLight, colorSizeKey, stepSize, REDACT_COLOR, drawPadlock,
+  sameTextStyle,
 } from './markup.js';
 import { icon } from './icons.js';
 import { summary, overlap, FACE, faceBlurWidth } from './sensitive.js';
 import { findToHide, facesOn } from './faces.js';
-import { hideOff, hideOwn, toolWidth, setToolWidth, savedTool, setSavedTool, savedToolColors, setSavedToolColors } from './settings.js';
+import {
+  hideButtonOff, hideOwn, toolWidth, setToolWidth, savedTool, setSavedTool, savedToolColors, setSavedToolColors,
+  savedTextStyle, setSavedTextStyle,
+} from './settings.js';
+import { splitButton, openHideKinds, openTextStyle, closeFlyout } from './flyout.js';
 import { cropCanvas } from './capture.js';
 import { themeColor } from './theme.js';
 
@@ -68,6 +73,7 @@ export class Editor {
 
   /** Starts over with `picture` (a canvas). */
   open(picture) {
+    closeFlyout();
     this.#commitText(true);
     this.base = picture;
     this.marks = [];
@@ -94,6 +100,7 @@ export class Editor {
 
   /** Puts back a picture set aside with saveDoc, as it was (call it with the editor showing, so it can fit). */
   loadDoc(d) {
+    closeFlyout();
     this.#commitText(true);
     Object.assign(this, { base: d.base, marks: d.marks, undoStack: d.undoStack, redoStack: d.redoStack, dirty: d.dirty,
       zoom: d.zoom, origin: { ...d.origin }, fitMode: d.fitMode, selected: null, drag: null, draft: null, crop: null });
@@ -238,6 +245,41 @@ export class Editor {
     if (this.text) { this.text.size = TextMark.sizeForWidth(w); this.#styleTextBox(); }
     this.#updatePalette();
     this.invalidate();
+  }
+
+  /** The text look the Text flyout shows: the text being typed, else the text mark selected, else what new text gets. */
+  textStyle() {
+    if (this.text) return this.text.style;
+    return this.selected instanceof TextMark ? this.selected.style : savedTextStyle();
+  }
+
+  /** A look chosen in the Text flyout: for new text from then on, and the text being typed or the text mark selected
+   *  (an Undo step; the text being typed, one with it when it's finished). */
+  setTextStyle(style) {
+    setSavedTextStyle(style);
+    if (this.text) { this.text.style = style; this.#styleTextBox(); }
+    else if (this.selected instanceof TextMark && !sameTextStyle(this.selected.style, style)) {
+      this.pushUndo();
+      this.selected.style = style;
+    }
+    this.invalidate();
+  }
+
+  /** The Text flyout (Shift+T, or the Text button's corner arrow, right-click or a held press). */
+  openTextStyle() {
+    if (!this.base) return;
+    const anchor = this.root.querySelector(`.rail button[data-tool="${Tool.Text}"]`);
+    openTextStyle(anchor, {
+      style: () => this.textStyle(),
+      color: () => this.text?.color ?? (this.selected instanceof TextMark ? this.selected.color : this.colors.get(Tool.Text)),
+      set: s => this.setTextStyle(s),
+    });
+  }
+
+  /** What Hide sensitive text looks for (Shift+S, or its button's corner arrow, right-click or a held press). */
+  openHideKinds() {
+    if (!this.base) return;
+    openHideKinds(this.root.querySelector('[data-act="hide-sensitive"]'), { hide: () => this.hideSensitive() });
   }
 
   /** The color the palette shows: the selected mark's, or the tool's. */
@@ -579,6 +621,7 @@ export class Editor {
       pos: existing?.pos ?? p,
       size: existing?.size ?? TextMark.sizeForWidth(this.width),
       color: existing?.color ?? this.color,
+      style: existing?.style ?? savedTextStyle(),
     };
     box.addEventListener('input', () => this.#styleTextBox());
     box.addEventListener('keydown', e => {
@@ -604,13 +647,13 @@ export class Editor {
     const px = Math.max(6, t.size * z);
     s.left = `${this.origin.x + t.pos.x * z - 2}px`;
     s.top = `${this.origin.y + t.pos.y * z - 2}px`;
-    s.font = TextMark.font(px);
+    s.font = TextMark.font(px, t.style);
     s.lineHeight = `${TextMark.lineHeight(px)}px`;
     s.color = t.color;
     s.background = isLight(t.color) ? 'rgb(32,33,38)' : 'rgb(250,250,252)';
     const ctx = this.ctx;
     ctx.save();
-    ctx.font = TextMark.font(px);
+    ctx.font = TextMark.font(px, t.style);
     const lines = (t.box.value || 'Type here').split('\n');
     const w = Math.max(...lines.map(l => ctx.measureText(l + 'W').width));
     ctx.restore();
@@ -628,14 +671,14 @@ export class Editor {
     if (orig) orig.hidden = false;
     if (!cancel) {
       if (orig) {
-        if (value !== orig.text || orig.color !== t.color || orig.size !== t.size) {
+        if (value !== orig.text || orig.color !== t.color || orig.size !== t.size || !sameTextStyle(orig.style, t.style)) {
           this.pushUndo();
           if (!value) { this.marks = this.marks.filter(m => m !== orig); this.selected = null; }
-          else { orig.text = value; orig.color = t.color; orig.size = t.size; }
+          else { orig.text = value; orig.color = t.color; orig.size = t.size; orig.style = t.style; }
         }
       } else if (value) {
         this.pushUndo();
-        const m = new TextMark(t.pos, value, t.size, t.color, this.width);
+        const m = new TextMark(t.pos, value, t.size, t.color, this.width, t.style);
         this.marks.push(m);
         this.selected = m;
       }
@@ -677,6 +720,8 @@ export class Editor {
       if (cs?.color) { this.setColor(cs.color); return true; }
       if (cs?.size) { this.setWidth(stepSize(this.width, cs.size)); return true; }
       if (!e.shiftKey && !ctrl && !e.altKey && k === 's') { this.hideSensitive(); return true; }   // Hide sensitive text
+      if (e.shiftKey && k === 's') { this.openHideKinds(); return true; }   // … what it looks for (its flyout)
+      if (e.shiftKey && k === 't') { this.openTextStyle(); return true; }   // the Text flyout: font, weight, italic
       const def = !e.shiftKey && TOOLS.find(d => d.key === k);
       if (def) { this.#pickTool(def.tool); return true; }
       return false;
@@ -695,7 +740,12 @@ export class Editor {
       b.title = `${d.name} (${d.key.toUpperCase()})`;
       b.setAttribute('aria-label', d.name);
       b.innerHTML = icon(d.tool);
-      b.addEventListener('click', () => this.#pickTool(d.tool));
+      if (d.tool === Tool.Text) {
+        // A split button: a click (or T) picks the tool; the corner arrow, a right-click, a held press or Shift+T opens
+        // the Text flyout (font, weight, italic)
+        b.title = 'Text (T) · font, weight and italic: Shift+T, the corner arrow or a right-click';
+        splitButton(b, { act: () => this.#pickTool(d.tool), open: () => this.openTextStyle() });
+      } else b.addEventListener('click', () => this.#pickTool(d.tool));
       rail.append(b);
       if (d.tool === Tool.Blur) {
         // Hide sensitive text: not a tool, a button (it reads the picture and covers what it finds)
@@ -703,10 +753,10 @@ export class Editor {
         h.type = 'button';
         h.className = 'rail-action';
         h.dataset.act = 'hide-sensitive';
-        h.title = 'Hide sensitive text (S): reads the picture and covers email addresses, phone and card numbers, keys and tokens with solid boxes (and blurs faces, when Settings has Faces on)';
+        h.title = 'Hide sensitive text (S): reads the picture and covers email addresses, phone and card numbers, keys and tokens with solid boxes (and blurs faces, when Settings has Faces on) · what it looks for: Shift+S, the corner arrow or a right-click';
         h.setAttribute('aria-label', 'Hide sensitive text');
         h.innerHTML = icon('redact');
-        h.addEventListener('click', () => this.hideSensitive());
+        splitButton(h, { act: () => this.hideSensitive(), open: () => this.openHideKinds() });
         rail.append(h);
       }
     }
@@ -729,7 +779,7 @@ export class Editor {
     button?.classList.add('busy');
     button?.setAttribute('aria-busy', 'true');
     const hint = this.hint.textContent;
-    const off = hideOff();
+    const off = hideButtonOff();
     this.hint.textContent = facesOn(off) ? 'Reading the text and looking for faces to find what to hide…' : 'Reading the text to find what to hide…';
     const base = this.base;
     try {
@@ -758,7 +808,7 @@ export class Editor {
     if (!fresh.length) {
       if (auto) return;   // (done by itself: nothing to say)
       this.toast(found.length ? 'Everything it found is covered already'
-        : `Found nothing to hide (it looks for email addresses, phone and card numbers, keys and tokens${facesOn(hideOff()) ? ', and faces' : ''})`);
+        : `Found nothing to hide (it looks for email addresses, phone and card numbers, keys and tokens${facesOn(hideButtonOff()) ? ', and faces' : ''})`);
       return;
     }
     const boxes = fresh.map(f => Object.assign(f.kind === FACE

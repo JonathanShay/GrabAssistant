@@ -2,8 +2,8 @@
 // files are kept. The microphone and Half size switches keep the keys they always had, so nothing already chosen is
 // lost. The save folder itself lives in savefolder.js (a folder can't be kept in localStorage).
 
-import { SIZES, Tool } from './markup.js';
-import { OFF_BY_DEFAULT } from './sensitive.js';
+import { SIZES, Tool, textStyle } from './markup.js';
+import { KINDS, OFF_BY_DEFAULT, ownKind } from './sensitive.js';
 
 const KEY = 'grab-assistant-settings';
 export const MIC_KEY = 'grab-assistant-mic';
@@ -14,6 +14,9 @@ export const HIDE_OFF_KEY = 'grab-assistant-hide-off';       // the kinds it pas
 export const HIDE_REC_KEY = 'grab-assistant-hide-on-recording';   // … and on every recording (after Stop)
 export const HIDE_OWN_KEY = 'grab-assistant-hide-own';       // your own patterns (JSON list of { name, pattern })
 export const HIDE_ON_KEY = 'grab-assistant-hide-on';         // the kinds off until switched on (faces), switched on (JSON list)
+export const HIDE_BUTTON_EXTRA_KEY = 'grab-assistant-hide-button-extra';   // kinds Settings passes over that the editors' button looks for too
+export const HIDE_BUTTON_SKIP_KEY = 'grab-assistant-hide-button-skip';     // kinds Settings looks for that the button passes over
+export const TEXT_STYLE_KEY = 'grab-assistant-text-style';   // the Text flyout's font, weight and italic, for new text (JSON)
 export const ONE_WINDOW_KEY = 'grab-assistant-one-window';  // One editor window
 export const COMPUTER_SOUND_KEY = 'grab-assistant-offer-computer-sound';   // Record the computer's sound (issue #36)
 
@@ -134,6 +137,52 @@ export function setHideKind(kind, on) {
   for (const f of listeners) f(settings);
 }
 
+// ------------------------------------------------------------------ the editors' Hide sensitive text button (its flyout)
+// Settings' Look for is the main configuration and the flyout never changes it (as the desktop apps: SensitivePrefs
+// buttonExtra / buttonSkip / buttonOff). What's changed in the flyout is the button's own, kept apart. On every capture,
+// on every recording and Copy to clipboard use Settings' kinds alone.
+
+/** Whether Settings' kinds bind the button too: On every capture or On every recording is on. Then the flyout can't
+ *  untick a kind Settings looks for, only add more. */
+export const hideLocked = () => hideOnCapture() || hideOnRecording();
+const knownKind = k => KINDS.some(d => d.kind === k) || hideOwn().some(o => ownKind(o.name) === k);
+/** Kinds Settings passes over that the button looks for too (ticked in its flyout). */
+export const hideButtonExtra = () => jsonList(HIDE_BUTTON_EXTRA_KEY).filter(knownKind);
+/** Kinds Settings looks for that the button passes over (unticked in its flyout): only counted while not hideLocked. */
+export const hideButtonSkip = () => jsonList(HIDE_BUTTON_SKIP_KEY).filter(knownKind);
+/** The kinds the button (and S) passes over: Settings' less the button's extras, plus what it unticked when nothing
+ *  makes Settings binding. */
+export function hideButtonOff() {
+  const main = hideOff(), extra = hideButtonExtra();
+  return [...main.filter(k => !extra.includes(k)), ...(hideLocked() ? [] : hideButtonSkip().filter(k => !main.includes(k)))];
+}
+/** Whether the button can be made to pass over `kind`: not one Settings looks for while that's binding. */
+export const hideButtonCanChange = kind => !(hideLocked() && !hideOff().includes(kind));
+/** The button to look for `kind` or not (its flyout's checkbox); nothing when that's not allowed. */
+export function setHideButton(kind, on) {
+  if (!hideButtonCanChange(kind)) return;
+  if (hideOff().includes(kind)) {
+    const e = hideButtonExtra().filter(k => k !== kind);
+    if (on) e.push(kind);
+    localStorage.setItem(HIDE_BUTTON_EXTRA_KEY, JSON.stringify(e));
+  } else {
+    const k = hideButtonSkip().filter(x => x !== kind);
+    if (!on) k.push(kind);
+    localStorage.setItem(HIDE_BUTTON_SKIP_KEY, JSON.stringify(k));
+  }
+}
+/** The button back to Settings' kinds alone. */
+export function hideButtonFollowSettings() {
+  localStorage.removeItem(HIDE_BUTTON_EXTRA_KEY);
+  localStorage.removeItem(HIDE_BUTTON_SKIP_KEY);
+}
+
+// ------------------------------------------------------------------ the text tool's style (its flyout, Shift+T)
+
+/** The font, weight and italic new text is given (markup.js textStyle; the default until changed in the Text flyout). */
+export const savedTextStyle = () => { try { return textStyle(JSON.parse(localStorage.getItem(TEXT_STYLE_KEY) || '{}')); } catch { return textStyle(); } };
+export const setSavedTextStyle = style => localStorage.setItem(TEXT_STYLE_KEY, JSON.stringify(textStyle(style)));
+
 // ------------------------------------------------------------------ starred captures (History's star)
 // Kept apart from the settings (Reset to defaults leaves them), by where the file is in the save folder:
 // "Grab Assistant ….png", or "Recordings/Grab Assistant ….mp4". A starred one is never deleted for being old.
@@ -209,6 +258,7 @@ export function resetToDefaults() {
   localStorage.setItem(HIDE_REC_KEY, '0');
   localStorage.removeItem(HIDE_OFF_KEY);
   localStorage.removeItem(HIDE_ON_KEY);
+  hideButtonFollowSettings();
   localStorage.removeItem(ONE_WINDOW_KEY);
   update(defaults());
 }
