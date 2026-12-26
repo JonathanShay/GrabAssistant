@@ -6,8 +6,8 @@ import {
   newDraft, dragDraft, isKeepable, dragHandle, handleAt, nextStep, norm, isLight, colorSizeKey, stepSize, REDACT_COLOR, drawPadlock,
 } from './markup.js';
 import { icon } from './icons.js';
-import { findSensitive, summary, overlap } from './sensitive.js';
-import { readLines } from './words.js';
+import { summary, overlap, FACE, faceBlurWidth } from './sensitive.js';
+import { findToHide, facesOn } from './faces.js';
 import { hideOff, hideOwn, toolWidth, setToolWidth, savedTool, setSavedTool, savedToolColors, setSavedToolColors } from './settings.js';
 import { cropCanvas } from './capture.js';
 import { themeColor } from './theme.js';
@@ -703,7 +703,7 @@ export class Editor {
         h.type = 'button';
         h.className = 'rail-action';
         h.dataset.act = 'hide-sensitive';
-        h.title = 'Hide sensitive text (S): reads the picture and covers email addresses, phone and card numbers, keys and tokens with solid boxes';
+        h.title = 'Hide sensitive text (S): reads the picture and covers email addresses, phone and card numbers, keys and tokens with solid boxes (and blurs faces, when Settings has Faces on)';
         h.setAttribute('aria-label', 'Hide sensitive text');
         h.innerHTML = icon('redact');
         h.addEventListener('click', () => this.hideSensitive());
@@ -716,7 +716,8 @@ export class Editor {
 
   /**
    * Reads the picture's text and covers what shouldn't be shared (sensitive.js: email addresses, phone and card
-   * numbers, keys and tokens…) with Redact boxes: one Undo step, each box a mark of its own to move, resize or delete.
+   * numbers, keys and tokens…) with Redact boxes, and with Faces on blurs each face (faces.js): one Undo step, each box a
+   * mark of its own to move, resize or delete.
    * Pressed again, it only adds what isn't covered yet. Says what it covered, or that it found nothing. (On every
    * capture reads before the editor opens: app.js, then coverFound.)
    */
@@ -728,10 +729,11 @@ export class Editor {
     button?.classList.add('busy');
     button?.setAttribute('aria-busy', 'true');
     const hint = this.hint.textContent;
-    this.hint.textContent = 'Reading the text to find what to hide…';
+    const off = hideOff();
+    this.hint.textContent = facesOn(off) ? 'Reading the text and looking for faces to find what to hide…' : 'Reading the text to find what to hide…';
     const base = this.base;
     try {
-      const found = findSensitive(await readLines(base), hideOff(), hideOwn());
+      const found = await findToHide(base, off, hideOwn());
       if (this.base !== base) return;   // (another picture, or a crop, meanwhile)
       this.coverFound(found);
     } catch (e) {
@@ -746,20 +748,22 @@ export class Editor {
 
   /**
    * Covers what was found in the picture (sensitive.js; read already, by Hide sensitive text or Copy to clipboard): one
-   * Undo step, each box a mark to change. `auto` (on every capture, and Copy to clipboard's Edit): nothing to say when
+   * Undo step, each box a mark to change; a face a Blur mark (blocks a ninth of the face across: faceBlurWidth). `auto` (on every capture, and Copy to clipboard's Edit): nothing to say when
    * there's nothing new to cover, and the boxes are locked: they can't be selected, moved or deleted, Undo doesn't take
    * them off (they're put into every step it can go back to), and each shows a padlock.
    */
   coverFound(found, { auto = false } = {}) {
-    const covered = m => m instanceof RectMark && m.kind === RectKind.Redact && !m.hidden;
-    const fresh = found.filter(f => !this.marks.some(m => covered(m) && overlap(m.r, f.r) > 0.6));
+    const covers = (m, f) => m instanceof RectMark && !m.hidden && m.kind === (f.kind === FACE ? RectKind.Blur : RectKind.Redact);
+    const fresh = found.filter(f => !this.marks.some(m => covers(m, f) && overlap(m.r, f.r) > 0.6));
     if (!fresh.length) {
       if (auto) return;   // (done by itself: nothing to say)
       this.toast(found.length ? 'Everything it found is covered already'
-        : 'Found nothing to hide (it looks for email addresses, phone and card numbers, keys and tokens)');
+        : `Found nothing to hide (it looks for email addresses, phone and card numbers, keys and tokens${facesOn(hideOff()) ? ', and faces' : ''})`);
       return;
     }
-    const boxes = fresh.map(f => Object.assign(new RectMark(f.r, RectKind.Redact, REDACT_COLOR, this.width), { locked: auto }));
+    const boxes = fresh.map(f => Object.assign(f.kind === FACE
+      ? new RectMark(f.r, RectKind.Blur, REDACT_COLOR, faceBlurWidth(f.r, this.width))
+      : new RectMark(f.r, RectKind.Redact, REDACT_COLOR, this.width), { locked: auto }));
     if (auto) {
       // Locked: in every step Undo can go back to (all on this same picture: a crop since would have made it another),
       // and nothing to redo past them

@@ -245,7 +245,8 @@ export class SettingsDialog {
     if (id === 'hide') {
       // (what each kind looks like, so it's clear what switching it off passes over)
       const examples = { secret: 'AWS, GitHub, Slack and Stripe keys, “Bearer …”, JWTs', card: 'passing the card check digit', iban: 'IBANs, passing their check digits',
-        ssn: '123-45-6789', email: 'name@company.com', phone: '(828) 555-0142, +44 20 7946 0958', ip: '192.168.10.24' };
+        ssn: '123-45-6789', email: 'name@company.com', phone: '(828) 555-0142, +44 20 7946 0958', ip: '192.168.10.24',
+        face: 'blurred, not covered; off until switched on (the first time, about 14 MB is fetched from this site)' };
       return `
         <div class="st-row">
           <div class="st-label"><b>On every capture</b><span class="st-fine st-hide-fine"></span></div>
@@ -606,7 +607,7 @@ export class SettingsDialog {
     sw(d.querySelector('[data-st="hide"]'), on);
     sw(d.querySelector('[data-st="hide-rec"]'), onRec);
     d.querySelector('.st-hide-rec-fine').textContent = onRec
-      ? 'On: after Stop, each recording is read and its sensitive text drawn over, for as long as it shows, before anything gets it (it takes a moment). One whose text can’t be read isn’t kept.'
+      ? 'On: after Stop, each recording is read and its sensitive text drawn over, for as long as it shows, before anything gets it (it takes a moment). One whose text can’t be read isn’t kept. Faces aren’t blurred this way: press Hide sensitive text (S) in the recording editor for those.'
       : 'Off: press Hide sensitive text (S) in the recording editor when you want it.';
     d.querySelectorAll('[data-st="hide-kind"]').forEach(b => sw(b, !off.includes(b.dataset.kind)));
     d.querySelector('.st-hide-fine').textContent = on

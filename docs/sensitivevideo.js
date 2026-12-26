@@ -9,8 +9,12 @@
 // - Each end is padded by the time between frames read: text can appear, or go, between two of them.
 // On every recording, a new recording is covered this way before anything gets it (coverRecording: app.js), so one with
 // its sensitive text showing is never saved, downloaded or handed to the page.
+// - With Faces on, the recording editor's button finds faces in the same frames (faces.js, without its smallest tiles,
+//   for time, as the desktop's), each a stretch of its own, blurred. On every recording passes faces over, as the
+//   desktop apps' does (it covers text; Settings says so).
 
-import { findSensitive, overlap, shortSummary } from './sensitive.js';
+import { findSensitive, overlap, shortSummary, FACE, faceBlurWidth } from './sensitive.js';
+import { findFaces } from './faces.js';
 import { signature, same, union } from './sensitivetrack.js';
 import { readLines } from './words.js';
 import { VideoEdit, VideoMark } from './videoedit.js';
@@ -37,7 +41,8 @@ export async function findInRecording(video, off = [], { onProgress, cancelled, 
     let found;
     if (lastSig && same(sig, lastSig)) found = lastFound;
     else {
-      found = findSensitive(await readLines(picture), off, own);
+      const [lines, faces] = await Promise.all([readLines(picture), off.includes(FACE) ? [] : findFaces(picture, { closer: false })]);
+      found = [...findSensitive(lines, off, own), ...faces];
       lastSig = sig;
       lastFound = found;
     }
@@ -72,8 +77,10 @@ export async function findInRecording(video, off = [], { onProgress, cancelled, 
   return trackSpans(samples, duration);
 }
 
-/** Redact marks over each stretch, for as long as it shows. */
-export const redactMarks = spans => spans.map(s => new VideoMark(new RectMark(s.r, RectKind.Redact, REDACT_COLOR, 1), s.start, s.end));
+/** Redact marks over each stretch, for as long as it shows; a face's a Blur mark (blocks a ninth of the face across). */
+export const redactMarks = spans => spans.map(s => new VideoMark(s.kind === FACE
+  ? new RectMark(s.r, RectKind.Blur, REDACT_COLOR, faceBlurWidth(s.r, 4))
+  : new RectMark(s.r, RectKind.Redact, REDACT_COLOR, 1), s.start, s.end));
 
 /**
  * On every recording (Settings): a new recording `r` ({ blob, type, durationMs }) read and covered before anything else
@@ -85,7 +92,8 @@ export async function coverRecording(r, off = [], onProgress = () => {}, own = [
   const gif = r.type === 'image/gif';
   const frames = gif ? await decodeGif(r.blob) : null;
   const duration = gif ? frames.reduce((a, f) => a + f.duration, 0) : r.durationMs / 1000;
-  const spans = await findInRecording(gif ? { frames, duration } : { blob: r.blob, duration }, off, { onProgress: p => onProgress(p * 0.6), own });
+  // (faces passed over: on every recording covers text, as the desktop apps' does)
+  const spans = await findInRecording(gif ? { frames, duration } : { blob: r.blob, duration }, [...off, FACE], { onProgress: p => onProgress(p * 0.6), own });
   if (!spans.length) { onProgress(1); return { blob: r.blob, type: r.type, ext: r.ext, spans }; }
   const edit = new VideoEdit(duration);
   edit.marks = redactMarks(spans);

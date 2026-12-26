@@ -17,7 +17,20 @@ export const KINDS = [
   { kind: 'email', one: 'email address', many: 'email addresses' },
   { kind: 'phone', one: 'phone number', many: 'phone numbers' },
   { kind: 'ip', one: 'IP address', many: 'IP addresses' },
+  { kind: 'face', one: 'face', many: 'faces' },   // not text: found in faces.js, blurred rather than covered
 ];
+
+/** Faces (faces.js): a kind of Hide sensitive text, but found by a face detector, not the patterns, and blurred. */
+export const FACE = 'face';
+/** The kinds that are off until switched on (settings.js): a face is often meant to be seen (a teammate's avatar, a photo). */
+export const OFF_BY_DEFAULT = [FACE];
+
+/**
+ * The width a face's Blur mark is given, so its blocks (a Blur mark's are 2.5 times its width: markup.js) are about a
+ * ninth of the face across (a face 9 blocks wide can't be recognized; blocks of the usual size left a big face in a
+ * photo recognizable), or `atLeast` (the editor's size) when that's coarser. As the desktop's Sensitive.faceBlurWidth.
+ */
+export const faceBlurWidth = (r, atLeast) => Math.max(atLeast, Math.round(Math.min(Math.abs(r.w), Math.abs(r.h)) / 9 / 2.5));
 
 /**
  * The patterns: [kind, regex source, compact?, check?]. Written in the common part of JavaScript's, .NET's and ICU's
@@ -228,7 +241,7 @@ export function overlap(a, b) {
 }
 
 /** Short names, for a line with little room (Copy to clipboard's notice). */
-const SHORT = { secret: 'key', card: 'card', iban: 'account', ssn: 'SSN', email: 'email', phone: 'phone', ip: 'IP' };
+const SHORT = { secret: 'key', card: 'card', iban: 'account', ssn: 'SSN', email: 'email', phone: 'phone', ip: 'IP', face: 'face' };
 
 /** "covered 3: card, email, phone" for what was found, for a line with little room. */
 export function shortSummary(found) {
@@ -238,14 +251,32 @@ export function shortSummary(found) {
 /** The names of your own patterns among `found`, in the order first found. */
 const ownNames = found => [...new Set(found.map(f => ownName(f.kind)).filter(n => n !== null))];
 
-/** A copy of `picture` (a canvas) with each found thing covered, as the editor's Redact boxes draw. */
+/** A copy of `picture` (a canvas) with each found thing covered, as the editor's Redact boxes draw, and each face
+ *  pixelated, as its Blur mark draws (blocks a ninth of the face across: faceBlurWidth). */
 export function coverAll(picture, found, color = '#16161a') {
   const c = document.createElement('canvas');
   c.width = picture.width; c.height = picture.height;
   const g = c.getContext('2d');
   g.drawImage(picture, 0, 0);
+  for (const { r } of found.filter(f => f.kind === FACE)) {
+    // (as RectMark's #pixelate: the area shrunk to one pixel a block, then drawn back up without smoothing)
+    const x0 = Math.max(0, Math.round(r.x)), y0 = Math.max(0, Math.round(r.y));
+    const w = Math.min(c.width, Math.round(r.x + r.w)) - x0, h = Math.min(c.height, Math.round(r.y + r.h)) - y0;
+    if (w < 1 || h < 1) continue;
+    const block = Math.max(4, Math.round(faceBlurWidth(r, 4) * 2.5));
+    const sw = Math.max(1, Math.ceil(w / block)), sh = Math.max(1, Math.ceil(h / block));
+    const small = new OffscreenCanvas(sw, sh), sg = small.getContext('2d');
+    sg.imageSmoothingEnabled = true;
+    sg.imageSmoothingQuality = 'high';
+    sg.drawImage(picture, x0, y0, w, h, 0, 0, sw, sh);
+    g.save();
+    g.beginPath(); g.rect(x0, y0, w, h); g.clip();
+    g.imageSmoothingEnabled = false;
+    g.drawImage(small, 0, 0, sw, sh, x0, y0, sw * block, sh * block);
+    g.restore();
+  }
   g.fillStyle = color;
-  for (const { r } of found) { g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, Math.min(3, r.h / 4)); g.fill(); }
+  for (const { r } of found.filter(f => f.kind !== FACE)) { g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, Math.min(3, r.h / 4)); g.fill(); }
   return c;
 }
 

@@ -12,7 +12,8 @@ import { openMicrophone } from './recorder.js';
 import { icon } from './icons.js';
 import { hideOff, hideOwn, toolWidth, setToolWidth, savedTool, setSavedTool, savedToolColors, setSavedToolColors } from './settings.js';
 import { findInRecording, spansSummary, redactMarks } from './sensitivevideo.js';
-import { overlap } from './sensitive.js';
+import { overlap, FACE } from './sensitive.js';
+import { facesOn } from './faces.js';
 
 const MARK_SECONDS = 3;       // how long a new mark shows
 const FRAME = 1 / 30;
@@ -1660,7 +1661,7 @@ export class VideoEditor {
         h.type = 'button';
         h.className = 'rail-action';
         h.dataset.act = 've-hide-sensitive';
-        h.title = 'Hide sensitive text (S): reads the recording and covers email addresses, phone and card numbers, keys and tokens with solid boxes, while they show';
+        h.title = 'Hide sensitive text (S): reads the recording and covers email addresses, phone and card numbers, keys and tokens with solid boxes, while they show (and blurs faces, when Settings has Faces on)';
         h.setAttribute('aria-label', 'Hide sensitive text');
         h.innerHTML = icon('redact');
         h.addEventListener('click', () => this.hideSensitive());
@@ -1685,7 +1686,8 @@ export class VideoEditor {
     button?.classList.add('busy');
     button?.setAttribute('aria-busy', 'true');
     const hint = this.root.querySelector('.ve-hint');
-    const say = p => { hint.textContent = `Reading the recording for sensitive text… ${Math.round(p * 100)}%`; };
+    const looking = facesOn(hideOff()) ? 'sensitive text and faces' : 'sensitive text';
+    const say = p => { hint.textContent = `Reading the recording for ${looking}… ${Math.round(p * 100)}%`; };
     say(0);
     try {
       const video = this.gif ? { frames: owner.frames, duration: owner.duration } : { blob: this.recording.blob, duration: owner.duration };
@@ -1709,12 +1711,12 @@ export class VideoEditor {
   }
 
   #coverSpans(spans) {
-    const covered = (vm, s) => vm.mark instanceof RectMark && vm.mark.kind === RectKind.Redact && !vm.mark.hidden
-      && vm.start <= s.start + 0.05 && vm.end >= s.end - 0.05 && overlap(vm.mark.r, s.r) > 0.6;
+    const covered = (vm, s) => vm.mark instanceof RectMark && vm.mark.kind === (s.kind === FACE ? RectKind.Blur : RectKind.Redact)
+      && !vm.mark.hidden && vm.start <= s.start + 0.05 && vm.end >= s.end - 0.05 && overlap(vm.mark.r, s.r) > 0.6;
     const fresh = spans.filter(s => !this.edit.marks.some(vm => covered(vm, s)));
     if (!fresh.length) {
       this.toast(spans.length ? 'Everything it found is covered already'
-        : 'Found nothing to hide (it looks for email addresses, phone and card numbers, keys and tokens)');
+        : `Found nothing to hide (it looks for email addresses, phone and card numbers, keys and tokens${facesOn(hideOff()) ? ', and faces' : ''})`);
       return;
     }
     this.pushUndo();

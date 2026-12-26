@@ -3,6 +3,7 @@
 // lost. The save folder itself lives in savefolder.js (a folder can't be kept in localStorage).
 
 import { SIZES, Tool } from './markup.js';
+import { OFF_BY_DEFAULT } from './sensitive.js';
 
 const KEY = 'grab-assistant-settings';
 export const MIC_KEY = 'grab-assistant-mic';
@@ -12,6 +13,7 @@ export const HIDE_KEY = 'grab-assistant-hide-on-capture';   // Hide sensitive te
 export const HIDE_OFF_KEY = 'grab-assistant-hide-off';       // the kinds it passes over (JSON list)
 export const HIDE_REC_KEY = 'grab-assistant-hide-on-recording';   // … and on every recording (after Stop)
 export const HIDE_OWN_KEY = 'grab-assistant-hide-own';       // your own patterns (JSON list of { name, pattern })
+export const HIDE_ON_KEY = 'grab-assistant-hide-on';         // the kinds off until switched on (faces), switched on (JSON list)
 export const ONE_WINDOW_KEY = 'grab-assistant-one-window';  // One editor window
 export const COMPUTER_SOUND_KEY = 'grab-assistant-offer-computer-sound';   // Record the computer's sound (issue #36)
 
@@ -95,7 +97,13 @@ export const setHideOnCapture = on => { localStorage.setItem(HIDE_KEY, on ? '1' 
 /** On every recording: after Stop, the recording is read and what it finds covered, locked (sensitivevideo.js). */
 export const hideOnRecording = () => localStorage.getItem(HIDE_REC_KEY) === '1';
 export const setHideOnRecording = on => { localStorage.setItem(HIDE_REC_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
-export const hideOff = () => { try { const v = JSON.parse(localStorage.getItem(HIDE_OFF_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const jsonList = key => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+/** The kinds Hide sensitive text passes over: those switched off, and those off until switched on (faces: OFF_BY_DEFAULT,
+ *  kept apart in HIDE_ON_KEY, as the desktop apps keep HideSensitiveOn) that haven't been. */
+export const hideOff = () => {
+  const on = jsonList(HIDE_ON_KEY);
+  return [...jsonList(HIDE_OFF_KEY).filter(k => !OFF_BY_DEFAULT.includes(k)), ...OFF_BY_DEFAULT.filter(k => !on.includes(k))];
+};
 /** Your own patterns (Settings ▸ Hide sensitive text): [{ name, pattern }], looked for after the built-in kinds. Pass
  *  them to findSensitive (a worker can't read them from here). */
 export const hideOwn = () => {
@@ -107,13 +115,22 @@ export const hideOwn = () => {
 /** Keeps `list` as your own patterns; `off`, when given, as the kinds switched off too (a rename keeps its switch). */
 export function setHideOwn(list, off) {
   localStorage.setItem(HIDE_OWN_KEY, JSON.stringify(list.map(o => ({ name: o.name, pattern: o.pattern }))));
-  if (off) localStorage.setItem(HIDE_OFF_KEY, JSON.stringify(off));
+  if (off) {
+    localStorage.setItem(HIDE_OFF_KEY, JSON.stringify(off.filter(k => !OFF_BY_DEFAULT.includes(k))));
+    localStorage.setItem(HIDE_ON_KEY, JSON.stringify(OFF_BY_DEFAULT.filter(k => !off.includes(k))));
+  }
   for (const f of listeners) f(settings);
 }
 export function setHideKind(kind, on) {
-  const off = new Set(hideOff());
-  if (on) off.delete(kind); else off.add(kind);
-  localStorage.setItem(HIDE_OFF_KEY, JSON.stringify([...off]));
+  if (OFF_BY_DEFAULT.includes(kind)) {
+    const list = new Set(jsonList(HIDE_ON_KEY));
+    if (on) list.add(kind); else list.delete(kind);
+    localStorage.setItem(HIDE_ON_KEY, JSON.stringify([...list]));
+  } else {
+    const off = new Set(jsonList(HIDE_OFF_KEY));
+    if (on) off.delete(kind); else off.add(kind);
+    localStorage.setItem(HIDE_OFF_KEY, JSON.stringify([...off]));
+  }
   for (const f of listeners) f(settings);
 }
 
@@ -191,6 +208,7 @@ export function resetToDefaults() {
   localStorage.setItem(HIDE_KEY, '0');
   localStorage.setItem(HIDE_REC_KEY, '0');
   localStorage.removeItem(HIDE_OFF_KEY);
+  localStorage.removeItem(HIDE_ON_KEY);
   localStorage.removeItem(ONE_WINDOW_KEY);
   update(defaults());
 }

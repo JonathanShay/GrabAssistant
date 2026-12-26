@@ -12,7 +12,8 @@ import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveTo
 import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn, oneWindow, chordParts, isMac, computerSound } from './settings.js';
 import { ShotStrip, tileThumb } from './strip.js';
 import { readLines, readLinesInStrips } from './words.js';
-import { findSensitive, shortSummary, coverAll } from './sensitive.js';
+import { shortSummary, coverAll } from './sensitive.js';
+import { findToHide, facesOn } from './faces.js';
 import { coverRecording, coverThumbs, spansSummary } from './sensitivevideo.js';
 import { SettingsDialog } from './settingsdialog.js';
 import { FeedbackDialog } from './feedback.js';
@@ -418,9 +419,10 @@ async function showCaptured(pic, { onReading } = {}) {
   if (!hideOnCapture()) { show(pic); copyCaptured(false); return; }
   // Hide sensitive text on every capture (Settings): read first, so it opens covered (locked) and nothing can be copied,
   // downloaded or saved from it before then. One that can't be read isn't kept.
-  if (!onReading) toast('Reading the capture for sensitive text…');
+  const off = hideOff();
+  if (!onReading) toast(facesOn(off) ? 'Reading the capture for sensitive text and faces…' : 'Reading the capture for sensitive text…');
   let found;
-  try { found = findSensitive(await (onReading ? readLinesInStrips(pic, { onProgress: onReading }) : readLines(pic)), hideOff(), hideOwn()); }
+  try { found = await findToHide(pic, off, hideOwn(), { read: onReading ? p => readLinesInStrips(p, { onProgress: onReading }) : readLines }); }
   catch (e) { toast(`The capture wasn’t kept: its text couldn’t be read to hide what’s sensitive (${e?.message || e})`, true); return; }
   show(pic);
   editor.coverFound(found, { auto: true });
@@ -572,7 +574,7 @@ async function captureToClipboard() {
   // boxes on it, locked. One that can't be read isn't copied.
   let copied = pic, note = null, found = [];
   if (hideOnCapture()) {
-    try { found = findSensitive(await readLines(pic), hideOff(), hideOwn()); }
+    try { found = await findToHide(pic, hideOff(), hideOwn()); }
     catch (e) { toast(`Not copied: its text couldn’t be read to hide what’s sensitive (${e?.message || e})`, true); return; }
     if (found.length) { copied = coverAll(pic, found); note = shortSummary(found); }
   }
