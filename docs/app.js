@@ -2,14 +2,16 @@
 
 import { Editor } from './editor.js';
 import { grabScreen, grabScreenAfter, shareForRecording, selectArea, cropCanvas, canvasFromBlob } from './capture.js';
-import { startRecording, startSoundRecording, openMicrophone, canRecord, canRecordSound } from './recorder.js';
+import { startRecording, startSoundRecording, openMicrophone, openCamera, canRecord, canRecordSound } from './recorder.js';
+import * as WL from './webcamlayout.js';
 import { startScrollCapture, canScrollCapture } from './scrollcapture.js';
 import { envelopeOf, placeholderEnvelope, drawWave } from './soundwave.js';
 import { VideoEditor, recordedStrips } from './videoeditor.js';
 import { videoToGif } from './videoexport.js';
 import { icon } from './icons.js';
 import { canChooseFolder, saveFolder, chooseSaveFolder, forgetSaveFolder, saveToFolder, cleanUp } from './savefolder.js';
-import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn, oneWindow, chordParts, isMac, computerSound } from './settings.js';
+import { settings, applyTheme, shortcutFor, waitForStart, hideOnCapture, hideOnRecording, hideOff, hideOwn, oneWindow, chordParts, isMac, computerSound,
+  webcam, setWebcam, webcamShape, setWebcamShape, webcamCamera } from './settings.js';
 import { ShotStrip, tileThumb } from './strip.js';
 import { readLines, readLinesInStrips } from './words.js';
 import { shortSummary, coverAll } from './sensitive.js';
@@ -626,9 +628,13 @@ async function record() {
   // The computer's sound (issue #36): there if "Share audio" was on in the browser's picker, and then recorded unless S
   // leaves it out.
   const sound = shared.stream.getAudioTracks()[0] ?? null;
-  const area = await selectArea(shared.still, { record: true, mic: localStorage.getItem(MIC_KEY) === '1', shared: !!sound, offered: computerSound() });
+  const area = await selectArea(shared.still, { record: true, mic: localStorage.getItem(MIC_KEY) === '1', shared: !!sound, offered: computerSound(),
+    webcam: webcam(), webcamShape: webcamShape() });
   if (!area) { for (const t of shared.stream.getTracks()) t.stop(); return; }
   localStorage.setItem(MIC_KEY, area.mic ? '1' : '0');
+  // (W and Shift+W are kept for later recordings, as the desktop apps keep them)
+  if (area.webcam !== webcam()) setWebcam(area.webcam);
+  if (area.webcamShape !== webcamShape()) setWebcamShape(area.webcamShape);
   // (left out: let go at once, so it isn't held or recorded)
   const computer = area.computer ? sound : null;
   if (sound && !computer) { sound.stop(); shared.stream.removeTrack(sound); }
@@ -638,13 +644,29 @@ async function record() {
     if (!opened.stream) toast(`Couldn’t open a microphone (${opened.error}), so this recording ${computer ? 'has only the computer’s sound' : 'is a silent GIF'}.`, true);
     mic = opened.stream;
   }
-  if (shared.stream.getVideoTracks()[0]?.readyState !== 'live') { toast('Sharing stopped before the recording started.', true); return; }
+  // The webcam (issue #42): the camera chosen in Settings (the first if it isn't connected), its preview on the panel
+  let cam = null;
+  if (area.webcam) {
+    const opened = await openCamera(webcamCamera().id);
+    if (!opened.stream) toast(`Couldn’t open a camera (${opened.error}), so this recording doesn’t have the webcam.`, true);
+    else cam = opened.stream;
+  }
+  if (shared.stream.getVideoTracks()[0]?.readyState !== 'live') {
+    for (const t of [...(mic?.getTracks() ?? []), ...(cam?.getTracks() ?? [])]) t.stop();
+    toast('Sharing stopped before the recording started.', true);
+    return;
+  }
   // 3, 2, 1 (as on the desktop): nothing's recorded until it's done, so it isn't in the recording. Canceled, the
   // screen and the microphone are let go and nothing is recorded.
-  const release = () => { for (const t of [...shared.stream.getTracks(), ...(mic?.getTracks() ?? [])]) t.stop(); };
-  document.querySelector('.rec-what').textContent =
-    `${Math.round(area.w)} × ${Math.round(area.h)} · ${mic && computer ? 'MP4 with narration and the computer’s sound' : mic ? 'MP4 with narration' : computer ? 'MP4 with the computer’s sound' : 'silent GIF'}`;
+  const release = () => { hideWebcamCard(); for (const t of [...shared.stream.getTracks(), ...(mic?.getTracks() ?? []), ...(cam?.getTracks() ?? [])]) t.stop(); };
+  // (as the desktop apps' Ready bar says it)
+  const what = cam ? (mic && computer ? 'MP4 with narration, the computer’s sound and the webcam' : mic ? 'MP4 with narration and the webcam'
+      : computer ? 'MP4 with the computer’s sound and the webcam' : 'MP4 with the webcam')
+    : mic && computer ? 'MP4 with narration and the computer’s sound' : mic ? 'MP4 with narration' : computer ? 'MP4 with the computer’s sound' : 'silent GIF';
+  document.querySelector('.rec-what').textContent = `${Math.round(area.w)} × ${Math.round(area.h)} · ${what}`;
   recPanel.classList.toggle('narrated', !!(mic || computer));
+  let webcamCorner = 'bottomRight';
+  if (cam) showWebcamCard(cam, area, area.webcamShape, webcamCorner, c => { webcamCorner = c; recording?.moveWebcam?.(c); });
   recPanel.classList.remove('sound');
   // Wish #10: with Wait for Start (the default), nothing starts until Start (or the record shortcut again), so the screen
   // being shared can be set up first.
@@ -668,7 +690,8 @@ async function record() {
   showView(recPanel);
   // (Hide sensitive text on every recording: a narrated one is covered as it records, so Stop stays quick)
   const cover = hideOnRecording() ? { off: hideOff(), own: hideOwn() } : null;
-  recording = startRecording({ stream: shared.stream, area, mic, computer, cover, onUpdate: showRecording, onEnd: () => stopRecording() });
+  recording = startRecording({ stream: shared.stream, area, mic, computer, cover, onUpdate: showRecording, onEnd: () => stopRecording(),
+    webcam: cam && { stream: cam, shape: area.webcamShape, corner: webcamCorner } });
   document.body.dataset.gaBusy = '1';   // the icon keeps still while recording (iconmotion.js)
 }
 
@@ -724,6 +747,57 @@ function paintLiveWave() {
   drawWave(ctx, padded, { x: 0, y: 0, w, h, gap: 2, colors: { from: '#4c8dff', to: '#8b5cf6', rest: 'transparent' } });
 }
 
+/**
+ * The webcam's place on the recording panel (issue #42): the area drawn small, with the camera's live picture where the
+ * recording will have it, in its shape. Click a corner, drag it there, or use the arrow keys: `onCorner(corner)`.
+ */
+let webcamCard = null;
+function showWebcamCard(stream, area, shape, corner, onCorner) {
+  hideWebcamCard();
+  const el = recPanel.querySelector('.rec-webcam'), box = el.querySelector('.rw-area'), video = el.querySelector('video');
+  const w = Math.max(2, Math.floor(area.w / 2) * 2), h = Math.max(2, Math.floor(area.h / 2) * 2);
+  const set = stream.getVideoTracks()[0]?.getSettings?.() ?? {};
+  const aspect = set.width > 0 && set.height > 0 ? set.width / set.height : 16 / 9;
+  const side = WL.side(w, h), size = WL.box(shape, side, WL.keptAspect(side, aspect), 1, w, h);
+  // (at most 220 wide and 150 tall, in the area's shape)
+  const k = Math.min(220 / w, 150 / h);
+  box.style.width = `${Math.round(w * k)}px`; box.style.height = `${Math.round(h * k)}px`;
+  video.className = shape;
+  video.style.width = `${size.width * k}px`; video.style.height = `${size.height * k}px`;
+  video.style.borderRadius = shape === 'circle' ? '' : `${WL.radius(size) * k}px`;
+  video.srcObject = stream;
+  video.play().catch(() => {});
+  const place = c => { const p = WL.place(c, w, h, size); video.style.left = `${p.x * k}px`; video.style.top = `${p.y * k}px`; };
+  const choose = c => { box.classList.remove('dragging'); place(c); if (c !== corner) { corner = c; onCorner(c); } };
+  place(corner);
+  let drag = null;
+  const at = e => { const r = box.getBoundingClientRect(); return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k }; };
+  const down = e => { if (e.button !== 0) return; box.setPointerCapture(e.pointerId); drag = at(e); };
+  const move = e => {
+    if (!drag) return;
+    const p = at(e);
+    box.classList.add('dragging');
+    video.style.left = `${Math.min(w - size.width, Math.max(0, p.x - size.width / 2)) * k}px`;
+    video.style.top = `${Math.min(h - size.height, Math.max(0, p.y - size.height / 2)) * k}px`;
+  };
+  const up = e => { if (!drag) return; drag = null; const p = at(e); choose(WL.nearest(p.x, p.y, w, h)); };
+  const key = e => {
+    const right = corner.endsWith('Right'), bottom = corner.startsWith('bottom');
+    const to = { ArrowLeft: [false, bottom], ArrowRight: [true, bottom], ArrowUp: [right, false], ArrowDown: [right, true] }[e.key];
+    if (!to) return;
+    e.preventDefault();
+    choose(`${to[1] ? 'bottom' : 'top'}${to[0] ? 'Right' : 'Left'}`);
+  };
+  box.addEventListener('pointerdown', down); box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('keydown', key);
+  el.hidden = false;
+  webcamCard = () => {
+    box.removeEventListener('pointerdown', down); box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('keydown', key);
+    video.pause(); video.srcObject = null;
+    el.hidden = true;
+  };
+}
+function hideWebcamCard() { webcamCard?.(); webcamCard = null; }
+
 /** Shows the recording panel waiting for Start; resolves true for Start (or the record shortcut), false for Cancel or
  *  when sharing stops. */
 let readyAnswer = null;
@@ -775,6 +849,8 @@ async function stopRecording() {
     document.querySelector('.rec-meter i').style.width = `${Math.round(p * 100)}%`;
   });
   performance.mark('ga:stop:recording-made');
+  hideWebcamCard();
+  if (r.webcamSkipped) toast('This browser couldn’t record the webcam, so this recording doesn’t have it.', true);
   // Hide sensitive text on every recording: read and covered before anything gets it (the editor, a download, the page
   // it's embedded in), so one with its sensitive text showing is never kept. One that can't be read isn't kept at all.
   let covered = r.covered?.spans ?? null, notKept = null;
@@ -1497,7 +1573,7 @@ if (embedded) {
       }
       let still;
       try { still = await canvasFromBlob(e.data.picture); } catch { window.parent.postMessage({ type: 'grab-assistant:close' }, '*'); return; }
-      const area = await selectArea(still, { record: true, mic: !!e.data.mic });
+      const area = await selectArea(still, { record: true, mic: !!e.data.mic, camera: false });
       window.parent.postMessage(area ? { type: 'grab-assistant:area', area } : { type: 'grab-assistant:close' }, '*');
       return;
     }

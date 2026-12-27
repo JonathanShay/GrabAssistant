@@ -19,6 +19,10 @@ export const HIDE_BUTTON_SKIP_KEY = 'grab-assistant-hide-button-skip';     // ki
 export const TEXT_STYLE_KEY = 'grab-assistant-text-style';   // the Text flyout's font, weight and italic, for new text (JSON)
 export const ONE_WINDOW_KEY = 'grab-assistant-one-window';  // One editor window
 export const COMPUTER_SOUND_KEY = 'grab-assistant-offer-computer-sound';   // Record the computer's sound (issue #36)
+export const WEBCAM_KEY = 'grab-assistant-record-webcam';          // Record the webcam (issue #42)
+export const WEBCAM_RECT_KEY = 'grab-assistant-webcam-rectangle';  // the webcam as a rectangle, not a circle
+export const WEBCAM_ID_KEY = 'grab-assistant-webcam-id';           // the camera chosen (a deviceId) and its name
+export const WEBCAM_NAME_KEY = 'grab-assistant-webcam-name';
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -81,6 +85,20 @@ export const setMic = on => { localStorage.setItem(MIC_KEY, on ? '1' : '0'); for
  *  picker). On unless switched off. Sound shared is recorded (S in the area chooser leaves it out of that recording). */
 export const computerSound = () => localStorage.getItem(COMPUTER_SOUND_KEY) !== '0';
 export const setComputerSound = on => { localStorage.setItem(COMPUTER_SOUND_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+/** Record the webcam (issue #42, as the desktop apps' Settings ▸ Webcam): the camera's picture in a corner of the
+ *  recording, kept apart so the editor can move, resize or hide it. Off unless switched on (W in the area chooser too). */
+export const webcam = () => localStorage.getItem(WEBCAM_KEY) === '1';
+export const setWebcam = on => { localStorage.setItem(WEBCAM_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
+/** The webcam as a rectangle in the camera's own shape, slightly rounded, rather than a circle (Shift+W too). */
+export const webcamShape = () => (localStorage.getItem(WEBCAM_RECT_KEY) === '1' ? 'rectangle' : 'circle');
+export const setWebcamShape = shape => { localStorage.setItem(WEBCAM_RECT_KEY, shape === 'rectangle' ? '1' : '0'); for (const f of listeners) f(settings); };
+/** The camera chosen: { id, name }, or nulls for the first the browser lists. */
+export const webcamCamera = () => ({ id: localStorage.getItem(WEBCAM_ID_KEY), name: localStorage.getItem(WEBCAM_NAME_KEY) });
+export const setWebcamCamera = (id, name) => {
+  if (id) { localStorage.setItem(WEBCAM_ID_KEY, id); localStorage.setItem(WEBCAM_NAME_KEY, name || ''); }
+  else { localStorage.removeItem(WEBCAM_ID_KEY); localStorage.removeItem(WEBCAM_NAME_KEY); }
+  for (const f of listeners) f(settings);
+};
 export const half = () => localStorage.getItem(HALF_KEY) === '1';
 export const setHalf = on => { localStorage.setItem(HALF_KEY, on ? '1' : '0'); for (const f of listeners) f(settings); };
 /** Wait for Start after the area is chosen (wish #10): on unless switched off. */
@@ -275,6 +293,7 @@ export function setSavedToolColors(colors) {
 export function resetToDefaults() {
   localStorage.setItem(MIC_KEY, '0');
   localStorage.removeItem(COMPUTER_SOUND_KEY);
+  for (const k of [WEBCAM_KEY, WEBCAM_RECT_KEY, WEBCAM_ID_KEY, WEBCAM_NAME_KEY]) localStorage.removeItem(k);
   localStorage.setItem(HALF_KEY, '0');
   localStorage.setItem(HIDE_KEY, '0');
   localStorage.setItem(HIDE_REC_KEY, '0');

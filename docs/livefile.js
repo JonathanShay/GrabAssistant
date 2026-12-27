@@ -67,7 +67,7 @@ export async function pickVideoConfig(w, h, fps) {
  * by a channel of their own, so nothing on this page holds it up: through a stream handed over like the frames', with
  * this page busy, a 15 s recording kept 10 s of its sound (measured 2026-12-12).
  */
-export async function startLiveWorker({ track, micTrack, computerTrack = null, crop, fps, config, cover = null, thumbH = 120 }) {
+export async function startLiveWorker({ track, micTrack, computerTrack = null, crop, fps, config, cover = null, thumbH = 120, webcam = null }) {
   // (made from a small module, not a file of its own, so it also runs on a page that embeds Grab Assistant)
   const src = `import { run } from ${JSON.stringify(new URL('./liveworker.js', import.meta.url).href)}; run();`;
   const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
@@ -76,6 +76,10 @@ export async function startLiveWorker({ track, micTrack, computerTrack = null, c
   // (the default queue: given room for 3 frames, the screen's capture held more of its frames and slowed to a crawl,
   // 10 s of a 15 s recording, measured 2026-12-12)
   const video = new MediaStreamTrackProcessor({ track }).readable;
+  // Record the webcam (issue #42; `webcam`: { track, shape, corner }): the camera's frames come to it as the screen's do,
+  // and it draws the webcam into each frame and writes the two other tracks (liveworker.js)
+  const camVideo = webcam ? new MediaStreamTrackProcessor({ track: webcam.track }).readable : null;
+  const camSet = webcam?.track.getSettings?.() ?? {};
   const sound = micTrack || computerTrack ? await soundTap({ mic: micTrack, computer: computerTrack }) : null;
   let readyRes, readyRej, doneRes, doneRej;
   const ready = new Promise((a, b) => { readyRes = a; readyRej = b; });
@@ -91,11 +95,16 @@ export async function startLiveWorker({ track, micTrack, computerTrack = null, c
     else if (m.type === 'error') { const err = new Error(m.message); readyRej(err); doneRej(err); end(); }
   };
   worker.onerror = e => { const err = new Error(e.message || 'the recording worker failed'); readyRej(err); doneRej(err); end(); };
-  const transfer = [video, ...(sound ? [sound.port] : [])];
+  const transfer = [video, ...(sound ? [sound.port] : []), ...(camVideo ? [camVideo] : [])];
   worker.postMessage({ type: 'start', video, sound: sound && { port: sound.port, sampleRate: sound.sampleRate, zeroMs: sound.zeroMs, layout: sound.layout },
-    crop, fps, config, cover: cover && { off: cover.off ?? [] }, thumbH }, transfer);
+    crop, fps, config, cover: cover && { off: cover.off ?? [] }, thumbH,
+    webcam: camVideo && { video: camVideo, shape: webcam.shape, corner: webcam.corner, aspect: camSet.width > 0 && camSet.height > 0 ? camSet.width / camSet.height : 16 / 9 } }, transfer);
   await ready;
-  return { stop(onProgress = () => {}) { progress = onProgress; worker.postMessage({ type: 'stop' }); return done; } };
+  return {
+    stop(onProgress = () => {}) { progress = onProgress; worker.postMessage({ type: 'stop' }); return done; },
+    /** The webcam to another corner from now (its place kept in the file). */
+    moveWebcam(corner) { worker.postMessage({ type: 'webcam', corner }); },
+  };
 }
 
 /**

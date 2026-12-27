@@ -36,6 +36,20 @@ export async function openMicrophone() {
 }
 
 /**
+ * The camera (Record the webcam, issue #42): `id` the one chosen (a deviceId), else the first; 1280x720 asked for.
+ * { stream, error }: null with the reason it couldn't be opened.
+ */
+export async function openCamera(id = null) {
+  const want = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  try {
+    return { stream: await navigator.mediaDevices.getUserMedia({ video: id ? { ...want, deviceId: { exact: id } } : want }), error: null };
+  } catch (e) {
+    if (id) return openCamera(null);   // (the one chosen isn't connected: the first)
+    return { stream: null, error: e?.message || String(e) };
+  }
+}
+
+/**
  * Starts recording `area` ({x, y, w, h} in the shared picture's pixels) of `stream` (from getDisplayMedia). With `mic`
  * (a getUserMedia stream) or `computer` (the shared stream's sound track) it's an MP4 with that sound (both: mixed),
  * otherwise a GIF. `onUpdate(state)` is called a few times a second
@@ -46,9 +60,19 @@ export async function openMicrophone() {
  * onProgress(0..1) as it is: { spans, thumbsCovered } what was, or { again: true } when it couldn't be and must be covered
  * the slow way; markers in seconds; thumbs, for a narrated one,
  * [{ t, image }]: small pictures of it along the way, for the editor's strip).
+ *
+ * `webcam` ({ stream (openCamera's), shape 'circle' or 'rectangle', corner: webcamlayout.js's CORNERS }): the webcam
+ * drawn into the recording and kept apart (three video tracks and where it was: webcamlayout.js), which makes it an MP4
+ * even without sound. Only where the recording is made in the worker (else the result says webcamSkipped). With
+ * `cover`, the screen alone is read (the part under the webcam put back), and the boxes go under the webcam on the
+ * recording and into the part of the screen under it (liveworker.js, postcover.js), as the desktop apps. The result
+ * says webcam: true when it's in. `moveWebcam(corner)` moves it while recording.
  */
-export function startRecording({ stream, area, mic = null, computer = null, cover = null, onUpdate = () => {}, onEnd = () => {} }) {
+export function startRecording({ stream, area, mic = null, computer = null, cover = null, webcam = null, onUpdate = () => {}, onEnd = () => {} }) {
   const source = stream.getVideoTracks()[0];
+  const camTrack = webcam?.stream?.getVideoTracks()[0] ?? null;
+  const camera = camTrack ? { track: camTrack, shape: webcam.shape === 'rectangle' ? 'rectangle' : 'circle', corner: webcam.corner ?? 'bottomRight' } : null;
+  let webcamIn = false;
   // The sound: the microphone, the computer's, or both mixed into one track (Web Audio: for the meter, and the file
   // MediaRecorder makes where the worker can't; the worker takes the two apart, livefile.js).
   let mixCtx = null, soundTrack = mic?.getAudioTracks()[0] ?? computer ?? null;
@@ -59,7 +83,7 @@ export function startRecording({ stream, area, mic = null, computer = null, cove
     mixCtx.createMediaStreamSource(new MediaStream([computer])).connect(out);
     soundTrack = out.stream.getAudioTracks()[0];
   }
-  const narrated = !!soundTrack;
+  const narrated = !!soundTrack || !!camTrack;   // (an MP4: with sound, or the webcam, even where it's left out)
   // H.264 (and cropping a 4:2:0 frame) wants even sizes and offsets.
   const even = v => Math.max(2, Math.floor(v / 2) * 2);
   const crop = { x: Math.floor(area.x / 2) * 2, y: Math.floor(area.y / 2) * 2, width: even(area.w), height: even(area.h) };
@@ -86,7 +110,7 @@ export function startRecording({ stream, area, mic = null, computer = null, cove
     // A keyframe every second (as the Mac app writes them): left to itself the browser made one every few seconds, or one
     // in a whole minute of a still screen, and every seek in the editor decoded everything since the last one.
     // (Browsers that don't know the option leave it out.)
-    mediaRecorder = new MediaRecorder(new MediaStream([generator, soundTrack]),
+    mediaRecorder = new MediaRecorder(new MediaStream([generator, soundTrack].filter(Boolean)),
       { ...(type ? { mimeType: type } : {}), videoKeyFrameIntervalDuration: 1000 });
     mediaRecorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     mediaRecorder.start(1000);
@@ -97,10 +121,19 @@ export function startRecording({ stream, area, mic = null, computer = null, cove
     if (config) {
       try {
         // (the microphone and the computer's sound each on its own: with both, the file keeps them apart as well as mixed)
-        live = await startLiveWorker({ track: source, micTrack: mic?.getAudioTracks()[0] ?? null, computerTrack: computer, crop, fps, config, cover, thumbH: THUMB_H });
+        live = await startLiveWorker({ track: source, micTrack: mic?.getAudioTracks()[0] ?? null, computerTrack: computer, crop, fps, config, cover, thumbH: THUMB_H, webcam: camera });
         liveSize = { width: config.width, height: config.height };
+        webcamIn = !!camera;
         return;
       } catch { live = null; }   // (it couldn't start here: recorded as before)
+      // (the webcam couldn't be kept that way: recorded without it)
+      if (camera && !stopping) {
+        try {
+          live = await startLiveWorker({ track: source, micTrack: mic?.getAudioTracks()[0] ?? null, computerTrack: computer, crop, fps, config, cover, thumbH: THUMB_H });
+          liveSize = { width: config.width, height: config.height };
+          return;
+        } catch { live = null; }
+      }
       if (stopping) return;
     }
     if (narrated) startMediaRecorder();
@@ -293,10 +326,12 @@ onmessage = e => {
         ext = 'gif';
       }
       for (const t of mic?.getTracks() ?? []) t.stop();
+      for (const t of webcam?.stream?.getTracks() ?? []) t.stop();
       computer?.stop();
       audioCtx?.close();
       mixCtx?.close();
-      return { blob, type, ext, ...size, durationMs, markers: [...markers], thumbs, ...(liveStats ? { live: liveStats } : {}), ...(covered ? { covered } : {}) };
+      return { blob, type, ext, ...size, durationMs, markers: [...markers], thumbs, ...(liveStats ? { live: liveStats } : {}), ...(covered ? { covered } : {}),
+        ...(webcamIn ? { webcam: true } : {}), ...(camTrack && !webcamIn ? { webcamSkipped: true } : {}) };
     })();
     return stopping;
   }
@@ -305,6 +340,8 @@ onmessage = e => {
     get ended() { return ended; },
     /** Drops a marker now (seconds into the recording). */
     marker() { markers.push(Math.round((performance.now() - startedAt) / 100) / 10); onUpdate(state()); },
+    /** The webcam to another corner from now. */
+    moveWebcam(corner) { if (webcamIn) live?.moveWebcam(corner); },
     stop,
   };
 }

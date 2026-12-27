@@ -30,6 +30,8 @@ const body = {
   // Capture in 3 seconds (src/Icons.cs Timer): a stopwatch
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2.5h4"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  // Record the webcam (issue #42): a video camera
+  webcam: '<rect x="3" y="7" width="12.5" height="10" rx="2.5"/><path d="M15.5 10.5 21 7.5v9l-5.5-3"/>',
   record: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>',
   scroll: '<rect x="5.5" y="3" width="13" height="18" rx="2.5"/><path d="M12 7.5v8M8.8 12.5 12 15.7l3.2-3.2"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/>',

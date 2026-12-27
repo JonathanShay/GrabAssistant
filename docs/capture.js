@@ -133,8 +133,11 @@ export async function canvasFromBlob(blob) {
  * switch sits in the hint: on, an MP4 with narration; off, a silent GIF. Its choice comes back as the area's `mic`.
  * Beside it, the computer's sound (S, issue #36): on when `shared` (the browser's picker had "Share audio" on), S
  * leaving it out of this recording; `offered` false when Settings doesn't offer it. Its choice comes back as `computer`.
+ * Then the webcam (W, issue #42; Shift+W its shape): `webcam` and `webcamShape` ('circle' or 'rectangle') to start
+ * with, their choices back as `webcam` and `webcamShape`; `camera` false leaves the chip out (the embed has no webcam).
  */
-export function selectArea(picture, { record = false, mic = false, shared = false, offered = true, scroll = false } = {}) {
+export function selectArea(picture, { record = false, mic = false, shared = false, offered = true, scroll = false, webcam = false, webcamShape = 'circle', camera = true } = {}) {
+  if (!camera) webcam = false;
   let computer = shared;
   return new Promise(resolve => {
     const root = document.createElement('div');
@@ -144,27 +147,34 @@ export function selectArea(picture, { record = false, mic = false, shared = fals
       : record
       ? `<canvas></canvas><div class="select-hint"><b>Drag</b> the area to record · <b>Click</b> or <b>Enter</b> records all of it · <b>Esc</b> cancels
          <button type="button" class="mic-chip" title="Microphone (M): on records an MP4 with your narration, off a silent GIF"></button>
-         <button type="button" class="mic-chip sound-chip"></button></div>`
+         <button type="button" class="mic-chip sound-chip"></button>
+         ${camera ? '' : '<!--'}<button type="button" class="mic-chip webcam-chip" title="The webcam (W): on puts you in a corner of the recording, kept apart so the editor can move, resize or hide you. Shift+W: a circle or a rectangle"></button>${camera ? '' : '-->'}</div>`
       : `<canvas></canvas><div class="select-hint"><b>Drag</b> the area to keep · <b>Click</b> or <b>Enter</b> keeps all of it · <b>Esc</b> cancels</div>`;
     document.body.append(root);
-    const chip = root.querySelector('.mic-chip:not(.sound-chip)'), soundChip = root.querySelector('.sound-chip');
+    const chip = root.querySelector('.mic-chip:not(.sound-chip):not(.webcam-chip)'), soundChip = root.querySelector('.sound-chip');
+    const camChip = root.querySelector('.webcam-chip');
     const showMic = () => {
       if (!chip) return;
       chip.classList.toggle('on', mic);
-      chip.innerHTML = computer ? (mic ? '● Mic on <kbd>M</kbd>' : '○ Mic off <kbd>M</kbd>')
+      // (with the computer's sound or the webcam on, the other chips leave out what the recording becomes: an MP4 anyway)
+      chip.innerHTML = computer || webcam ? (mic ? '● Mic on <kbd>M</kbd>' : '○ Mic off <kbd>M</kbd>')
         : mic ? '● Mic on · MP4 with narration <kbd>M</kbd>' : '○ Mic off · silent GIF <kbd>M</kbd>';
+      camChip?.classList.toggle('on', webcam);
+      if (camChip) camChip.innerHTML = webcam ? `● Webcam on: ${webcamShape} <kbd>W</kbd>` : '○ Webcam off <kbd>W</kbd>';
       soundChip.classList.toggle('on', computer);
       soundChip.classList.toggle('unshared', !shared);
       soundChip.innerHTML = !offered ? '○ Computer’s sound off in Settings' : !shared ? '○ Computer’s sound not shared'
-        : computer ? `● Computer’s sound on · MP4${mic ? ' with both' : ''} <kbd>S</kbd>` : '○ Computer’s sound left out <kbd>S</kbd>';
+        : computer ? (webcam ? '● Computer’s sound on <kbd>S</kbd>' : `● Computer’s sound on · MP4${mic ? ' with both' : ''} <kbd>S</kbd>`) : '○ Computer’s sound left out <kbd>S</kbd>';
       soundChip.title = !offered ? 'Settings ▸ Recording ▸ Record the computer’s sound is off, so the browser didn’t offer to share sound'
         : shared ? 'The computer’s sound (S): on records what’s playing, mixed with your narration if the microphone is on. S leaves it out of this recording'
         : 'No sound was shared. To record the computer’s sound, record again and turn on “Share audio” in the browser’s picker. (On a Mac, the browser can share only a tab’s sound.)';
     };
     const flipSound = () => { if (shared) { computer = !computer; showMic(); } };
+    const flipWebcam = shape => { if (shape) webcamShape = webcamShape === 'rectangle' ? 'circle' : 'rectangle'; else webcam = !webcam; showMic(); };
     chip?.addEventListener('click', e => { e.stopPropagation(); mic = !mic; showMic(); });
     soundChip?.addEventListener('click', e => { e.stopPropagation(); flipSound(); });
-    for (const c of [chip, soundChip]) c?.addEventListener('pointerdown', e => e.stopPropagation());
+    camChip?.addEventListener('click', e => { e.stopPropagation(); flipWebcam(e.shiftKey); });
+    for (const c of [chip, soundChip, camChip]) c?.addEventListener('pointerdown', e => e.stopPropagation());
     showMic();
     const canvas = root.querySelector('canvas');
     const ctx = canvas.getContext('2d');
@@ -224,12 +234,13 @@ export function selectArea(picture, { record = false, mic = false, shared = fals
       root.remove();
       resolve(result);
     };
-    const whole = () => ({ x: 0, y: 0, w: picture.width, h: picture.height, mic, computer });
+    const whole = () => ({ x: 0, y: 0, w: picture.width, h: picture.height, mic, computer, webcam, webcamShape });
     const onKey = e => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
       else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(whole()); }
       else if (record && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); mic = !mic; showMic(); }
       else if (record && !scroll && (e.key === 's' || e.key === 'S')) { e.preventDefault(); flipSound(); }
+      else if (record && !scroll && camChip && (e.key === 'w' || e.key === 'W')) { e.preventDefault(); flipWebcam(e.shiftKey); }
     };
 
     canvas.addEventListener('pointerdown', e => {
@@ -247,7 +258,7 @@ export function selectArea(picture, { record = false, mic = false, shared = fals
     canvas.addEventListener('pointerup', () => {
       if (!down) return;
       down = null;
-      const r = rect && { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h), mic, computer };
+      const r = rect && { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h), mic, computer, webcam, webcamShape };
       finish(r && r.w * view.k >= 4 && r.h * view.k >= 4 ? r : whole());
     });
     canvas.addEventListener('contextmenu', e => { e.preventDefault(); finish(null); });   // right-click backs out

@@ -14,7 +14,8 @@ import {
   hideButtonOff, hideOwn, toolWidth, setToolWidth, savedTool, setSavedTool, savedToolColors, setSavedToolColors,
   savedTextStyle, setSavedTextStyle,
 } from './settings.js';
-import { splitButton, openHideKinds, openTextStyle, openLevels, closeFlyout, flyoutOpen } from './flyout.js';
+import { splitButton, openHideKinds, openTextStyle, openLevels, openWebcam, closeFlyout, flyoutOpen } from './flyout.js';
+import { findWebcam, webcamFrames, rebuild as rebuildWebcam, changes as webcamChanges, webcamText, stepScale, cornerName, CORNERS, drawnAt } from './webcamedit.js';
 import { apartPlayers } from './soundtracks.js';
 import { findInRecording, spansSummary, redactMarks } from './sensitivevideo.js';
 import { overlap, FACE } from './sensitive.js';
@@ -153,6 +154,17 @@ export class VideoEditor {
         if (this.player === owner) { this.apart = a; this.#layout(); this.invalidate(); } else a?.dispose();
       });
     }
+    // The webcam kept apart (issue #42: webcamedit.js): where it was, and (once the edit changes it) its two tracks
+    // followed, the picture rebuilt from them. null: not such a recording (or not known yet).
+    this.webcam = null;
+    if (!this.gif && !this.soundOnly) {
+      const owner = this.player;
+      findWebcam(recording.blob).then(w => {
+        if (this.player !== owner || !w) return;
+        this.webcam = { placement: w.placement, frames: null };
+        this.invalidate();
+      });
+    }
     this.base = new OffscreenCanvas(this.player.width, this.player.height);
     this.baseCtx = this.base.getContext('2d');
     this.comp = new OffscreenCanvas(this.player.width, this.player.height);
@@ -171,6 +183,9 @@ export class VideoEditor {
     this.#stopNarrationPlayback();
     this.#stopApart();
     this.apart?.dispose?.();
+    this.webcam?.frames?.dispose();
+    this.webcam = null;
+    this.webcamChip = null;
     this.envFor = null;
     this.summary = null;
     this.apart = null;
@@ -579,6 +594,76 @@ export class VideoEditor {
     });
   }
 
+  // ================================================================== WEBCAM (a recording with the webcam kept apart)
+
+  /** The picture (base, track 1's frame at t) rebuilt as the edit says, where it changes the webcam (webcamedit.js).
+   *  The two kept-apart tracks are read in the background; until their frames are in, track 1 shows as it is. */
+  #webcamPicture(t) {
+    const wc = this.webcam;
+    if (!wc || !webcamChanges(wc.placement, this.edit, t, this.base.width, this.base.height)) return;
+    if (!wc.frames) wc.frames = webcamFrames(this.recording.blob, () => this.invalidate(100));
+    wc.frames.want(t);
+    const f = wc.frames.frames;
+    if (!f?.patch || !f.cam) return;
+    rebuildWebcam(this.baseCtx, this.base.width, this.base.height, wc.placement, this.edit, t, f.patch, f.cam);
+  }
+
+  /** The WEBCAM chip, over the picture's top right corner (lit with the accent when the edit changes the webcam). */
+  #paintWebcamChip(g) {
+    if (!this.webcam || !this.view) { this.webcamChip = null; return; }
+    const { k, x, y } = this.view;
+    g.save();
+    g.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+    const text = webcamText(this.edit), w = g.measureText(text).width + 18, h = 22;
+    const r = { x: x + this.base.width * k - w - 10, y: y + 10, w, h };
+    this.webcamChip = r;
+    g.fillStyle = this.edit.webcamChanged ? this.#css('--accent') : 'rgba(14,16,22,0.8)';
+    g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, r.h / 2); g.fill();
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+    g.restore();
+  }
+
+  #onWebcamChip(e) {
+    const r = this.webcamChip;
+    if (!r) return false;
+    const box = this.canvas.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
+    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  }
+
+  /** The webcam's panel, under the chip: one Undo step for each time it's opened and changed. */
+  showWebcam() {
+    if (!this.webcam || this.saving || this.narrating) return;
+    const r = this.webcamChip, box = this.canvas.getBoundingClientRect();
+    if (!r) return;
+    this.#commitText();
+    this.player.pause();
+    let pushed = false;
+    openWebcam({ getBoundingClientRect: () => new DOMRect(box.left + r.x, box.top + r.y, r.w, r.h), setAttribute() {},
+      contains: el => el === this.canvas && this.overWebcam }, {
+      corners: CORNERS,
+      cornerName,
+      get: () => ({ corner: this.edit.webcamCorner, scale: this.edit.webcamScale, shape: this.edit.webcamShape,
+        hidden: this.edit.webcamHidden.length, changed: this.edit.webcamChanged }),
+      canHide: () => !!this.selection && Math.abs(this.selection.b - this.selection.a) >= 0.05,
+      act: (what, v) => {
+        if (!pushed) { this.pushUndo(); pushed = true; }
+        const e = this.edit;
+        if (what === 'corner') e.webcamCorner = v;
+        else if (what === 'shape') e.webcamShape = v;
+        else if (what === 'smaller') e.setWebcamScale(stepScale(e.webcamScale, -1));
+        else if (what === 'larger') e.setWebcamScale(stepScale(e.webcamScale, 1));
+        else if (what === 'hide' && this.selection) e.hideWebcam(this.selection.a, this.selection.b);
+        else if (what === 'show') e.showWebcam(0, e.duration);
+        else if (what === 'reset') e.webcamAsRecorded();
+        this.#updateChrome();
+        this.invalidate();
+      },
+    });
+  }
+
   #stopNarrationPlayback() {
     if (!this.narrPlay) return;
     try { this.narrPlay.src.stop(); } catch { /* already over */ }
@@ -770,8 +855,9 @@ export class VideoEditor {
     const { k, x, y } = this.view, t = this.time;
     this.baseCtx.clearRect(0, 0, this.base.width, this.base.height);
     try { this.baseCtx.drawImage(this.player.image, 0, 0, this.base.width, this.base.height); } catch { /* not ready yet */ }
+    this.#webcamPicture(t);
     const marks = this.edit.marks.filter(m => !(this.text && m === this.text.vm));
-    compose(this.compCtx, this.base, marks, t);
+    compose(this.compCtx, this.base, marks, t, this.webcam ? drawnAt(this.webcam.placement, this.edit, t, this.base.width, this.base.height) : null);
     if (this.draft) { this.compCtx.save(); this.draft.draw(this.compCtx, this.base); this.compCtx.restore(); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.imageSmoothingQuality = 'high';
@@ -785,6 +871,7 @@ export class VideoEditor {
       g.fillText('Cut: not in the saved copy', x + this.base.width * k / 2, y + this.base.height * k / 2);
       g.textAlign = 'left';
     }
+    this.#paintWebcamChip(g);
     const sel = this.selected;
     if (sel && sel.visibleAt(t) && !this.text && this.drag?.kind !== 'draw') {
       const b = sel.mark.bounds;
@@ -1306,6 +1393,7 @@ export class VideoEditor {
   #stageDown(e) {
     if (!this.player || e.button !== 0) return;
     if (this.soundOnly) { this.#scrubSound(e); this.canvas.setPointerCapture(e.pointerId); this.drag = { kind: 'scrub' }; return; }
+    if (this.#onWebcamChip(e)) { e.preventDefault(); if (flyoutOpen('webcam')) closeFlyout(); else this.showWebcam(); return; }
     const hadText = !!this.text;
     // Playing (or it was when the text box this click finishes was opened): carry on once the mark is made. The
     // text is finished without resuming, so it doesn't play for a moment and pause again.
@@ -1373,7 +1461,9 @@ export class VideoEditor {
     if (!this.drag) {
       const t = this.time, sel = this.selected;
       let cursor = this.tool === Tool.Select ? 'default' : this.tool === Tool.Text ? 'text' : 'crosshair';
-      if (sel && sel.visibleAt(t) && handleAt(sel.mark, p, this.hitTol) >= 0) cursor = 'move';
+      this.overWebcam = this.#onWebcamChip(e);
+      if (this.overWebcam) cursor = 'pointer';
+      else if (sel && sel.visibleAt(t) && handleAt(sel.mark, p, this.hitTol) >= 0) cursor = 'move';
       else if (this.tool === Tool.Select && this.#hitMark(p, t)) cursor = 'move';
       this.canvas.style.cursor = cursor;
       return;

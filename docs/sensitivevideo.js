@@ -20,6 +20,7 @@ import { readLines } from './words.js';
 import { VideoEdit, VideoMark } from './videoedit.js';
 import { RectMark, RectKind, REDACT_COLOR } from './markup.js';
 import { exportVideo, exportGif, decodeGif } from './videoexport.js';
+import { findWebcam, Follower, rebuild, SCREEN_ALONE } from './webcamedit.js';
 
 /** How often a frame is read (seconds). */
 export const INTERVAL = 0.5;
@@ -27,11 +28,16 @@ export const INTERVAL = 0.5;
 /**
  * What's sensitive in a recording: `video` is { blob } (an MP4 or WebM, read with Mediabunny) or { frames } (a GIF's,
  * from decodeGif), with its `duration` (seconds). Kinds in `off` are passed over; `own`: your own patterns, looked for
- * too (settings.js hideOwn()). Returns [{ kind, text, r, start, end }]
+ * too (settings.js hideOwn()). Returns [{ kind, text, r, start, end, underWebcam }]
  * (boxes in the recording's pixels, times in seconds), or null when `cancelled()` says to stop. `onProgress(0..1)`.
+ * A recording with the webcam kept apart (issue #42): the screen alone is read (track 1 with track 2, the part under
+ * the webcam, put back where it was), never the camera, so nothing in the webcam is covered and the screen under it is
+ * looked at too; each span says `underWebcam` (its mark goes under the webcam). As the desktop apps (Jonathan,
+ * 2026-12-26).
  */
 export async function findInRecording(video, off = [], { onProgress, cancelled, own = [] } = {}) {
   const duration = Math.max(0.001, video.duration);
+  let alone = null;   // (the webcam's placement, when the screen alone is read)
   const times = [];
   for (let t = 0; t < duration; t += INTERVAL) times.push(t);
   const samples = [];
@@ -58,29 +64,42 @@ export async function findInRecording(video, off = [], { onProgress, cancelled, 
   } else {
     const M = await import('./vendor/mediabunny/mediabunny.min.js');
     const input = new M.Input({ formats: M.ALL_FORMATS, source: new M.BlobSource(video.blob) });
+    let patch = null;
     try {
-      const track = await input.getPrimaryVideoTrack();
+      const webcam = await findWebcam(video.blob);
+      const vids = webcam ? await input.getVideoTracks() : [];
+      const track = webcam && vids.length === 3 ? vids[0] : await input.getPrimaryVideoTrack();
       if (!track) return [];
+      if (webcam && vids.length === 3) { patch = new Follower(M, vids[1]); alone = webcam.placement; }
       const sink = new M.VideoSampleSink(track);
       let i = 0;
       for await (const sample of sink.samplesAtTimestamps(times.map(t => Math.min(t, duration - 0.05)))) {
         const t = times[i++];
         if (cancelled?.()) { sample?.close(); return null; }
         if (!sample) continue;
-        const c = new OffscreenCanvas(sample.displayWidth, sample.displayHeight);
-        sample.draw(c.getContext('2d'), 0, 0, c.width, c.height);
+        const c = new OffscreenCanvas(sample.displayWidth, sample.displayHeight), g = c.getContext('2d', { willReadFrequently: !!patch });
+        sample.draw(g, 0, 0, c.width, c.height);
+        const at = sample.timestamp;
         sample.close();
+        if (patch) {
+          // (the screen alone: the part under the webcam put back, from the frame of track 2 shown then)
+          const p = await patch.at(at);
+          if (p) rebuild(g, c.width, c.height, alone, SCREEN_ALONE, at, p, null);
+        }
         await take(t, c);
       }
-    } finally { input.dispose?.(); }
+    } finally { patch?.dispose(); input.dispose?.(); }
   }
-  return trackSpans(samples, duration);
+  const spans = trackSpans(samples, duration);
+  if (alone) for (const s of spans) s.underWebcam = true;
+  return spans;
 }
 
-/** Redact marks over each stretch, for as long as it shows; a face's a Blur mark (blocks a ninth of the face across). */
+/** Redact marks over each stretch, for as long as it shows; a face's a Blur mark (blocks a ninth of the face across).
+ *  Found on a kept-apart recording's screen alone (span.underWebcam): under the webcam. */
 export const redactMarks = spans => spans.map(s => new VideoMark(s.kind === FACE
   ? new RectMark(s.r, RectKind.Blur, REDACT_COLOR, faceBlurWidth(s.r, 4))
-  : new RectMark(s.r, RectKind.Redact, REDACT_COLOR, 1), s.start, s.end));
+  : new RectMark(s.r, RectKind.Redact, REDACT_COLOR, 1), s.start, s.end, !!s.underWebcam));
 
 /**
  * On every recording (Settings): a new recording `r` ({ blob, type, durationMs }) read and covered before anything else

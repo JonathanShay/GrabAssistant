@@ -30,16 +30,21 @@ function takeSpan(spans, a, b) {
   return kept;
 }
 
-/** A mark on the recording: a markup.js mark shown from `start` to `end` (source seconds). */
+/**
+ * A mark on the recording: a markup.js mark shown from `start` to `end` (source seconds). `underWebcam`: a recording
+ * with the webcam kept apart (issue #42): drawn on the screen, under the webcam (Hide sensitive text's marks, found on
+ * the screen alone): wherever the webcam is drawn, it's over the mark. As the desktop apps' edit files hold it.
+ */
 export class VideoMark {
-  constructor(mark, start, end) { this.mark = mark; this.start = start; this.end = end; }
-  clone() { return new VideoMark(this.mark.clone(), this.start, this.end); }
+  constructor(mark, start, end, underWebcam = false) { this.mark = mark; this.start = start; this.end = end; this.underWebcam = underWebcam; }
+  clone() { return new VideoMark(this.mark.clone(), this.start, this.end, this.underWebcam); }
   visibleAt(t) { return t >= this.start && t < this.end; }
 }
 
 export class VideoEdit {
   #removed = [];   // [{ start, end }], sorted and never overlapping
   #muted = [];     // the same, for silenced stretches
+  #webcamHidden = [];   // the same, for where the webcam is hidden
 
   constructor(duration) {
     this.duration = duration;
@@ -63,6 +68,15 @@ export class VideoEdit {
      * desktop apps' edit files hold it ("levels": { "mic", "computer" }).
      */
     this.levels = { mic: 1, computer: 1 };
+    /**
+     * A recording with the webcam kept apart (issue #42: webcamlayout.js), as the desktop apps' edit files hold it
+     * ("webcam": { "corner", "shape", "scale", "hidden" }): the corner it's moved to for the whole recording (null:
+     * where it was recorded, moves and all), its shape in the copy (null: as recorded), and how big it is (1: as
+     * recorded; 0.5 to 2). The stretches it's hidden for are `webcamHidden`.
+     */
+    this.webcamCorner = null;
+    this.webcamShape = null;
+    this.webcamScale = 1;
   }
 
   clone() {
@@ -75,6 +89,10 @@ export class VideoEdit {
     c.useNarration = this.useNarration;
     c.noSound = this.noSound;
     c.levels = { ...this.levels };
+    c.#webcamHidden = this.#webcamHidden.map(r => ({ ...r }));
+    c.webcamCorner = this.webcamCorner;
+    c.webcamShape = this.webcamShape;
+    c.webcamScale = this.webcamScale;
     return c;
   }
 
@@ -117,6 +135,37 @@ export class VideoEdit {
 
   /** A level set (its slider), brought inside 0–1. */
   setLevel(which, v) { this.levels = { ...this.levels, [which]: Math.min(1, Math.max(0, Number(v) || 0)) }; }
+
+  // ------------------------------------------------------------------ the webcam (issue #42)
+
+  /** The stretches (source time) the webcam is hidden for, the screen under it showing. */
+  get webcamHidden() { return this.#webcamHidden; }
+
+  /** Whether the webcam differs from how it was recorded (the WEBCAM chip is lit). */
+  get webcamChanged() { return this.webcamCorner != null || this.webcamScale !== 1 || this.webcamShape != null || this.#webcamHidden.length > 0; }
+
+  /** Hides the webcam in [a, b). */
+  hideWebcam(a, b) {
+    if (b < a) [a, b] = [b, a];
+    a = clamp(a, this.duration);
+    b = clamp(b, this.duration);
+    if (b - a < 0.001) return;
+    this.#webcamHidden = addSpan(this.#webcamHidden, a, b);
+  }
+
+  /** Shows the webcam again in [a, b). */
+  showWebcam(a, b) {
+    if (b < a) [a, b] = [b, a];
+    this.#webcamHidden = takeSpan(this.#webcamHidden, a, b);
+  }
+
+  webcamHiddenAt(t) { return this.#webcamHidden.some(r => t >= r.start && t < r.end); }
+
+  /** The size set (the panel's Size), brought inside 0.5–2. */
+  setWebcamScale(v) { const n = Number(v); this.webcamScale = Number.isFinite(n) ? Math.min(2, Math.max(0.5, n)) : 1; }
+
+  /** The webcam as recorded: where, how big, its shape, never hidden. */
+  webcamAsRecorded() { this.webcamCorner = null; this.webcamShape = null; this.webcamScale = 1; this.#webcamHidden = []; }
 
   get removed() { return this.#removed; }
 
@@ -199,5 +248,5 @@ export class VideoEdit {
   }
 
   /** Whether anything has been changed (a fresh edit of a recording has only the markers it was recorded with). */
-  get hasEdits() { return this.#removed.length > 0 || this.marks.length > 0 || this.soundChanged || this.noSound; }
+  get hasEdits() { return this.#removed.length > 0 || this.marks.length > 0 || this.soundChanged || this.noSound || this.webcamChanged; }
 }

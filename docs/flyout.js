@@ -78,9 +78,9 @@ export function closeFlyout() {
 }
 export const flyoutOpen = kind => (kind ? current?.kind === kind : !!current);
 
-/** Shows `el` beside `anchor` (to its right, or `above` it, its arrow pointing at it, kept on screen). `keys(e)` sees
- *  each key first. */
-function show(kind, anchor, el, { keys, onClose, above = false } = {}) {
+/** Shows `el` beside `anchor` (to its right, `above` it or `below` it, its arrow pointing at it, kept on screen).
+ *  `keys(e)` sees each key first. */
+function show(kind, anchor, el, { keys, onClose, above = false, below = false } = {}) {
   closeFlyout();
   el.classList.add('flyout');
   el.setAttribute('role', 'dialog');
@@ -99,12 +99,13 @@ function show(kind, anchor, el, { keys, onClose, above = false } = {}) {
   });
   document.body.append(el);
   el.classList.toggle('above', above);
+  el.classList.toggle('below', below);
   const place = () => {
     const r = anchor.getBoundingClientRect(), h = el.offsetHeight, w = el.offsetWidth;
-    if (above) {
+    if (above || below) {
       const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
       el.style.left = `${left}px`;
-      el.style.top = `${Math.max(8, r.top - h - 12)}px`;
+      el.style.top = above ? `${Math.max(8, r.top - h - 12)}px` : `${Math.min(innerHeight - h - 8, r.bottom + 12)}px`;
       el.style.setProperty('--arrow-x', `${Math.max(14, Math.min(w - 14, r.left + r.width / 2 - left))}px`);
       return;
     }
@@ -276,5 +277,57 @@ export function openLevels(anchor, { levels, narrated, set }) {
     input.addEventListener('input', () => { set(input.closest('.fo-level').dataset.level, Number(input.value) / 100); sync(); });
   el.querySelector('[data-fo="both"]').addEventListener('click', () => { set('both'); sync(); });
   show('levels', anchor, el, { above: true });
+  sync();
+}
+
+// ------------------------------------------------------------------ WEBCAM: a recording with the webcam kept apart
+
+/**
+ * Opens the webcam's panel under `anchor` (the recording editor's WEBCAM chip), as the desktop apps' (issue #42):
+ * Where (where it was recorded, or a corner for the whole recording), Size (Smaller / Larger, 50 to 200%), Shape (as
+ * recorded, circle or rectangle), Hide (in the stretch selected on the timeline) and Show everywhere, As recorded.
+ * `get()` the edit now ({ corner, scale, shape, hidden (how many stretches), changed }); `canHide()` whether a
+ * stretch is selected; `act(what, value)` a change: 'corner' (a corner or null), 'smaller', 'larger', 'shape' (a shape
+ * or null), 'hide', 'show', 'reset'.
+ */
+export function openWebcam(anchor, { get, canHide, act, corners, cornerName }) {
+  if (flyoutOpen('webcam')) { closeFlyout(); return; }
+  const el = document.createElement('div');
+  el.className = 'fo-webcam';
+  el.setAttribute('aria-label', 'Webcam');
+  const seg = (name, items) => `<div class="fo-seg" role="radiogroup" aria-label="${esc(name)}">${items.map(([v, label, tip]) =>
+    `<button type="button" role="radio" data-${name.toLowerCase()}="${esc(v)}" title="${esc(tip)}">${label}</button>`).join('')}</div>`;
+  const ARROWS = { topLeft: '↖', topRight: '↗', bottomLeft: '↙', bottomRight: '↘' };
+  el.innerHTML = `
+    <div class="fo-title">Webcam</div>
+    <div class="fo-label">Where</div>
+    ${seg('Where', [['', 'As recorded', 'Where it was recorded, moves and all'], ...['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
+      .filter(c => corners.includes(c)).map(c => [c, ARROWS[c], `${cornerName(c)}, all through`])])}
+    <div class="fo-label">Size</div>
+    <div class="fo-size"><button type="button" class="fo-plain" data-fo="smaller">Smaller</button><output></output><button type="button" class="fo-plain" data-fo="larger">Larger</button></div>
+    <div class="fo-label">Shape</div>
+    ${seg('Shape', [['', 'As recorded', 'The shape it was recorded in'], ['circle', 'Circle', 'A circle'], ['rectangle', 'Rectangle', 'The camera’s own shape, slightly rounded']])}
+    <div class="fo-label">Hide</div>
+    <div class="fo-size"><button type="button" class="fo-plain" data-fo="hide" title="Hide the webcam in the stretch selected on the timeline, so the screen under it shows">Hide in the selection</button><button type="button" class="fo-plain" data-fo="show">Show everywhere</button></div>
+    <p class="fo-note">The webcam was kept apart from the screen, so it can be moved, resized or hidden. The copy you save has it where you put it.</p>
+    <div class="fo-foot"><button type="button" class="fo-plain" data-fo="reset">As recorded</button></div>`;
+  const sync = () => {
+    const e = get();
+    for (const b of el.querySelectorAll('[data-where]')) { const on = b.dataset.where === (e.corner ?? ''); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
+    for (const b of el.querySelectorAll('[data-shape]')) { const on = b.dataset.shape === (e.shape ?? ''); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
+    el.querySelector('.fo-size output').textContent = `${Math.round(e.scale * 100)}%`;
+    el.querySelector('[data-fo="smaller"]').disabled = e.scale <= 0.5;
+    el.querySelector('[data-fo="larger"]').disabled = e.scale >= 2;
+    const hide = el.querySelector('[data-fo="hide"]');
+    hide.disabled = !canHide();
+    hide.title = hide.disabled ? 'Select a stretch on the timeline first' : 'Hide the webcam in the stretch selected on the timeline, so the screen under it shows';
+    el.querySelector('[data-fo="show"]').disabled = !e.hidden;
+    el.querySelector('[data-fo="reset"]').disabled = !e.changed;
+  };
+  const go = (what, v) => { act(what, v); sync(); };
+  for (const b of el.querySelectorAll('[data-where]')) b.addEventListener('click', () => go('corner', b.dataset.where || null));
+  for (const b of el.querySelectorAll('[data-shape]')) b.addEventListener('click', () => go('shape', b.dataset.shape || null));
+  for (const b of el.querySelectorAll('[data-fo]')) b.addEventListener('click', () => go(b.dataset.fo));
+  show('webcam', anchor, el, { below: true });
   sync();
 }

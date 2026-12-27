@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { canRecord } from './recorder.js';
 import {
   settings, update, onChange, SHORTCUTS, DELETE_CHOICES, SIZE_CHOICES, THEMES, shortcutStatus, chordOf, chordParts, keyName, isModifier,
-  mic, setMic, computerSound, setComputerSound, half, setHalf, waitForStart, setWaitForStart, oneWindow, setOneWindow, rememberTools, setRememberTools, resetToDefaults, applyTheme, isMac,
+  mic, setMic, computerSound, setComputerSound, webcam, setWebcam, webcamShape, setWebcamShape, webcamCamera, setWebcamCamera, half, setHalf, waitForStart, setWaitForStart, oneWindow, setOneWindow, rememberTools, setRememberTools, resetToDefaults, applyTheme, isMac,
   hideOnCapture, setHideOnCapture, hideOnRecording, setHideOnRecording, hideOff, setHideKind, hideOwn, setHideOwn,
 } from './settings.js';
 import { KINDS, ownKind, compileOwn, findSensitive, wordsOf, what } from './sensitive.js';
@@ -37,6 +37,8 @@ const SECTIONS = [
     lede: 'How new captures and recordings open in the editor.' },
   { id: 'recording', icon: 'record', title: 'Recording',
     lede: 'How your screen recordings are made and saved.' },
+  { id: 'webcam', icon: 'webcam', title: 'Webcam',
+    lede: 'You, in a corner of your screen recordings, kept apart so the editor can move, resize or hide you later.' },
   { id: 'hide', icon: 'redact', title: 'Hide sensitive text',
     lede: 'Cover email addresses, card numbers, keys and the like with solid boxes: with the editor’s button (S), or on every capture or recording by itself.' },
   { id: 'appearance', icon: 'theme', title: 'Appearance',
@@ -246,6 +248,21 @@ export class SettingsDialog {
           <button type="button" class="st-switch" role="switch" data-st="half" aria-label="Save edited copies at half size"><i></i></button>
         </div>`;
     }
+    if (id === 'webcam') {
+      return `
+        <div class="st-row">
+          <div class="st-label"><b>Record the webcam</b><span class="st-fine st-webcam-fine"></span></div>
+          <button type="button" class="st-switch" role="switch" data-st="webcam" aria-label="Record the webcam"><i></i></button>
+        </div>
+        <div class="st-row">
+          <div class="st-label"><b>Webcam as a rectangle</b><span class="st-fine st-webcam-rect-fine"></span></div>
+          <button type="button" class="st-switch" role="switch" data-st="webcam-rect" aria-label="Webcam as a rectangle"><i></i></button>
+        </div>
+        <div class="st-row st-cam-row">
+          <div class="st-label"><b>Camera</b><span class="st-fine st-cam-fine"></span></div>
+          <select class="st-cam" data-st="camera" aria-label="Camera"></select>
+        </div>`;
+    }
     if (id === 'hide') {
       // (what each kind looks like, so it's clear what switching it off passes over)
       const examples = { secret: 'AWS, GitHub, Slack and Stripe keys, “Bearer …”, JWTs', card: 'passing the card check digit', iban: 'IBANs, passing their check digits',
@@ -413,6 +430,14 @@ export class SettingsDialog {
     // recording
     on('mic', () => setMic(!mic()));
     on('computer-sound', () => setComputerSound(!computerSound()));
+    on('webcam', () => setWebcam(!webcam()));
+    on('webcam-rect', () => setWebcamShape(webcamShape() === 'rectangle' ? 'circle' : 'rectangle'));
+    d.querySelector('[data-st="camera"]').addEventListener('change', e => {
+      const o = e.target.selectedOptions[0];
+      setWebcamCamera(o?.value || null, o?.dataset.name || '');
+      this.#refreshWebcam();
+    });
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (this.dlg.open) this.#refreshWebcam(); });
     on('half', () => setHalf(!half()));
     on('wait', () => setWaitForStart(!waitForStart()));
     on('one-window', () => setOneWindow(!oneWindow()));
@@ -570,6 +595,7 @@ export class SettingsDialog {
     about.querySelector('.st-peek').innerHTML = '<img class="st-peek-logo" src="grab-assistant-icon.png" alt="" width="24" height="24">';
     this.#refreshShortcuts();
     this.#refreshRecording();
+    this.#refreshWebcam();
     this.#refreshHide();
     if (!this.dlg.querySelector('.st-own-list').children.length) this.#renderOwn();
     this.#refreshTheme();
@@ -705,6 +731,40 @@ export class SettingsDialog {
     const what = m && cs ? 'MP4 with narration and sound' : m ? 'MP4 with narration' : cs ? 'MP4 with the computer’s sound' : 'Silent GIF';
     d.querySelector('[data-sec="recording"] .st-sum').textContent = `${what} · ${h ? 'half' : 'full'} size`;
     d.querySelector('[data-sec="recording"] .st-peek').innerHTML = `<span class="chip ${m ? 'on' : ''}">${icon('mic', 2)}</span>`;
+  }
+
+  /** The Webcam section: its switches, and the cameras the browser lists (their names once a camera has been allowed). */
+  async #refreshWebcam() {
+    const d = this.dlg;
+    const on = webcam(), rect = webcamShape() === 'rectangle', chosen = webcamCamera();
+    const sw = (name, v) => { const b = d.querySelector(`[data-st="${name}"]`); b.setAttribute('aria-checked', String(v)); b.classList.toggle('on', v); };
+    sw('webcam', on);
+    sw('webcam-rect', rect);
+    d.querySelector('.st-webcam-fine').textContent = on
+      ? 'On: screen recordings have you in a corner (an MP4 even without sound). Click or drag it to another corner while recording; the editor can move, resize or hide it later. (W switches it while choosing the area.)'
+      : 'Off: just your screen. (W switches it on while choosing the area.)';
+    d.querySelector('.st-webcam-rect-fine').textContent = rect
+      ? 'On: in the camera’s own shape, with slightly rounded corners. (Shift+W while choosing the area.)'
+      : 'Off: a circle. (Shift+W while choosing the area.)';
+    let cams = [];
+    try { cams = (await navigator.mediaDevices?.enumerateDevices?.() ?? []).filter(x => x.kind === 'videoinput'); } catch { /* none listed */ }
+    const select = d.querySelector('[data-st="camera"]'), fine = d.querySelector('.st-cam-fine');
+    const named = cams.some(c => c.label);
+    const label = (c, i) => c.label || `Camera ${i + 1}`;
+    const there = chosen.id && cams.find(c => c.deviceId === chosen.id);
+    select.innerHTML = cams.length
+      ? [`<option value="" data-name="">The first the browser lists${cams[0] ? ` (${esc(label(cams[0], 0))})` : ''}</option>`,
+        ...cams.map((c, i) => `<option value="${esc(c.deviceId)}" data-name="${esc(c.label)}">${esc(label(c, i))}</option>`),
+        ...(chosen.id && !there ? [`<option value="${esc(chosen.id)}" data-name="${esc(chosen.name || '')}">${esc(chosen.name || 'The camera chosen before')} (not connected)</option>`] : [])].join('')
+      : '<option value="">None listed</option>';
+    select.value = cams.length ? (chosen.id ?? '') : '';
+    select.disabled = !cams.length;
+    fine.textContent = !cams.length ? 'This browser doesn’t list a camera.'
+      : chosen.id && !there ? `${chosen.name || 'The one chosen'} isn’t connected: the first is used.`
+      : !named ? 'Their names show once you’ve allowed a camera (the first recording with the webcam asks).'
+      : 'The one recorded.';
+    d.querySelector('[data-sec="webcam"] .st-sum').textContent = on ? `On · ${rect ? 'rectangle' : 'circle'}${there && chosen.name ? ` · ${chosen.name}` : ''}` : 'Off';
+    d.querySelector('[data-sec="webcam"] .st-peek').innerHTML = `<span class="chip ${on ? 'on' : ''}">${icon('webcam', 2)}</span>`;
   }
 
   #refreshTheme() {

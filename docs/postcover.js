@@ -22,6 +22,7 @@
 //     their pixels; the rest kept as it was.
 
 import { midScaleFor, smallScaleFor, lumasOf, frameStep, cellClasses, CB, STAYED, SCROLLED, BLANK, refine } from './motiontrack.js';
+import { shapeRow } from './webcamlayout.js';
 
 const SOON = 6;      // frames a part not read may wait for its reading
 const AROUND = 2;    // frames either side a box covers too
@@ -496,7 +497,9 @@ export function startCover({ config, W, H, read, stats = {}, frames: expect = 90
     while (running < 2 && encQueue.length && ok) {
       const { st, bx } = encQueue.shift();
       running++;
-      jobs.push(encoder.run(orig.slice(st.a, st.b), bx, { decoderConfig, config, W, colorSpace }, () => { framesDone++; report(); }).then(r => {
+      // (the webcam drawn into each frame, issue #42: the boxes go under it, the camera left as it is)
+      const cams = held.slice(st.a, st.b).map(f => f.webcam ? { shape: f.webcam.shape, x: f.webcam.x, y: f.webcam.y, width: f.webcam.width, height: f.webcam.height } : null);
+      jobs.push(encoder.run(orig.slice(st.a, st.b), bx, { decoderConfig, config, W, colorSpace, cams: cams.some(Boolean) ? cams : null }, () => { framesDone++; report(); }).then(r => {
         running--;
         if (!r.ok) { ok = false; stats.couldnt = r.why; }
         else { for (let k = 0; k < r.chunks.length; k++) held[st.a + k].chunk = r.chunks[k]; stats.restretched = (stats.restretched ?? 0) + 1; }
@@ -547,10 +550,20 @@ export function startCover({ config, W, H, read, stats = {}, frames: expect = 90
         const px = await copyOut(vf);
         if (!px) throw new Error(`frames of this kind (${vf.format}) can't be read`);
         P.copy += performance.now() - t;
+        // the webcam (issue #42): the part of the screen under it put back first, so what's looked at and read is the
+        // screen alone, never the camera, the screen under it too. As the desktop apps (Jonathan, 2026-12-26)
+        const cam = held[i].webcam;
+        let seen = null;
+        if (cam?.patch) {
+          const cs = vf.colorSpace?.toJSON?.() ?? null;
+          putPatch(px, cam.patch, cam, cs);
+          cam.patch = null;
+          seen = new VideoFrame(px.buf, { format: px.fmt, codedWidth: px.fw, codedHeight: px.fh, layout: px.layout, timestamp: vf.timestamp, ...(cs ? { colorSpace: cs } : {}) });
+        }
         const t1 = performance.now();
         const lumas = helpers ? helpers.run(px, W, H, m, qs) : Promise.resolve(lumasOf(px, W, H, m, qs));
         P.luma += performance.now() - t1;
-        inHand.push({ vf: vf.clone(), i, lumas });
+        inHand.push({ vf: seen ?? vf.clone(), i, lumas });
         if (inHand.length >= 3) await take();
       });
       while (inHand.length) await take();
@@ -761,7 +774,9 @@ async function decodeAll(held, decoderConfig, each) {
  * recording's frames and sound need), with its readers (liveworker.js readerPool): coverWorker({ config, W, H, off, own,
  * frames }) → { push(f, { decoderConfig, colorSpace }), finish(onProgress) → Promise<{ boxes, spans, ok, stats }>,
  * close() }. push as startCover's: each encoded frame as it's made; finish replaces the chunks of the frames given
- * that were covered.
+ * that were covered. A recording with the webcam drawn in (issue #42): each frame's `webcam` ({ shape, x, y, width,
+ * height: its box; patch: { data (RGBA), width, height }, the screen under it }); the screen alone is looked at and
+ * read, and the boxes go under the webcam.
  */
 export function coverWorker({ config, W, H, off = [], own = [], frames = 900 }) {
   const src = `import { startCover } from ${JSON.stringify(import.meta.url)};
@@ -773,7 +788,7 @@ const bytesOf = ch => { const b = new ArrayBuffer(ch.byteLength); ch.copyTo(b); 
 onmessage = async e => {
   const m = e.data;
   if (m.type === 'start') { pool = readerPool(m.off, m.own); c = startCover({ config: m.config, W: m.W, H: m.H, read: pool.read, stats, frames: m.frames }); return; }
-  if (m.type === 'push') { const f = { chunk: chunkOf(m.chunk), t: m.t, key: m.key, orig: null }; f.orig = f.chunk; held.push(f); c.push(f, m.given); return; }
+  if (m.type === 'push') { const f = { chunk: chunkOf(m.chunk), t: m.t, key: m.key, orig: null, webcam: m.webcam }; f.orig = f.chunk; held.push(f); c.push(f, m.given); return; }
   if (m.type === 'finish') {
     try {
       const r = await c.finish(p => postMessage({ type: 'progress', value: p }));
@@ -800,8 +815,11 @@ onmessage = async e => {
       if (failed) return;
       pushed.push(f);
       const b = new ArrayBuffer(f.chunk.byteLength); f.chunk.copyTo(b);
-      w.postMessage({ type: 'push', chunk: { type: f.chunk.type, timestamp: f.chunk.timestamp, duration: f.chunk.duration, data: b }, t: f.t, key: f.key,
-        given: pushed.length === 1 ? given : {} }, [b]);
+      // (the webcam, issue #42: where it was drawn and the part of the screen under it, handed over)
+      const cam = f.webcam ?? null;
+      w.postMessage({ type: 'push', chunk: { type: f.chunk.type, timestamp: f.chunk.timestamp, duration: f.chunk.duration, data: b }, t: f.t, key: f.key, webcam: cam,
+        given: pushed.length === 1 ? given : {} }, cam?.patch ? [b, cam.patch.data.buffer] : [b]);
+      if (cam) f.webcam = { ...cam, patch: null };
     },
     async finish(progress) {
       onProgress = progress ?? onProgress;
@@ -884,8 +902,8 @@ onmessage = e => { chain = chain.then(async () => {
  *  chunks replaced. { ok, why }. `keep` (an object, kept between calls): the encoder is kept in it for the next
  *  stretch, which then starts on a keyframe of the same encoder. (A new encoder for each stretch took as long to get
  *  going as to encode a second's 15 frames: 1.0 to 1.6 s a stretch at 4096 × 1846, 0.4 s with the encoder kept,
- *  measured 2026-12-13) */
-export async function encodeAgain(frames, boxes, { decoderConfig, config, W, colorSpace }, onFrame, keep = null) {
+ *  measured 2026-12-13) `cams[i]`: the webcam drawn into frame i (writeBoxes' keep), the boxes going under it. */
+export async function encodeAgain(frames, boxes, { decoderConfig, config, W, colorSpace, cams = null }, onFrame, keep = null) {
   const out = [];
   let err = null;
   let wake = null;
@@ -907,7 +925,7 @@ export async function encodeAgain(frames, boxes, { decoderConfig, config, W, col
     await decodeAll(frames, decoderConfig, async (vf, i) => {
       const px = await copyOut(vf);
       if (!px) throw new Error(`frames of this kind (${vf.format}) can't be covered`);
-      writeBoxes(px, boxes[i], W);
+      writeBoxes(px, boxes[i], W, cams?.[i] ?? null);
       const nf = new VideoFrame(px.buf, { format: px.fmt, codedWidth: px.fw, codedHeight: px.fh, layout: px.layout, timestamp: vf.timestamp, colorSpace: colorSpace ?? vf.colorSpace?.toJSON?.() });
       enc.encode(nf, { keyFrame: i === 0 });
       nf.close();
@@ -935,9 +953,25 @@ export async function copyOut(frame) {
   return { buf, layout, fmt, fw: rect.width, fh: rect.height };
 }
 
-/** Boxes (in a W-wide file's pixels) written into pixels copyOut gave: the Redact marks' dark gray (#16161a). */
-export function writeBoxes({ buf, layout, fmt, fw, fh }, boxes, W) {
+/** Boxes (in a W-wide file's pixels) written into pixels copyOut gave: the Redact marks' dark gray (#16161a). `keep`
+ *  ({ shape, x, y, width, height }, the file's pixels): the webcam drawn into the recording (issue #42), whose pixels
+ *  are left as they are, so the boxes go under it. */
+export function writeBoxes({ buf, layout, fmt, fw, fh }, boxes, W, keep = null) {
   const k = fw / W;
+  // the pixels of frame row y the webcam's shape touches: [x0, x1), or null
+  const kept = y => {
+    if (!keep) return null;
+    const yy = Math.floor(y / k) - keep.y;
+    if (yy < 0 || yy >= keep.height) return null;
+    const r = shapeRow(keep.shape, keep, yy);
+    return r && [Math.floor((keep.x + r[0]) * k), Math.ceil((keep.x + r[1]) * k)];
+  };
+  // fill(from, to) over [x0, x1) of a row less `skip` ([a, b) or null)
+  const span = (x0, x1, skip, fill) => {
+    if (!skip || skip[1] <= x0 || skip[0] >= x1) { fill(x0, x1); return; }
+    if (skip[0] > x0) fill(x0, skip[0]);
+    if (skip[1] < x1) fill(skip[1], x1);
+  };
   for (const b of boxes) {
     // (in this frame's pixels, even for the colour planes)
     const x0 = Math.max(0, Math.floor((b.x * k) / 2) * 2), y0 = Math.max(0, Math.floor((b.y * k) / 2) * 2);
@@ -946,15 +980,59 @@ export function writeBoxes({ buf, layout, fmt, fw, fh }, boxes, W) {
     if (fmt === 'NV12' || fmt === 'I420') {
       // the box's dark gray in video's own terms: Y 34, colour neutral (128)
       const Y = layout[0];
-      for (let y = y0; y < y1; y++) buf.fill(34, Y.offset + y * Y.stride + x0, Y.offset + y * Y.stride + x1);
+      for (let y = y0; y < y1; y++) span(x0, x1, kept(y), (a, z) => buf.fill(34, Y.offset + y * Y.stride + a, Y.offset + y * Y.stride + z));
+      // (a color sample is two rows and two columns: left alone where the webcam touches any of them)
+      const keptUV = y => {
+        const a = kept(2 * y), b2 = kept(2 * y + 1);
+        if (!a && !b2) return null;
+        const lo = Math.min(a?.[0] ?? Infinity, b2?.[0] ?? Infinity), hi = Math.max(a?.[1] ?? -Infinity, b2?.[1] ?? -Infinity);
+        return [Math.floor(lo / 2) * 2, Math.ceil(hi / 2) * 2];
+      };
       if (fmt === 'NV12') {
         const UV = layout[1];
-        for (let y = y0 / 2; y < y1 / 2; y++) buf.fill(128, UV.offset + y * UV.stride + x0, UV.offset + y * UV.stride + x1);
+        for (let y = y0 / 2; y < y1 / 2; y++) span(x0, x1, keptUV(y), (a, z) => buf.fill(128, UV.offset + y * UV.stride + a, UV.offset + y * UV.stride + z));
       } else for (const P of [layout[1], layout[2]])
-        for (let y = y0 / 2; y < y1 / 2; y++) buf.fill(128, P.offset + y * P.stride + x0 / 2, P.offset + y * P.stride + x1 / 2);
+        for (let y = y0 / 2; y < y1 / 2; y++) span(x0, x1, keptUV(y), (a, z) => buf.fill(128, P.offset + y * P.stride + a / 2, P.offset + y * P.stride + z / 2));
     } else {
       const P = layout[0], px = fmt.startsWith('BGR') ? [0x1a, 0x16, 0x16, 255] : [0x16, 0x16, 0x1a, 255];
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) buf.set(px, P.offset + y * P.stride + x * 4);
+      for (let y = y0; y < y1; y++) span(x0, x1, kept(y), (a, z) => { for (let x = a; x < z; x++) buf.set(px, P.offset + y * P.stride + x * 4); });
+    }
+  }
+}
+
+/** The part of the screen under the webcam (`patch`: { data (RGBA), width, height }, issue #42's track 2) put back at
+ *  `at` ({ x, y }, the file's pixels) in pixels copyOut gave, in the frame's own colors (`colorSpace`: its matrix and
+ *  range), so what's read is the screen alone, never the camera. */
+export function putPatch({ buf, layout, fmt, fw, fh }, patch, at, colorSpace) {
+  const { data, width: pw, height: ph } = patch;
+  const x0 = Math.max(0, at.x), y0 = Math.max(0, at.y), x1 = Math.min(fw, at.x + pw), y1 = Math.min(fh, at.y + ph);
+  if (x1 <= x0 || y1 <= y0) return;
+  if (fmt === 'NV12' || fmt === 'I420') {
+    const m = colorSpace?.matrix, [kr, kb] = m === 'smpte170m' || m === 'bt470bg' ? [0.299, 0.114] : m === 'bt2020-ncl' ? [0.2627, 0.0593] : [0.2126, 0.0722];
+    const kg = 1 - kr - kb, full = !!colorSpace?.fullRange;
+    const [ys, yo, cs] = full ? [255, 0, 255] : [219, 16, 224];
+    const Y = layout[0];
+    for (let y = y0; y < y1; y++) {
+      const row = Y.offset + y * Y.stride, src = ((y - at.y) * pw - at.x) * 4;
+      for (let x = x0; x < x1; x++) {
+        const i = src + x * 4;
+        buf[row + x] = Math.round(yo + ys * (kr * data[i] + kg * data[i + 1] + kb * data[i + 2]) / 255);
+      }
+    }
+    // (color: each sample from the top-left pixel of its two by two, inside the patch)
+    const u0 = Math.ceil(x0 / 2), u1 = Math.floor(x1 / 2), v0 = Math.ceil(y0 / 2), v1 = Math.floor(y1 / 2);
+    for (let v = v0; v < v1; v++) for (let u = u0; u < u1; u++) {
+      const i = ((2 * v - at.y) * pw + 2 * u - at.x) * 4, r = data[i] / 255, g = data[i + 1] / 255, bl = data[i + 2] / 255;
+      const l = kr * r + kg * g + kb * bl;
+      const cb = Math.round(128 + cs * (bl - l) / (2 * (1 - kb))), cr = Math.round(128 + cs * (r - l) / (2 * (1 - kr)));
+      if (fmt === 'NV12') { const o = layout[1].offset + v * layout[1].stride + 2 * u; buf[o] = cb; buf[o + 1] = cr; }
+      else { buf[layout[1].offset + v * layout[1].stride + u] = cb; buf[layout[2].offset + v * layout[2].stride + u] = cr; }
+    }
+  } else {
+    const P = layout[0], bgr = fmt.startsWith('BGR');
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = ((y - at.y) * pw + x - at.x) * 4, o = P.offset + y * P.stride + x * 4;
+      buf[o] = data[i + (bgr ? 2 : 0)]; buf[o + 1] = data[i + 1]; buf[o + 2] = data[i + (bgr ? 0 : 2)]; buf[o + 3] = 255;
     }
   }
 }

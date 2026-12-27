@@ -6,6 +6,7 @@ import { GifEncoder } from './gif.js';
 import { RATE } from './narration.js';
 import { yuvReader } from './yuv.js';
 import { isApart, mixGetsTopId } from './soundtracks.js';
+import { findWebcam, Follower, rebuild as rebuildWebcam, changes as webcamChanges, drawnAt } from './webcamedit.js';
 
 const even = v => Math.max(2, Math.floor(v / 2) * 2);
 
@@ -16,14 +17,22 @@ export function outputSize(width, height, half) {
 
 /**
  * Draws `frame` (the recording's picture at source time `t`) with the marks shown then onto `comp`. Blur reads the
- * recording's own picture (`base`), never marks drawn over it, as on the desktop.
+ * recording's own picture (`base`), never marks drawn over it, as on the desktop. `webcam`: where the webcam is drawn
+ * now (webcamedit.js drawnAt, a Path2D), for a recording with it kept apart: marks under the webcam
+ * (VideoMark.underWebcam) are kept out of it, so the webcam is over them.
  */
-export function compose(compCtx, base, marks, t) {
+export function compose(compCtx, base, marks, t, webcam = null) {
   compCtx.drawImage(base, 0, 0);
   for (const vm of marks) {
     if (vm.mark.hidden || !vm.visibleAt(t)) continue;
     vm.mark.dropCache?.();
     compCtx.save();
+    if (webcam && vm.underWebcam) {
+      const outside = new Path2D();
+      outside.rect(-4096, -4096, base.width + 8192, base.height + 8192);
+      outside.addPath(webcam);
+      compCtx.clip(outside, 'evenodd');
+    }
     vm.mark.draw(compCtx, base);
     compCtx.restore();
   }
@@ -245,13 +254,20 @@ async function soundPlan(M, tracks, edit) {
  * (soundPlan, a window at a time); otherwise the recording's own is copied. `noSound` (Remove sound) leaves the copy
  * with no sound track at all. `keepTracks`: every sound track kept as it is, flags and all (a copy made only to cover
  * sensitive text: a recording with the two sounds kept apart stays so), else one.
+ * A recording with the webcam kept apart (issue #42) whose edit changes the webcam: each frame rebuilt from its three
+ * video tracks (webcamedit.js), the webcam where the edit puts it; the copy has one video track, as the desktop apps'.
  */
 export async function exportVideo(blob, edit, { half = false, onProgress = () => {}, noSound = false, keepTracks = false } = {}) {
   const M = await import('./vendor/mediabunny/mediabunny.min.js');
   const input = new M.Input({ formats: M.ALL_FORMATS, source: new M.BlobSource(blob) });
+  let followers = null;
   try {
-    const videoTrack = await input.getPrimaryVideoTrack();
+    // (a kept-apart webcam's recording: track 1 is the picture, tracks 2 and 3 what it's rebuilt from)
+    const webcam = edit.webcamChanged || edit.marks.some(m => m.underWebcam) ? await findWebcam(blob) : null;
+    const vids = webcam ? await input.getVideoTracks() : [];
+    const videoTrack = webcam && vids.length === 3 ? vids[0] : await input.getPrimaryVideoTrack();
     if (!videoTrack) throw new Error('the recording has no picture');
+    followers = webcam && vids.length === 3 ? { patch: new Follower(M, vids[1]), cam: new Follower(M, vids[2]) } : null;
     const allSound = await input.getAudioTracks();
     // (a kept-apart recording's own sound is its first track, the mix: its IDs are swapped, so not the "primary")
     const audioTrack = isApart(allSound) ? allSound[0] : await input.getPrimaryAudioTrack();
@@ -304,7 +320,11 @@ export async function exportVideo(blob, edit, { half = false, onProgress = () =>
           s.close();
           const outT = k.out + (t - k.start);
           if (outT <= lastVideo) continue;
-          compose(compCtx, base, edit.marks, t);
+          if (followers && webcamChanges(webcam.placement, edit, t, W, H)) {
+            const patch = await followers.patch.at(t), cam = await followers.cam.at(t);
+            if (patch && cam) rebuildWebcam(baseCtx, W, H, webcam.placement, edit, t, patch, cam);
+          }
+          compose(compCtx, base, edit.marks, t, webcam ? drawnAt(webcam.placement, edit, t, W, H) : null);
           outCtx.drawImage(comp, 0, 0, size.width, size.height);
           await video.add(outT, duration);
           lastVideo = outT;
@@ -335,6 +355,7 @@ export async function exportVideo(blob, edit, { half = false, onProgress = () =>
     if (apart) mixGetsTopId(bytes);   // (the mix gets the highest track ID: Windows' players play that one)
     return new Blob([bytes], { type: 'video/mp4' });
   } finally {
+    followers?.patch.dispose(); followers?.cam.dispose();
     input.dispose?.();
   }
 }
