@@ -33,6 +33,7 @@ export const SHORTCUTS = [
   { id: 'scroll', name: 'Capture scrolling area', ready: 'Ready – captures all of an area as you scroll it', def: { ctrl: true, alt: true, shift: true, code: 'KeyC' } },
   { id: 'record', name: 'Record screen', ready: 'Ready – records a GIF, or an MP4 with narration', def: { ctrl: true, alt: true, code: 'KeyR' } },
   { id: 'sound', name: 'Record sound', ready: 'Ready – records the microphone alone, as an M4A', def: { ctrl: true, alt: true, shift: true, code: 'KeyR' } },
+  { id: 'webcam', name: 'Record webcam', ready: 'Ready – records the camera alone, with the microphone, as an MP4', def: { ctrl: true, alt: true, shift: true, code: 'KeyW' } },
   { id: 'marker', name: 'Marker while recording', ready: 'Ready – tags the moment while a recording runs', def: { ctrl: true, alt: true, code: 'KeyM' } },
   { id: 'history', name: 'Open History', ready: 'Ready – opens History', def: { ctrl: true, alt: true, code: 'KeyH' } },
 ];

@@ -44,7 +44,8 @@ export class VideoMark {
 export class VideoEdit {
   #removed = [];   // [{ start, end }], sorted and never overlapping
   #muted = [];     // the same, for silenced stretches
-  #webcamHidden = [];   // the same, for where the webcam is hidden
+  #webcamHidden = [];   // the same, for where the small picture is hidden (the webcam, or the screen while swapped)
+  #webcamSwapped = [];  // the same, for where the two are swapped: the camera the whole picture (2026-12-27)
 
   constructor(duration) {
     this.duration = duration;
@@ -90,6 +91,7 @@ export class VideoEdit {
     c.noSound = this.noSound;
     c.levels = { ...this.levels };
     c.#webcamHidden = this.#webcamHidden.map(r => ({ ...r }));
+    c.#webcamSwapped = this.#webcamSwapped.map(r => ({ ...r }));
     c.webcamCorner = this.webcamCorner;
     c.webcamShape = this.webcamShape;
     c.webcamScale = this.webcamScale;
@@ -138,11 +140,33 @@ export class VideoEdit {
 
   // ------------------------------------------------------------------ the webcam (issue #42)
 
-  /** The stretches (source time) the webcam is hidden for, the screen under it showing. */
+  /** The stretches (source time) the small picture is hidden for: the webcam (the screen under it showing), or while
+   *  swapped the screen (the camera alone). */
   get webcamHidden() { return this.#webcamHidden; }
 
   /** Whether the webcam differs from how it was recorded (the WEBCAM chip is lit). */
-  get webcamChanged() { return this.webcamCorner != null || this.webcamScale !== 1 || this.webcamShape != null || this.#webcamHidden.length > 0; }
+  get webcamChanged() { return this.webcamCorner != null || this.webcamScale !== 1 || this.webcamShape != null || this.#webcamHidden.length > 0 || this.#webcamSwapped.length > 0; }
+
+  /** The stretches (source time) the two pictures are swapped for: the camera the whole picture, the screen small in the
+   *  webcam's corner (as the desktop apps' .grab "swapped", 2026-12-27). */
+  get webcamSwapped() { return this.#webcamSwapped; }
+
+  /** Swaps the two pictures in [a, b). */
+  swapWebcam(a, b) {
+    if (b < a) [a, b] = [b, a];
+    a = clamp(a, this.duration);
+    b = clamp(b, this.duration);
+    if (b - a < 0.001) return;
+    this.#webcamSwapped = addSpan(this.#webcamSwapped, a, b);
+  }
+
+  /** Puts the two pictures back as recorded in [a, b). */
+  unswapWebcam(a, b) {
+    if (b < a) [a, b] = [b, a];
+    this.#webcamSwapped = takeSpan(this.#webcamSwapped, a, b);
+  }
+
+  webcamSwappedAt(t) { return this.#webcamSwapped.some(r => t >= r.start && t < r.end); }
 
   /** Hides the webcam in [a, b). */
   hideWebcam(a, b) {
@@ -165,7 +189,7 @@ export class VideoEdit {
   setWebcamScale(v) { const n = Number(v); this.webcamScale = Number.isFinite(n) ? Math.min(2, Math.max(0.5, n)) : 1; }
 
   /** The webcam as recorded: where, how big, its shape, never hidden. */
-  webcamAsRecorded() { this.webcamCorner = null; this.webcamShape = null; this.webcamScale = 1; this.#webcamHidden = []; }
+  webcamAsRecorded() { this.webcamCorner = null; this.webcamShape = null; this.webcamScale = 1; this.#webcamHidden = []; this.#webcamSwapped = []; }
 
   get removed() { return this.#removed; }
 

@@ -285,10 +285,11 @@ export function openLevels(anchor, { levels, narrated, set }) {
 /**
  * Opens the webcam's panel under `anchor` (the recording editor's WEBCAM chip), as the desktop apps' (issue #42):
  * Where (where it was recorded, or a corner for the whole recording), Size (Smaller / Larger, 50 to 200%), Shape (as
- * recorded, circle or rectangle), Hide (in the stretch selected on the timeline) and Show everywhere, As recorded.
- * `get()` the edit now ({ corner, scale, shape, hidden (how many stretches), changed }); `canHide()` whether a
- * stretch is selected; `act(what, value)` a change: 'corner' (a corner or null), 'smaller', 'larger', 'shape' (a shape
- * or null), 'hide', 'show', 'reset'.
+ * recorded, circle or rectangle), Swap (the camera the whole picture, the screen small: 2026-12-27) and Hide (the small
+ * picture, whichever it is), each in the stretch selected on the timeline or, with none, everywhere; As recorded.
+ * `get()` the edit now ({ corner, scale, shape, hidden, swapped (how many stretches), changed, canSwap, canUnswap,
+ * canHide, canShow }); `canHide()` whether a stretch is selected; `act(what, value)` a change: 'corner' (a corner or
+ * null), 'smaller', 'larger', 'shape' (a shape or null), 'swap', 'unswap', 'hide', 'show', 'reset'.
  */
 export function openWebcam(anchor, { get, canHide, act, corners, cornerName }) {
   if (flyoutOpen('webcam')) { closeFlyout(); return; }
@@ -307,9 +308,11 @@ export function openWebcam(anchor, { get, canHide, act, corners, cornerName }) {
     <div class="fo-size"><button type="button" class="fo-plain" data-fo="smaller">Smaller</button><output></output><button type="button" class="fo-plain" data-fo="larger">Larger</button></div>
     <div class="fo-label">Shape</div>
     ${seg('Shape', [['', 'As recorded', 'The shape it was recorded in'], ['circle', 'Circle', 'A circle'], ['rectangle', 'Rectangle', 'The camera’s own shape, slightly rounded']])}
+    <div class="fo-label">Swap</div>
+    <div class="fo-size"><button type="button" class="fo-plain" data-fo="swap" title="The camera the whole picture, the screen small in the corner">Swap everywhere</button><button type="button" class="fo-plain" data-fo="unswap">Swap back everywhere</button></div>
     <div class="fo-label">Hide</div>
-    <div class="fo-size"><button type="button" class="fo-plain" data-fo="hide" title="Hide the webcam in the stretch selected on the timeline, so the screen under it shows">Hide in the selection</button><button type="button" class="fo-plain" data-fo="show">Show everywhere</button></div>
-    <p class="fo-note">The webcam was kept apart from the screen, so it can be moved, resized or hidden. The copy you save has it where you put it.</p>
+    <div class="fo-size"><button type="button" class="fo-plain" data-fo="hide" title="Hide the small picture: the webcam, or the screen while swapped">Hide everywhere</button><button type="button" class="fo-plain" data-fo="show">Show everywhere</button></div>
+    <p class="fo-note">The webcam was kept apart from the screen, so it can be moved, resized, swapped or hidden. Select a stretch on the timeline to swap or hide only there. The copy you save has it where you put it.</p>
     <div class="fo-foot"><button type="button" class="fo-plain" data-fo="reset">As recorded</button></div>`;
   const sync = () => {
     const e = get();
@@ -318,10 +321,13 @@ export function openWebcam(anchor, { get, canHide, act, corners, cornerName }) {
     el.querySelector('.fo-size output').textContent = `${Math.round(e.scale * 100)}%`;
     el.querySelector('[data-fo="smaller"]').disabled = e.scale <= 0.5;
     el.querySelector('[data-fo="larger"]').disabled = e.scale >= 2;
-    const hide = el.querySelector('[data-fo="hide"]');
-    hide.disabled = !canHide();
-    hide.title = hide.disabled ? 'Select a stretch on the timeline first' : 'Hide the webcam in the stretch selected on the timeline, so the screen under it shows';
-    el.querySelector('[data-fo="show"]').disabled = !e.hidden;
+    // (in the selection, or everywhere with none: the buttons say which)
+    const where = canHide() ? 'in the selection' : 'everywhere';
+    const label = (fo, words, can) => { const b = el.querySelector(`[data-fo="${fo}"]`); b.textContent = `${words} ${where}`; b.disabled = !can; };
+    label('swap', 'Swap', e.canSwap ?? true);
+    label('unswap', 'Swap back', e.canUnswap ?? !!e.swapped);
+    label('hide', 'Hide', e.canHide ?? true);
+    label('show', 'Show', e.canShow ?? !!e.hidden);
     el.querySelector('[data-fo="reset"]').disabled = !e.changed;
   };
   const go = (what, v) => { act(what, v); sync(); };

@@ -98,7 +98,11 @@ export async function startLiveWorker({ track, micTrack, computerTrack = null, c
   const transfer = [video, ...(sound ? [sound.port] : []), ...(camVideo ? [camVideo] : [])];
   worker.postMessage({ type: 'start', video, sound: sound && { port: sound.port, sampleRate: sound.sampleRate, zeroMs: sound.zeroMs, layout: sound.layout },
     crop, fps, config, cover: cover && { off: cover.off ?? [] }, thumbH,
-    webcam: camVideo && { video: camVideo, shape: webcam.shape, corner: webcam.corner, aspect: camSet.width > 0 && camSet.height > 0 ? camSet.width / camSet.height : 16 / 9 } }, transfer);
+    // (track 3 as tall as the webcam's circle, not the camera's own size as the desktop apps record it since 2026-12-27:
+    // at the camera's size (1280x720 on a 1280x800 area, Chrome's software encoder) the recording came out 7 frames and
+    // one track (measured 2026-12-27, Windows agent). `cameraHeight` is there for when that's solved: camTrackSize.)
+    webcam: camVideo && { video: camVideo, shape: webcam.shape, corner: webcam.corner, aspect: camSet.width > 0 && camSet.height > 0 ? camSet.width / camSet.height : 16 / 9,
+      cameraHeight: 0 } }, transfer);
   await ready;
   return {
     stop(onProgress = () => {}) { progress = onProgress; worker.postMessage({ type: 'stop' }); return done; },

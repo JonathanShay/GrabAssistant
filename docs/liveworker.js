@@ -104,11 +104,13 @@ export function run() {
  * The webcam (issue #42; webcamlayout.js has the numbers, the same as the desktop apps'): the camera's frames read as
  * they come (the latest kept), and for each screen frame, three pictures: the frame (the area at the file's size W×H)
  * with the webcam drawn in, in its shape, 2 px inside its box (track 1); the part of the frame under the box before
- * it's drawn (track 2); the camera's whole picture, as tall as the side, mirrored (track 3). The box sits in `corner`
+ * it's drawn (track 2); the camera's whole picture (camTrackSize), mirrored (track 3). The box sits in `corner`
  * until `move(corner)`; where it was is kept in `placement` (moov ▸ udta ▸ gawc at Stop).
  */
-function webcamDrawer({ video, shape, corner, aspect, W, H }) {
-  const side = WL.side(W, H), camSize = WL.camSize(side, aspect);
+function webcamDrawer({ video, shape, corner, aspect, cameraHeight = 0, W, H }) {
+  // (the third track: camTrackSize, the camera's own size up to 1080 tall, given `cameraHeight`; livefile.js passes 0 for
+  // now, so it's as tall as the circle's side, as before: see there)
+  const side = WL.side(W, H), camSize = WL.camTrackSize(side, aspect, cameraHeight);
   const boxSize = WL.box(shape, side, WL.keptAspect(side, aspect), 1, W, H);
   const placement = new WL.Placement();
   placement.side = side; placement.shape = shape; placement.box = boxSize; placement.cam = camSize; placement.mirrored = true;
@@ -321,7 +323,8 @@ async function startLiveFile({ config, fps, sound, coverer, webcam = null, onPro
   const extras = [];
   if (webcam) {
     for (const size of [webcam.boxSize, webcam.camSize]) {
-      const bitrate = Math.round(Math.max(2e5, size.width * size.height * fps * 0.1) * 0.6);
+      // (never more than 60% of what the recording itself gets: the camera's track may now be bigger than the area)
+      const bitrate = Math.round(Math.min(Math.max(2e5, size.width * size.height * fps * 0.1) * 0.6, config.bitrate * 0.6));
       let cfg = null;
       for (const hardwareAcceleration of ['no-preference', 'prefer-software']) {
         const c = { codec: config.codec, width: size.width, height: size.height, bitrate, framerate: fps, hardwareAcceleration, latencyMode: 'realtime', avc: { format: 'avc' } };

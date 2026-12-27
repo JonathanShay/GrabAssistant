@@ -540,14 +540,28 @@ export class History {
       this.#setFocus(card.dataset.key);
       this.#cardMenu(this.#entry(card.dataset.key), e.clientX, e.clientY);
     });
-    // Dragged out: the file itself (Chrome and Edge drop it into a folder or an app as a file).
+    // Dragged out: the file itself (Chrome and Edge drop it into a folder or an app as a file); a recording with the
+    // webcam kept apart, a copy with the composed picture alone (#shareable). A drag's file must be ready as it starts,
+    // so a recording is got ready as the pointer goes down on it.
+    list.addEventListener('pointerdown', e => {
+      const card = e.button === 0 && e.target.closest('.hi-card');
+      const entry = card && this.#entry(card.dataset.key);
+      if (entry) this.#prepareShare(entry);
+    });
     list.addEventListener('dragstart', e => {
       const card = e.target.closest('.hi-card');
       const entry = card && this.#entry(card.dataset.key);
       if (!entry?.file) { e.preventDefault(); return; }
-      const url = URL.createObjectURL(entry.file);
+      const file = this.#shareFile(entry);
+      if (!file) {
+        e.preventDefault();
+        this.#prepareShare(entry);
+        this.#toast('Getting it ready – drag it out again in a moment');
+        return;
+      }
+      const url = URL.createObjectURL(file);
       e.dataTransfer.effectAllowed = 'copy';
-      e.dataTransfer.setData('DownloadURL', `${entry.file.type || 'application/octet-stream'}:${entry.name}:${url}`);
+      e.dataTransfer.setData('DownloadURL', `${file.type || 'application/octet-stream'}:${entry.name}:${url}`);
       e.dataTransfer.setData('text/uri-list', url);
       const img = card.querySelector('img');
       if (img && !img.hidden) e.dataTransfer.setDragImage(img, img.width / 2, img.height / 2);
@@ -730,6 +744,46 @@ export class History {
     } catch (err) {
       this.toast(`Couldn’t open it: ${err?.message || err}`, true);
     }
+  }
+
+  /** What a drag hands on for each entry, by key: { file } once ready, { pending } while being made. */
+  #shareable = new Map();
+
+  /** The file to hand on for `entry`, or null while it isn't ready yet: a picture or a sound as it is; a recording as it
+   *  is, or with the webcam kept apart (issue #42) a copy with the composed picture alone (made by #prepareShare). Its
+   *  other video tracks are for Grab Assistant, and a player may show one of them instead of the recording (Windows'
+   *  players play the track with the most data, whatever the file marks: wiki/webcam.md). */
+  #shareFile(entry) {
+    if (!(entry.kind === 'recording' && /\.mp4$/i.test(entry.name))) return entry.file;
+    const s = this.#shareable.get(entry.key);
+    return s?.file && s.of === entry.file ? s.file : null;
+  }
+
+  /** Gets a recording ready to drag out (#shareFile): checked for the webcam, and if kept apart, its one-track copy made. */
+  #prepareShare(entry) {
+    if (!entry?.file || !(entry.kind === 'recording' && /\.mp4$/i.test(entry.name))) return;
+    const now = this.#shareable.get(entry.key);
+    if (now && now.of === entry.file && (now.file || now.pending)) return;
+    const of = entry.file;
+    this.#shareable.set(entry.key, { of, pending: true });
+    (async () => {
+      try {
+        const { findWebcam } = await import('./webcamedit.js');
+        if (!(await findWebcam(of))) { this.#shareable.set(entry.key, { of, file: of }); return; }
+        this.#toast('Making a copy with the webcam in its picture to drag out…');
+        const M = await import('./vendor/mediabunny/mediabunny.min.js');
+        const input = new M.Input({ formats: M.ALL_FORMATS, source: new M.BlobSource(of) });
+        const duration = await input.computeDuration();
+        input.dispose?.();
+        const [{ VideoEdit }, { exportVideo }] = await Promise.all([import('./videoedit.js'), import('./videoexport.js')]);
+        const blob = await exportVideo(of, new VideoEdit(duration));
+        this.#shareable.set(entry.key, { of, file: new File([blob], entry.name, { type: 'video/mp4' }) });
+        this.#toast('Ready – drag it out');
+      } catch (err) {
+        this.#shareable.delete(entry.key);
+        this.#toast(`Couldn’t get it ready to drag: ${err?.message || err}`);
+      }
+    })();
   }
 
   /** One picture goes on the clipboard (as a PNG, which every app takes). A page can't put files there. */

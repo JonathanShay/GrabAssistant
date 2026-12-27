@@ -68,7 +68,7 @@ export async function openCamera(id = null) {
  * recording and into the part of the screen under it (liveworker.js, postcover.js), as the desktop apps. The result
  * says webcam: true when it's in. `moveWebcam(corner)` moves it while recording.
  */
-export function startRecording({ stream, area, mic = null, computer = null, cover = null, webcam = null, onUpdate = () => {}, onEnd = () => {} }) {
+export function startRecording({ stream, area, mic = null, computer = null, cover = null, webcam = null, alone = false, onUpdate = () => {}, onEnd = () => {} }) {
   const source = stream.getVideoTracks()[0];
   const camTrack = webcam?.stream?.getVideoTracks()[0] ?? null;
   const camera = camTrack ? { track: camTrack, shape: webcam.shape === 'rectangle' ? 'rectangle' : 'circle', corner: webcam.corner ?? 'bottomRight' } : null;
@@ -83,7 +83,9 @@ export function startRecording({ stream, area, mic = null, computer = null, cove
     mixCtx.createMediaStreamSource(new MediaStream([computer])).connect(out);
     soundTrack = out.stream.getAudioTracks()[0];
   }
-  const narrated = !!soundTrack || !!camTrack;   // (an MP4: with sound, or the webcam, even where it's left out)
+  // (an MP4: with sound, or the webcam, even where it's left out; Record webcam (`alone`: the camera's own pictures as
+  // the stream) always, as the desktop apps')
+  const narrated = !!soundTrack || !!camTrack || alone;
   // H.264 (and cropping a 4:2:0 frame) wants even sizes and offsets.
   const even = v => Math.max(2, Math.floor(v / 2) * 2);
   const crop = { x: Math.floor(area.x / 2) * 2, y: Math.floor(area.y / 2) * 2, width: even(area.w), height: even(area.h) };
@@ -331,7 +333,7 @@ onmessage = e => {
       audioCtx?.close();
       mixCtx?.close();
       return { blob, type, ext, ...size, durationMs, markers: [...markers], thumbs, ...(liveStats ? { live: liveStats } : {}), ...(covered ? { covered } : {}),
-        ...(webcamIn ? { webcam: true } : {}), ...(camTrack && !webcamIn ? { webcamSkipped: true } : {}) };
+        ...(webcamIn ? { webcam: true } : {}), ...(camTrack && !webcamIn ? { webcamSkipped: true } : {}), ...(alone ? { cameraAlone: true } : {}) };
     })();
     return stopping;
   }

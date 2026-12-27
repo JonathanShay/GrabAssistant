@@ -234,6 +234,9 @@ html.unbranded .start .lede { font-size: 20px; color: var(--text); font-weight: 
 /* The webcam (issue #42): where it goes in the area, live, to click or drag to another corner. */
 .rec-webcam { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0 0 14px; }
 .rec-webcam[hidden] { display: none; }
+/* Record webcam: the camera, mirrored as the recording is */
+.rec-camera { display: block; width: 100%; max-width: 640px; margin: 0 auto 14px; border-radius: 12px; transform: scaleX(-1); background: #111; }
+.rec-camera[hidden] { display: none; }
 .rw-area { position: relative; border-radius: calc(8px * var(--r)); background: var(--surface-hi); border: 1px dashed var(--border); cursor: pointer; touch-action: none; }
 .rw-area:focus-visible { outline: 2px solid var(--accent, #4c8dff); outline-offset: 2px; }
 .rw-area video { position: absolute; object-fit: cover; transform: scaleX(-1); background: #111; pointer-events: none; transition: left .18s, top .18s; }

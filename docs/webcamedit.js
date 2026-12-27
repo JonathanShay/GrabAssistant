@@ -7,7 +7,8 @@
 // with Mediabunny (followers: each keeps to the time asked for, reading on from where it is, or starting again from
 // the nearest key frame after a jump).
 
-import { Placement, videoTracks, keptApart, plan, inShape, draw, CORNERS, INSET, radius } from './webcamlayout.js';
+import { Placement, videoTracks, keptApart, plan, inShape, draw, CORNERS, INSET, radius, screenBox } from './webcamlayout.js';
+export { screenBox };
 
 /** The panel's sizes (Smaller / Larger), as the desktop apps'. */
 export const SCALES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -24,6 +25,7 @@ export function webcamText(edit) {
   if (edit.webcamScale !== 1) parts.push(`${Math.round(edit.webcamScale * 100)}%`);
   if (edit.webcamShape) parts.push(edit.webcamShape.toUpperCase());
   if (edit.webcamHidden.length) parts.push(`HIDDEN ${edit.webcamHidden.length}×`);
+  if (edit.webcamSwapped?.length) parts.push(`SWAPPED ${edit.webcamSwapped.length}×`);
   return parts.join(' · ');
 }
 
@@ -82,6 +84,8 @@ export function shapePath(shape, box) {
 /** Where the webcam is drawn at source time `t` as the edit says (shapePath), or null while it's hidden: what marks
  *  under the webcam (VideoMark.underWebcam) are kept out of. */
 export function drawnAt(placement, edit, t, w, h) {
+  // (swapped, the webcam isn't over the screen: the screen is the small picture)
+  if (edit?.webcamSwappedAt?.(t)) return null;
   const p = plan(placement, edit, t, w, h);
   return p.hidden ? null : shapePath(p.shape, p.box);
 }
@@ -92,6 +96,7 @@ export const SCREEN_ALONE = { webcamChanged: true, webcamCorner: null, webcamSha
 /** Whether the plan at `t` differs from the recording as it is (track 1 then needs no rebuilding). */
 export function changes(placement, edit, t, w, h) {
   if (!edit?.webcamChanged) return false;
+  if (edit.webcamSwappedAt?.(t)) return true;
   const p = plan(placement, edit, t, w, h), at = placement.at(t);
   return p.hidden || p.shape !== placement.shape || p.box.x !== at.x || p.box.y !== at.y ||
     p.box.width !== placement.box.width || p.box.height !== placement.box.height;
@@ -132,13 +137,48 @@ export function rebuild(ctx, w, h, placement, edit, t, patch, cam) {
     ctx.putImageData(img, r.x0, r.y0);
   }
   const p = plan(placement, edit, t, w, h);
-  const q = !p.hidden && cam && region(p.box);
+  // (swapped: the screen alone here; swapInto draws the camera over it once the marks are on the screen)
+  const q = !p.hidden && !edit.webcamSwappedAt?.(t) && cam && region(p.box);
   if (q) {
     const img = ctx.getImageData(q.x0, q.y0, q.rw, q.rh);
     draw(cam, p.shape, { x: p.box.x - q.x0, y: p.box.y - q.y0, width: p.box.width, height: p.box.height }, img.data, q.rw, q.rh);
     ctx.putImageData(img, q.x0, q.y0);
   }
   return true;
+}
+
+/** Whether the frame at `t` is swapped: the camera the whole picture (then swapInto, after the marks). */
+export const swappedAt = (edit, t) => !!edit?.webcamSwappedAt?.(t);
+
+/**
+ * A swapped frame (2026-12-27; as Windows' WebcamLayout.ComposeSwapped and the Mac's WebcamCompose.drawSwapped): `ctx`
+ * holds the screen alone with its marks (w×h, the recording's own size or in proportion); the camera (track 3's
+ * picture `cam`) is drawn over the whole of it, filling it from the middle, then the screen small in the corner nearest
+ * the webcam's, its corners rounded, unless the small picture is hidden then. Marks belong to the screen, so they go
+ * small with it. `sw` and `sh` are the recording's own size (where the plan is worked out).
+ */
+export function swapInto(ctx, w, h, placement, edit, t, cam, sw = w, sh = h) {
+  const screen = new OffscreenCanvas(w, h);
+  screen.getContext('2d').drawImage(ctx.canvas, 0, 0);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (cam) {
+    const pic = new OffscreenCanvas(cam.width, cam.height);
+    pic.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(cam.px.buffer, cam.px.byteOffset, cam.px.length), cam.width, cam.height), 0, 0);
+    const k = Math.max(w / cam.width, h / cam.height), cw = cam.width * k, ch = cam.height * k;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(pic, (w - cw) / 2, (h - ch) / 2, cw, ch);
+  } else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); }
+  if (!edit.webcamHiddenAt(t)) {
+    const b = screenBox(placement, edit, t, sw, sh), s = w / Math.max(1, sw);
+    const r = { x: b.x * s, y: b.y * s, width: b.width * s, height: b.height * s };
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.width, r.height, radius(b) * s);
+    ctx.clip();
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(screen, r.x, r.y, r.width, r.height);
+  }
+  ctx.restore();
 }
 
 /**

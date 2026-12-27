@@ -6,7 +6,7 @@ import { GifEncoder } from './gif.js';
 import { RATE } from './narration.js';
 import { yuvReader } from './yuv.js';
 import { isApart, mixGetsTopId } from './soundtracks.js';
-import { findWebcam, Follower, rebuild as rebuildWebcam, changes as webcamChanges, drawnAt } from './webcamedit.js';
+import { findWebcam, Follower, rebuild as rebuildWebcam, changes as webcamChanges, drawnAt, swapInto, swappedAt } from './webcamedit.js';
 
 const even = v => Math.max(2, Math.floor(v / 2) * 2);
 
@@ -263,9 +263,11 @@ export async function exportVideo(blob, edit, { half = false, onProgress = () =>
   let followers = null;
   try {
     // (a kept-apart webcam's recording: track 1 is the picture, tracks 2 and 3 what it's rebuilt from)
-    const webcam = edit.webcamChanged || edit.marks.some(m => m.underWebcam) ? await findWebcam(blob) : null;
-    const vids = webcam ? await input.getVideoTracks() : [];
-    const videoTrack = webcam && vids.length === 3 ? vids[0] : await input.getPrimaryVideoTrack();
+    // (found even when the edit leaves the webcam alone: the copy is then the first track, the composed picture, alone)
+    const found = await findWebcam(blob);
+    const webcam = found && (edit.webcamChanged || edit.marks.some(m => m.underWebcam)) ? found : null;
+    const vids = found ? await input.getVideoTracks() : [];
+    const videoTrack = found && vids.length === 3 ? vids[0] : await input.getPrimaryVideoTrack();
     if (!videoTrack) throw new Error('the recording has no picture');
     followers = webcam && vids.length === 3 ? { patch: new Follower(M, vids[1]), cam: new Follower(M, vids[2]) } : null;
     const allSound = await input.getAudioTracks();
@@ -320,11 +322,15 @@ export async function exportVideo(blob, edit, { half = false, onProgress = () =>
           s.close();
           const outT = k.out + (t - k.start);
           if (outT <= lastVideo) continue;
+          let cam = null;
           if (followers && webcamChanges(webcam.placement, edit, t, W, H)) {
-            const patch = await followers.patch.at(t), cam = await followers.cam.at(t);
+            const patch = await followers.patch.at(t);
+            cam = await followers.cam.at(t);
             if (patch && cam) rebuildWebcam(baseCtx, W, H, webcam.placement, edit, t, patch, cam);
           }
           compose(compCtx, base, edit.marks, t, webcam ? drawnAt(webcam.placement, edit, t, W, H) : null);
+          // swapped (2026-12-27): the camera the whole picture, the screen with its marks small in the corner
+          if (followers && swappedAt(edit, t)) swapInto(compCtx, W, H, webcam.placement, edit, t, cam);
           outCtx.drawImage(comp, 0, 0, size.width, size.height);
           await video.add(outT, duration);
           lastVideo = outT;

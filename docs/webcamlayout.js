@@ -51,6 +51,14 @@ export const camSize = (s, aspect) => ({ width: even(s * aspect), height: s });
 /** The camera's shape as the third track keeps it (its even size, not the camera's exact one). */
 export function keptAspect(s, aspect) { const c = camSize(s, aspect); return c.width / c.height; }
 
+/** The third track's size from 2026-12-27: the camera's own picture, as tall as the camera gives it (at most 1080, at
+ *  least `s`), as wide as its shape makes it, so it stays sharp when the editor swaps the two pictures. Every reader fits
+ *  the third track to what it draws. As Windows' CamTrackSize and the Mac's camTrackSize. */
+export function camTrackSize(s, aspect, cameraHeight) {
+  const height = even(Math.max(s, Math.min(cameraHeight || s, 1080)));
+  return { width: even(height * aspect), height };
+}
+
 /**
  * The webcam's box: a circle's square of `side`, or a rectangle in the camera's shape with the same area (side × √aspect
  * by side ÷ √aspect: 1280x720 with a 16:9 camera, 340x192), times `scale`, even, and made to fit inside a recording w×h
@@ -94,10 +102,28 @@ export function plan(placement, edit, t, w, h) {
   if (!edit || (edit.webcamCorner == null && edit.webcamScale === 1 && shape === placement.shape)) {
     return { box: recorded, shape: placement.shape, hidden };
   }
-  const b = box(shape, placement.side, placement.aspect, Math.min(2, Math.max(0.5, edit.webcamScale)), w, h);
+  // (the camera's shape as the recorder kept it: track 3 may be the camera's own size since 2026-12-27, and its exact
+  // shape would make a rectangle a pixel or two off the one recorded)
+  const b = box(shape, placement.side, keptAspect(placement.side, placement.aspect), Math.min(2, Math.max(0.5, edit.webcamScale)), w, h);
   const corner = edit.webcamCorner ?? nearest(recorded.x + recorded.width / 2, recorded.y + recorded.height / 2, w, h);
   const p = place(corner, w, h, b);
   return { box: { x: p.x, y: p.y, width: b.width, height: b.height }, shape, hidden };
+}
+
+/**
+ * Swapped (the camera the whole picture, 2026-12-27): where the screen goes, a rectangle in the recording's own shape,
+ * as tall as the webcam's box is at `t` (by the edit: its size), at most half the width, in the corner nearest it; its
+ * corners rounded as the webcam's rectangle's are. As Windows' WebcamLayout.ScreenBox and the Mac's screenBox.
+ */
+export function screenBox(placement, edit, t, w, h) {
+  const p = plan(placement, edit, t, w, h);
+  let height = even(p.box.height);
+  let width = even(height * w / Math.max(1, h));
+  const most = Math.floor(w / 2);
+  if (width > most) { width = even(most); height = even(width * h / Math.max(1, w)); }
+  const corner = nearest(p.box.x + p.box.width / 2, p.box.y + p.box.height / 2, w, h);
+  const at = place(corner, w, h, { width, height });
+  return { x: at.x, y: at.y, width, height };
 }
 
 /** How far inside its box the shape is drawn: the encoder smears a hard edge a pixel or two, and inside the box that's

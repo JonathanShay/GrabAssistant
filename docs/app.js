@@ -606,6 +606,11 @@ if (!canCapture || !canRecord) {
   rb.disabled = true;
   rb.title = 'This browser can’t record the screen. Grab Assistant records in Chrome and Edge.';
 }
+if (!canRecord) {
+  const wb = document.querySelector('.start [data-act="record-webcam"]');
+  wb.disabled = true;
+  wb.title = 'This browser can’t record. Grab Assistant records in Chrome and Edge.';
+}
 
 /** Record: share a screen, window or tab, choose the area (and the microphone), and record until Stop. */
 async function record() {
@@ -715,6 +720,62 @@ async function recordSound() {
   if (!(await countdown(3, { track: mic.getAudioTracks()[0] }))) { release(); recPanel.classList.remove('sound'); showHome(); return; }
   showView(recPanel);
   recording = startSoundRecording({ mic, onUpdate: showRecording, onEnd: () => stopRecording() });
+  document.body.dataset.gaBusy = '1';
+}
+
+/**
+ * Record webcam (2026-12-27, as the desktop apps'): the camera alone, no screen. The camera chosen in Settings opens with
+ * the microphone; its live picture shows on the recording panel, a 3, 2, 1, then the camera is recorded into an MP4 at
+ * its own size (at most 1080 tall), mirrored as the preview is, the microphone as its sound. The shortcut again stops
+ * it (or, during the 3, 2, 1, cancels). It opens in the editor like any recording; it's never covered (no screen).
+ */
+let cameraAlone = null;
+async function recordWebcam() {
+  if (!canRecord || recording) return;
+  if ((!editorRoot.hidden || !veRoot.hidden) && !mayReplace()) return;
+  if (result && !result.downloaded && !inStrip(result) && !result.letGo) {
+    const choice = await ask(`The last recording hasn’t been ${savedWord()}, and a new one replaces it.`, 'Record webcam');
+    if (choice === 'cancel') return;
+    if (choice === 'download') downloadResult();
+  }
+  const openedCam = await openCamera(webcamCamera().id);
+  if (!openedCam.stream) { toast(`Couldn’t open a camera: ${openedCam.error}`, true); return; }
+  const cam = openedCam.stream;
+  const openedMic = await openMicrophone();
+  if (!openedMic.stream) toast(`Couldn’t open a microphone (${openedMic.error}), so this recording of the webcam has no sound.`, true);
+  const mic = openedMic.stream;
+  // the camera's pictures, mirrored (as people see themselves in a mirror, and as the webcam is in a screen recording)
+  const video = document.createElement('video');
+  video.muted = true; video.playsInline = true; video.srcObject = cam;
+  try { await video.play(); } catch { /* shown once it plays */ }
+  let w = video.videoWidth || cam.getVideoTracks()[0]?.getSettings?.().width || 1280, h = video.videoHeight || cam.getVideoTracks()[0]?.getSettings?.().height || 720;
+  if (h > 1080) { w = Math.round(w * 1080 / h); h = 1080; }
+  w = Math.max(2, Math.floor(w / 2) * 2); h = Math.max(2, Math.floor(h / 2) * 2);
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const g = canvas.getContext('2d');
+  const paint = () => { g.setTransform(-1, 0, 0, 1, w, 0); g.drawImage(video, 0, 0, w, h); };
+  paint();
+  const timer = setInterval(paint, 1000 / 30);   // (not requestAnimationFrame: it stops while the tab is in the background)
+  const stream = canvas.captureStream(30);
+  const preview = recPanel.querySelector('.rec-camera');
+  preview.srcObject = cam;
+  preview.hidden = false;
+  preview.play().catch(() => {});
+  cameraAlone = () => {
+    clearInterval(timer);
+    for (const t of [...cam.getTracks(), ...stream.getTracks(), ...(mic?.getTracks() ?? [])]) t.stop();
+    preview.hidden = true;
+    preview.srcObject = null;
+    cameraAlone = null;
+  };
+  document.querySelector('.rec-what').textContent = `${w} × ${h} · the webcam${mic ? ' with narration' : ''}`;
+  recPanel.classList.toggle('narrated', !!mic);
+  recPanel.classList.remove('sound');
+  soundLevels.length = 0;
+  showView(recPanel);
+  if (!(await countdown(3, { track: cam.getVideoTracks()[0] }))) { cameraAlone?.(); showHome(); return; }
+  recording = startRecording({ stream, area: { x: 0, y: 0, w, h }, mic, alone: true, onUpdate: showRecording, onEnd: () => stopRecording() });
   document.body.dataset.gaBusy = '1';
 }
 
@@ -849,14 +910,18 @@ async function stopRecording() {
     document.querySelector('.rec-meter i').style.width = `${Math.round(p * 100)}%`;
   });
   performance.mark('ga:stop:recording-made');
+  // (for the browser tests, which define window.__gaTest: the recording as made, before anything hands it on; Download
+  // gives a webcam recording's composed picture alone, and they look at all three tracks)
+  if (window.__gaTest && typeof window.__gaTest === 'object') window.__gaTest.recording = { blob: r.blob, webcam: !!r.webcam, webcamSkipped: !!r.webcamSkipped };
   hideWebcamCard();
+  cameraAlone?.();   // (Record webcam: the camera let go, its preview gone)
   if (r.webcamSkipped) toast('This browser couldn’t record the webcam, so this recording doesn’t have it.', true);
   // Hide sensitive text on every recording: read and covered before anything gets it (the editor, a download, the page
   // it's embedded in), so one with its sensitive text showing is never kept. One that can't be read isn't kept at all.
   let covered = r.covered?.spans ?? null, notKept = null;
   // (covered as it recorded, its thumbnails too; otherwise (a GIF, or it couldn't be), covered now)
   if (covered && r.thumbs?.length && !r.covered.thumbsCovered) r.thumbs = coverThumbs(r.thumbs, covered, r.width);
-  if (hideOnRecording() && !covered && !r.sound && r.blob?.size) {
+  if (hideOnRecording() && !covered && !r.sound && !r.cameraAlone && r.blob?.size) {
     const said = document.querySelector('.rec-time');
     try {
       const c = await coverRecording(r, hideOff(), p => { said.textContent = `Covering… ${Math.round(p * 100)}%`; }, hideOwn());
@@ -1198,6 +1263,7 @@ resultPanel.querySelector('[data-act="result-edit"]').addEventListener('click', 
 
 document.querySelector('.start [data-act="record"]').addEventListener('click', record);
 document.querySelector('.start [data-act="record-sound"]').addEventListener('click', recordSound);
+document.querySelector('.start [data-act="record-webcam"]').addEventListener('click', recordWebcam);
 document.querySelector('[data-act="stop"]').addEventListener('click', stopRecording);
 document.querySelector('[data-act="marker"]').addEventListener('click', () => recording?.marker());
 resultPanel.querySelector('[data-act="result-download"]').addEventListener('click', downloadResult);
@@ -1431,13 +1497,14 @@ addEventListener('keydown', e => {
   if (which === 'scroll') { if (scrolling || mayLeaveRecording()) scrollCapture(); return; }
   if (scrolling) return;
   if (which === 'record' && readyAnswer) { readyAnswer(true); return; }   // waiting for Start: the shortcut starts
-  if ((which === 'record' || which === 'sound') && countingDown()) { cancelCountdown(); return; }   // pressed again during 3, 2, 1: not after all
+  if ((which === 'record' || which === 'sound' || which === 'webcam') && countingDown()) { cancelCountdown(); return; }   // pressed again during 3, 2, 1: not after all
   if (which === 'history') { openHistory(); return; }
-  if ((which === 'record' || which === 'sound') && recording) { stopRecording(); return; }
+  if ((which === 'record' || which === 'sound' || which === 'webcam') && recording) { stopRecording(); return; }
   if (recording) return;
   if (!mayLeaveRecording()) return;
   if (which === 'record') record();
   else if (which === 'sound') recordSound();
+  else if (which === 'webcam') recordWebcam();
   else if (which === 'capture') capture();
   else captureToClipboard();
 }, true);
@@ -1635,6 +1702,7 @@ function openNewMenu(button) {
     { id: 'scroll', label: 'Capture scrolling area', ico: 'scroll', can: canCapture && canScrollCapture, run: scrollCapture },
     { id: 'record', label: 'Record screen', ico: 'record', can: canCapture && canRecord, run: record },
     { id: 'sound', label: 'Record sound', ico: 'wave', can: canRecordSound, run: recordSound },
+    { id: 'webcam', label: 'Record webcam', ico: 'camera', can: canRecord, run: recordWebcam },
   ];
   const el = document.createElement('div');
   el.className = 'new-menu';

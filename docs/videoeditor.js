@@ -15,7 +15,7 @@ import {
   savedTextStyle, setSavedTextStyle,
 } from './settings.js';
 import { splitButton, openHideKinds, openTextStyle, openLevels, openWebcam, closeFlyout, flyoutOpen } from './flyout.js';
-import { findWebcam, webcamFrames, rebuild as rebuildWebcam, changes as webcamChanges, webcamText, stepScale, cornerName, CORNERS, drawnAt } from './webcamedit.js';
+import { findWebcam, webcamFrames, rebuild as rebuildWebcam, changes as webcamChanges, webcamText, stepScale, cornerName, CORNERS, drawnAt, swapInto, swappedAt, screenBox } from './webcamedit.js';
 import { apartPlayers } from './soundtracks.js';
 import { findInRecording, spansSummary, redactMarks } from './sensitivevideo.js';
 import { overlap, FACE } from './sensitive.js';
@@ -641,13 +641,20 @@ export class VideoEditor {
     this.#commitText();
     this.player.pause();
     let pushed = false;
+    // (Swap and Hide: the stretch selected on the timeline, or the whole recording with none)
+    const selected = () => !!this.selection && Math.abs(this.selection.b - this.selection.a) >= 0.05;
+    const span = () => selected() ? [Math.min(this.selection.a, this.selection.b), Math.max(this.selection.a, this.selection.b)] : [0, this.edit.duration];
     openWebcam({ getBoundingClientRect: () => new DOMRect(box.left + r.x, box.top + r.y, r.w, r.h), setAttribute() {},
       contains: el => el === this.canvas && this.overWebcam }, {
       corners: CORNERS,
       cornerName,
-      get: () => ({ corner: this.edit.webcamCorner, scale: this.edit.webcamScale, shape: this.edit.webcamShape,
-        hidden: this.edit.webcamHidden.length, changed: this.edit.webcamChanged }),
-      canHide: () => !!this.selection && Math.abs(this.selection.b - this.selection.a) >= 0.05,
+      get: () => {
+        const [a, b] = span(), covers = list => list.some(r => r.start <= a && r.end >= b), touches = list => list.some(r => r.end > a && r.start < b);
+        const e = this.edit;
+        return { corner: e.webcamCorner, scale: e.webcamScale, shape: e.webcamShape, hidden: e.webcamHidden.length, swapped: e.webcamSwapped.length,
+          changed: e.webcamChanged, canSwap: !covers(e.webcamSwapped), canUnswap: touches(e.webcamSwapped), canHide: !covers(e.webcamHidden), canShow: touches(e.webcamHidden) };
+      },
+      canHide: selected,
       act: (what, v) => {
         if (!pushed) { this.pushUndo(); pushed = true; }
         const e = this.edit;
@@ -655,8 +662,10 @@ export class VideoEditor {
         else if (what === 'shape') e.webcamShape = v;
         else if (what === 'smaller') e.setWebcamScale(stepScale(e.webcamScale, -1));
         else if (what === 'larger') e.setWebcamScale(stepScale(e.webcamScale, 1));
-        else if (what === 'hide' && this.selection) e.hideWebcam(this.selection.a, this.selection.b);
-        else if (what === 'show') e.showWebcam(0, e.duration);
+        else if (what === 'hide') e.hideWebcam(...span());
+        else if (what === 'show') e.showWebcam(...span());
+        else if (what === 'swap') e.swapWebcam(...span());
+        else if (what === 'unswap') e.unswapWebcam(...span());
         else if (what === 'reset') e.webcamAsRecorded();
         this.#updateChrome();
         this.invalidate();
@@ -839,10 +848,29 @@ export class VideoEditor {
 
   #toPicture(e) {
     const r = this.canvas.getBoundingClientRect();
-    return { x: (e.clientX - r.left - this.view.x) / this.view.k, y: (e.clientY - r.top - this.view.y) / this.view.k };
+    const v = this.#markView;
+    return { x: (e.clientX - r.left - v.x) / v.k, y: (e.clientY - r.top - v.y) / v.k };
   }
 
-  get hitTol() { return 6 / this.view.k; }
+  /** Swapped at the frame on show (the camera the whole picture, 2026-12-27): where the screen is drawn small, in the
+   *  recording's pixels; null as recorded, and while the small screen is hidden. */
+  get #swappedBox() {
+    const t = this.time;
+    if (!this.webcam || !this.base || !swappedAt(this.edit, t) || this.edit.webcamHiddenAt(t)) return null;
+    return screenBox(this.webcam.placement, this.edit, t, this.base.width, this.base.height);
+  }
+
+  /** Swapped with the small screen hidden at the frame on show: the camera alone, nothing of the screen to draw on. */
+  get #screenHidden() { return !!this.webcam && swappedAt(this.edit, this.time) && this.edit.webcamHiddenAt(this.time); }
+
+  /** Where the recording's screen is on the stage: the frame, or while swapped the small screen (marks belong to the
+   *  screen: they're drawn, picked and drawn anew there). */
+  get #markView() {
+    const { k, x, y } = this.view, b = this.#swappedBox;
+    return b ? { k: k * b.width / Math.max(1, this.base.width), x: x + b.x * k, y: y + b.y * k } : this.view;
+  }
+
+  get hitTol() { return 6 / this.#markView.k; }
 
   #visibleMarks(t = this.time) { return this.edit.marks.filter(m => m.visibleAt(t)); }
 
@@ -859,6 +887,9 @@ export class VideoEditor {
     const marks = this.edit.marks.filter(m => !(this.text && m === this.text.vm));
     compose(this.compCtx, this.base, marks, t, this.webcam ? drawnAt(this.webcam.placement, this.edit, t, this.base.width, this.base.height) : null);
     if (this.draft) { this.compCtx.save(); this.draft.draw(this.compCtx, this.base); this.compCtx.restore(); }
+    // swapped: the camera the whole picture, the screen (marks and all) small in the corner
+    if (this.webcam && swappedAt(this.edit, t))
+      swapInto(this.compCtx, this.base.width, this.base.height, this.webcam.placement, this.edit, t, this.webcam.frames?.frames?.cam ?? null);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.imageSmoothingQuality = 'high';
     g.drawImage(this.comp, x, y, this.base.width * k, this.base.height * k);
@@ -873,7 +904,8 @@ export class VideoEditor {
     }
     this.#paintWebcamChip(g);
     const sel = this.selected;
-    if (sel && sel.visibleAt(t) && !this.text && this.drag?.kind !== 'draw') {
+    if (sel && sel.visibleAt(t) && !this.text && this.drag?.kind !== 'draw' && !this.#screenHidden) {
+      const { k, x, y } = this.#markView;
       const b = sel.mark.bounds;
       g.save();
       g.globalAlpha = 0.9;
@@ -1405,6 +1437,8 @@ export class VideoEditor {
     const p = this.#toPicture(e), t = this.time;
     this.canvas.setPointerCapture(e.pointerId);
     if (this.edit.isRemoved(t)) { this.toast('This moment is cut: move to a kept part to draw'); this.#resumeAfterMark(); return; }
+    // (swapped with the small screen hidden: the camera alone, no screen to draw on)
+    if (this.tool !== Tool.Select && this.#screenHidden) { this.toast('The screen is hidden here: show it to draw'); this.#resumeAfterMark(); return; }
     const sel = this.selected;
     if (sel && sel.visibleAt(t)) {
       const h = handleAt(sel.mark, p, this.hitTol);
@@ -1469,7 +1503,7 @@ export class VideoEditor {
       return;
     }
     const d = this.drag;
-    if (d.kind === 'draw') dragDraft(this.draft, d.down, p, e.shiftKey, 1 / this.view.k);
+    if (d.kind === 'draw') dragDraft(this.draft, d.down, p, e.shiftKey, 1 / this.#markView.k);
     else if (d.kind === 'move' || d.kind === 'handle') {
       if (!d.pushed) { this.pushUndo(); d.pushed = true; }
       if (d.kind === 'move') this.selected.mark.offset(p.x - d.last.x, p.y - d.last.y);
@@ -1728,7 +1762,7 @@ export class VideoEditor {
   #styleTextBox() {
     const t = this.text;
     if (!t || !this.view) return;
-    const { k, x, y } = this.view, s = t.box.style;
+    const { k, x, y } = this.#markView, s = t.box.style;
     const px = Math.max(6, t.size * k);
     s.left = `${x + t.pos.x * k - 2}px`;
     s.top = `${y + t.pos.y * k - 2}px`;
@@ -1787,7 +1821,10 @@ export class VideoEditor {
     this.#commitText();
     this.player.pause();
     this.userPaused = true;
-    if (this.recording.direct && !this.edit.hasEdits && !(this.half && !this.soundOnly)) {
+    // (a recording with the webcam kept apart is never handed on as it is: its other video tracks are for Grab Assistant,
+    // and a player may show one of them instead of the recording; Windows' players play the track with the most data,
+    // whatever the file marks. Jonathan: "Copy and Drag both should offer the composed track only".)
+    if (this.recording.direct && !this.edit.hasEdits && !(this.half && !this.soundOnly) && !this.webcam) {
       const { direct, name, ...made } = this.recording;
       return { ...made, edited: false };
     }
