@@ -108,8 +108,8 @@ export function run() {
  * until `move(corner)`; where it was is kept in `placement` (moov ▸ udta ▸ gawc at Stop).
  */
 function webcamDrawer({ video, shape, corner, aspect, cameraHeight = 0, W, H }) {
-  // (the third track: camTrackSize, the camera's own size up to 1080 tall, given `cameraHeight`; livefile.js passes 0 for
-  // now, so it's as tall as the circle's side, as before: see there)
+  // (the third track at the camera's own size, up to 1080 tall (camTrackSize), 2026-12-27: sharp when the editor swaps it
+  // to the whole picture; the box is still made from the shape at the circle's side, as before)
   const side = WL.side(W, H), camSize = WL.camTrackSize(side, aspect, cameraHeight);
   const boxSize = WL.box(shape, side, WL.keptAspect(side, aspect), 1, W, H);
   const placement = new WL.Placement();

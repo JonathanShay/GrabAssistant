@@ -72,7 +72,7 @@ export function startRecording({ stream, area, mic = null, computer = null, cove
   const source = stream.getVideoTracks()[0];
   const camTrack = webcam?.stream?.getVideoTracks()[0] ?? null;
   const camera = camTrack ? { track: camTrack, shape: webcam.shape === 'rectangle' ? 'rectangle' : 'circle', corner: webcam.corner ?? 'bottomRight' } : null;
-  let webcamIn = false;
+  let webcamIn = false, webcamWhy = null;   // (why the webcam couldn't be kept, when it couldn't: in the result)
   // The sound: the microphone, the computer's, or both mixed into one track (Web Audio: for the meter, and the file
   // MediaRecorder makes where the worker can't; the worker takes the two apart, livefile.js).
   let mixCtx = null, soundTrack = mic?.getAudioTracks()[0] ?? computer ?? null;
@@ -127,7 +127,7 @@ export function startRecording({ stream, area, mic = null, computer = null, cove
         liveSize = { width: config.width, height: config.height };
         webcamIn = !!camera;
         return;
-      } catch { live = null; }   // (it couldn't start here: recorded as before)
+      } catch (e) { live = null; webcamWhy = e?.message || String(e); }   // (it couldn't start here: recorded as before)
       // (the webcam couldn't be kept that way: recorded without it)
       if (camera && !stopping) {
         try {
@@ -333,7 +333,7 @@ onmessage = e => {
       audioCtx?.close();
       mixCtx?.close();
       return { blob, type, ext, ...size, durationMs, markers: [...markers], thumbs, ...(liveStats ? { live: liveStats } : {}), ...(covered ? { covered } : {}),
-        ...(webcamIn ? { webcam: true } : {}), ...(camTrack && !webcamIn ? { webcamSkipped: true } : {}), ...(alone ? { cameraAlone: true } : {}) };
+        ...(webcamIn ? { webcam: true } : {}), ...(camTrack && !webcamIn ? { webcamSkipped: true, ...(webcamWhy ? { webcamWhy } : {}) } : {}), ...(alone ? { cameraAlone: true } : {}) };
     })();
     return stopping;
   }

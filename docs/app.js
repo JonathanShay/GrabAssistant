@@ -693,6 +693,19 @@ async function record() {
     return;
   }
   showView(recPanel);
+  // The camera's track ended while waiting (unplugged, taken by another app): it can't be recorded then, so it's opened
+  // again (the one chosen, or the first). If that fails too, the ended one is passed on as before: the recording is
+  // still an MP4, without the webcam, and says so (webcamSkipped). (In the browser tests, headless Chrome's fake camera
+  // ends about 2.7 s after it's opened, now and then, and is gone: "Requested device not found", 2026-12-27.)
+  if (cam && cam.getVideoTracks()[0]?.readyState !== 'live') {
+    const again = await openCamera(webcamCamera().id);
+    if (again.stream) {
+      for (const t of cam.getTracks()) t.stop();
+      cam = again.stream;
+      console.warn('Grab Assistant: the camera stopped before the recording started, so it was opened again');
+      showWebcamCard(cam, area, area.webcamShape, webcamCorner, c => { webcamCorner = c; recording?.moveWebcam?.(c); });
+    } else console.warn('Grab Assistant: the camera stopped before the recording started and couldn’t be opened again:', again.error);
+  }
   // (Hide sensitive text on every recording: a narrated one is covered as it records, so Stop stays quick)
   const cover = hideOnRecording() ? { off: hideOff(), own: hideOwn() } : null;
   recording = startRecording({ stream: shared.stream, area, mic, computer, cover, onUpdate: showRecording, onEnd: () => stopRecording(),
@@ -912,10 +925,10 @@ async function stopRecording() {
   performance.mark('ga:stop:recording-made');
   // (for the browser tests, which define window.__gaTest: the recording as made, before anything hands it on; Download
   // gives a webcam recording's composed picture alone, and they look at all three tracks)
-  if (window.__gaTest && typeof window.__gaTest === 'object') window.__gaTest.recording = { blob: r.blob, webcam: !!r.webcam, webcamSkipped: !!r.webcamSkipped };
+  if (window.__gaTest && typeof window.__gaTest === 'object') window.__gaTest.recording = { blob: r.blob, webcam: !!r.webcam, webcamSkipped: !!r.webcamSkipped, webcamWhy: r.webcamWhy ?? null, live: r.live ?? null, type: r.type };
   hideWebcamCard();
   cameraAlone?.();   // (Record webcam: the camera let go, its preview gone)
-  if (r.webcamSkipped) toast('This browser couldn’t record the webcam, so this recording doesn’t have it.', true);
+  if (r.webcamSkipped) { toast('This browser couldn’t record the webcam, so this recording doesn’t have it.', true); if (r.webcamWhy) console.warn('Grab Assistant: the webcam wasn’t recorded:', r.webcamWhy); }
   // Hide sensitive text on every recording: read and covered before anything gets it (the editor, a download, the page
   // it's embedded in), so one with its sensitive text showing is never kept. One that can't be read isn't kept at all.
   let covered = r.covered?.spans ?? null, notKept = null;
