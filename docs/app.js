@@ -203,7 +203,7 @@ function mayReplace() {
 // and view; a recording keeps its edit and its place (it's paused when another is picked). ✕ closes one: a picture comes
 // back from the notice; a recording asks first if it hasn't been saved, as Close does.
 
-const strip = new ShotStrip({ onPick: i => pickShot(i), onClose: i => closeShot(i) });
+const strip = new ShotStrip({ onPick: i => pickShot(i), onClose: i => closeShot(i), onDownload: keys => downloadPicked(keys) });
 /** What the editor holds: [{ kind: 'picture', doc, thumb } | { kind: 'recording', r, kept, thumb }]. The one on show
  *  (`current`) has no doc or kept: the editor holds it; the others' are set aside (Editor.saveDoc, VideoEditor.park). */
 let shots = [], current = -1, lastClosed = null;
@@ -221,8 +221,86 @@ function shotLabel(s, i) {
 
 function renderStrip() {
   const view = !editorRoot.hidden ? editorRoot : !veRoot.hidden ? veRoot : null;
-  strip.render(shots.map((s, i) => ({ kind: s.kind, thumb: s.thumb, sound: !!s.r?.sound, durationMs: s.r?.durationMs, label: shotLabel(s, i) })),
+  strip.render(shots.map((s, i) => ({ key: s, kind: s.kind, thumb: s.thumb, sound: !!s.r?.sound, durationMs: s.r?.durationMs, label: shotLabel(s, i) })),
     current, view);
+}
+
+/**
+ * The strip's Download N (issue #46): each picked capture or recording downloaded (or saved to the folder chosen) as
+ * its own file, as its own Download would give it: a picture with its marks; the recording on show as its Download
+ * makes it (makeCopy); one set aside made from its kept edit; a recording with the webcam kept apart always as the
+ * composed picture alone, never as recorded. Named as saved files are, " (2)" and on within the same second.
+ */
+async function downloadPicked(keys) {
+  const list = keys.filter(s => shots.includes(s));
+  if (!list.length) return;
+  const used = new Set();
+  const nameFor = (stem, ext) => {
+    let name = `${stem}.${ext}`;
+    for (let n = 2; used.has(name); n++) name = `${stem} (${n}).${ext}`;
+    used.add(name);
+    return name;
+  };
+  let done = 0, failed = 0;
+  toast(`Getting ${list.length} ready to download…`);
+  for (const s of list) {
+    try {
+      const shown = s === currentShot() && (s.kind === 'picture' ? !s.doc : !s.kept);
+      if (s.kind === 'picture') {
+        const canvas = shown ? editor.flatten() : renderDoc(s.doc);
+        const blob = await pngBlob(canvas);
+        if (await deliver(blob, nameFor(`Grab Assistant ${stamp()}`, 'png'))) { done++; if (shown) editor.dirty = false; else s.doc.dirty = false; }
+        else failed++;
+        continue;
+      }
+      const made = shown ? await videoEditor.makeCopy() : await recordingCopy(s);
+      if (!made) { failed++; continue; }
+      if (await deliver(made.blob, nameFor(`Grab Assistant ${stamp()}${made.edited ? ' (edited)' : ''}`, made.ext), 'Recordings')) { done++; s.r.downloaded = true; }
+      else failed++;
+    } catch (e) {
+      failed++;
+      console.warn('Download of a picked capture failed:', e);
+    }
+  }
+  showLast();
+  toast(failed ? `${done} of ${list.length} ${savedWord()} – ${failed} couldn’t be` : `${done} ${savedWord()}, each as its own file`, failed > 0);
+}
+
+/** A picture set aside (Editor.saveDoc) drawn with its marks, at full size, as Editor.render draws the one on show. */
+function renderDoc(doc) {
+  const out = document.createElement('canvas');
+  out.width = doc.base.width;
+  out.height = doc.base.height;
+  const g = out.getContext('2d');
+  g.drawImage(doc.base, 0, 0);
+  for (const m of doc.marks) if (!m.hidden) { g.save(); m.draw(g, doc.base); g.restore(); }
+  return out;
+}
+
+/** A recording set aside, as its Download would give it, from its kept edit (VideoEditor.makeCopy's choices, at full
+ *  size): as recorded when nothing's changed, unless the webcam is kept apart (then its composed picture alone). */
+async function recordingCopy(s) {
+  const r = s.r, edit = s.kept?.edit ?? null;
+  const changed = !!edit?.hasEdits;
+  const ex = await import('./videoexport.js');
+  if (r.sound) {
+    if (!changed) return { blob: r.blob, ext: r.ext, edited: false };
+    return { blob: await ex.exportSound(r.blob, edit), ext: 'm4a', edited: true };
+  }
+  if (r.type === 'image/gif') {
+    if (!changed) return { blob: r.blob, ext: 'gif', edited: false };
+    const frames = await ex.decodeGif(r.blob);
+    try {
+      const blob = edit.narrated && !edit.noSound ? await ex.exportGifAsVideo(frames, edit) : await ex.exportGif(frames, edit);
+      return { blob, ext: blob.type === 'image/gif' ? 'gif' : 'mp4', edited: true };
+    } finally { for (const f of frames) f.image.close?.(); }
+  }
+  const { findWebcam } = await import('./webcamedit.js');
+  const apart = !!(await findWebcam(r.blob));
+  if (!changed && !apart) return { blob: r.blob, ext: r.ext, edited: false };
+  const { VideoEdit } = await import('./videoedit.js');
+  const blob = await ex.exportVideo(r.blob, edit ?? new VideoEdit((r.durationMs || 0) / 1000), { noSound: !!edit?.noSound });
+  return { blob, ext: 'mp4', edited: changed };
 }
 
 /** Switched on with something already open (and nothing in the strip yet): that's the first in it. */

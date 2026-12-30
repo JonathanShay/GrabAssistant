@@ -1204,6 +1204,25 @@ textarea.fb-field { resize: vertical; min-height: 110px; line-height: 1.5; }
 }
 .shot-x .ico { width: 11px; height: 11px; }
 .shot-tile:hover .shot-x, .shot-tile:focus-within .shot-x { display: grid; }
+/* several picked (issue #46) */
+.shot-strip { position: relative; }
+.shot-tile.picked { opacity: 1; }
+.shot-tile.picked:not(.on) { border-color: color-mix(in srgb, var(--accent) 80%, transparent); border-style: solid; }
+.shot-tile.picked::after {
+  content: ''; position: absolute; top: 7px; left: 7px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l5 5 9-10.5'/%3E%3C/svg%3E") center / 12px no-repeat;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); pointer-events: none;
+}
+.shot-band {
+  position: absolute; top: 4px; bottom: 4px; pointer-events: none; border: 1px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.shot-download {
+  position: sticky; right: 0; flex: none; margin-left: auto; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px;
+  border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.shot-download .ico { width: 15px; height: 15px; }
 .has-strip > .usage { bottom: 82px; }
 
 /* ------------------------------------------------------------------ New ▾: capture or record, from either editor */
