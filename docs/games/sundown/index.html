@@ -622,6 +622,8 @@ void main(){
  }else if(m==3){alb=vec3(.85,.6,.25)*(.85+.3*noise3(vO*4.));rough=.28;metal=1.;spec=.9;
  }else if(m==17){rough=.3;spec=.5;metal=.8;alb=mix(vec3(.25,.16,.1),vec3(.6,.6,.62),smoothstep(.3,.95,N.y));
  }else if(m==4){float n=noise3(vW*3.)*.5+noise3(vW*11.)*.5;alb*=.88+.22*n;rough=.55;spec=.05;sheen=.25;
+ }else if(m==18){float n=noise3(vO*7.)*.55+noise3(vO*23.)*.45;float dp=smoothstep(.42,.62,noise3(vO*5.3+3.1));alb*=.84+.22*n;alb*=1.+.1*dp*det;
+  float hr=noise3(vec3(vO.x*70.,vO.y*9.,vO.z*9.));alb*=.94+.12*hr*det;rough=.56;spec=.045;sheen=.32;
  }else if(m==16){alb*=.8+.4*noise3(vec3(vO.x*30.,vO.y*2.,vO.z*30.));rough=.6;sheen=.15;
  }else if(m==5){rough=.6;wrap=.35;spec=.03;
  }else if(m==12){alb*=.85+.3*noise3(vO*9.);rough=.55;spec=.06;
@@ -679,7 +681,7 @@ void main(){
  float sd=linD(texture(uDepth,gl_FragCoord.xy/uRes).r);float soft=clamp((sd-vD)/max(.6,vD*.02),0.,1.);
  vec3 col;float a;
  if(k<1.5){// smoke (0) and dust (1): a lit, lumpy puff
-  vec3 nq=vec3(vUv*1.3,vX.z*17.+uTime*.15);float n=noise3(nq)*.62+noise3(nq*2.1+3.1)*.38;float m=smoothstep(1.,.2,d+(.5-n)*.9);a=m*vC.a;
+  vec3 nq=vec3(vUv*1.3,vX.z*17.+uTime*.15);float n=noise3(nq)*.62+noise3(nq*2.1+3.1)*.38;float m=smoothstep(1.,.2,d+(.5-n)*.9);a=m*vC.a*smoothstep(1.5,7.,vD);// puffs fade out as they reach the camera
   vec3 nn=normalize(uCR*vUv.x+uCU*vUv.y+normalize(uCam-vW)*sqrt(max(1.-d*d,0.)));
   float li=clamp(dot(nn,uSun)*.5+.6,0.,1.);float mu=dot(normalize(vW-uCam),uSun);float fw=pow(max(mu,0.),8.)*.45;
   vec3 amb=mix(uAmbB,uAmbT,.6);col=vC.rgb*(uSunC*(li*.85+fw*(1.-a*.6))+amb*1.1);
@@ -1356,7 +1358,22 @@ function buildBodies(){
  mkMesh('box',new MB().box(X(),[1,1,1],0),512);
  mkMesh('cone',new MB().lathe(X(),[[1,0],[0,1]],10,[1,1,1],0,{cap0:true}),128);
  // hats: a cattleman's crease, a derby, an engineer's cap (white, tinted per wearer)
- let mb=new MB();mb.lathe(X(),[[0,-.005],[.2,-.01],[.33,.0],[.37,.03],[.36,.04],[.2,.02],[.19,.05],[.18,.14],[.16,.165],[.06,.15],[0,.16]],18,[1,1,1],0);mkMesh('hat',mb,64);
+ let mb=new MB();{// a cattleman's hat: a creased, pinched crown and a brim curled up at the sides
+  const NU=28,rows=[],cols=[];const band=[.28,.22,.18],felt=[1,1,1];
+  const brim=(th,t,dy)=>{const sx=Math.sin(th),cz=Math.cos(th);return[lerp(.09,.19,t)*sx,.004+.05*t*t*sx*sx-.014*t*cz*cz+.006*Math.pow(t,4)+dy,lerp(.106,.215,t)*cz]};
+  const crown=(th,h)=>{const sx=Math.sin(th),cz=Math.cos(th);const pin=1-.24*h*h*Math.exp(-Math.pow((Math.abs(th>PI?th-TAU:th)-.62)/.38,2));return[.088*(1-.07*h*h)*pin*sx,.006+.122*h,.104*(1-.05*h*h)*cz]};
+  const topY=(x,z)=>.13-.034*Math.exp(-x*x/(.032*.032))*(1-.55*Math.min(1,(z/.1)*(z/.1)));
+  for(let k=0;k<=4;k++)rows.push([th=>brim(th,k/4,-.007),felt]);
+  for(let k=4;k>=0;k--)rows.push([th=>brim(th,k/4,.0),felt]);
+  for(let k=0;k<=5;k++)rows.push([th=>crown(th,k/5),k<2?band:felt]);
+  for(let k=1;k<=5;k++){const sc=1-k/5;rows.push([th=>{const c=crown(th,1);const x=c[0]*sc,z=c[2]*sc;return[x,topY(x,z)+(1-sc)*0,z]},felt])}
+  const R=rows.length,P=[];for(const [fn] of rows)for(let j=0;j<NU;j++)P.push(fn(TAU*j/NU));
+  const Nn=P.map((_,q)=>{const i=Math.floor(q/NU),j=q%NU;const a=P[i*NU+(j+1)%NU],b=P[i*NU+(j+NU-1)%NU],c=P[Math.min(R-1,i+1)*NU+j],d=P[Math.max(0,i-1)*NU+j];
+   const n=V.cross(V.sub(a,b),V.sub(c,d));const l=V.len(n);return l>1e-12?V.sc(n,1/l):[0,1,0]});
+  const I=M4.id(),NI=[1,0,0,0,1,0,0,0,1];
+  for(let i=0;i<R-1;i++)for(let j=0;j<NU;j++){const a=i*NU+j,b=i*NU+(j+1)%NU,c=a+NU,d=b+NU;const cl=rows[i+1][1];
+   mb.tri(I,NI,P[a],P[c],P[b],Nn[a],Nn[c],Nn[b],cl,0);mb.tri(I,NI,P[b],P[c],P[d],Nn[b],Nn[c],Nn[d],cl,0)}}
+ mkMesh('hat',mb,64);
  mb=new MB();mb.lathe(X(),[[0,-.005],[.22,-.01],[.26,.02],[.21,.02],[.19,.1],[.15,.16],[.07,.185],[0,.19]],16,[1,1,1],0);mkMesh('derby',mb,64);
  mb=new MB();mb.lathe(X(),[[0,0],[.15,0],[.155,.12],[.14,.14],[0,.15]],14,[1,1,1],0);mb.box(X().t(0,.01,.15).s(.22,.02,.12),[1,1,1],0);mkMesh('cap',mb,32);
  // the back of a long coat, open at the front so the legs show
@@ -2330,83 +2347,270 @@ function limbAt3(a,b,rx,rz,hint,col,mat,shade){const Y=V.sub(b,a);const yl=V.len
 function ik2(R,T,l1,l2,sg){// in the plane (z,y)
  const dz=T[0]-R[0],dy=T[1]-R[1];const d=Math.hypot(dz,dy);const dd=clamp(d,.05,l1+l2-.002);const th=Math.atan2(dy,dz);
  const a=Math.acos(clamp((l1*l1+dd*dd-l2*l2)/(2*l1*dd),-1,1));const ja=th+sg*a;return[R[0]+Math.cos(ja)*l1,R[1]+Math.sin(ja)*l1]}
+/* ---------- skinned bodies: smooth meshes lofted every frame ---------- */
+// Horses and people are built as continuous surfaces (rings lofted along a pose), stored relative to their own frame so the coat's grain rides with them.
+const SK={cap:220000,v:null,ix:null,nv:0,ni:0,vao:null,vbo:null,ebo:null,ibuf:null,draws:[],O:[0,0,0],ax:[1,0,0],az:[0,0,1],lod:1,idata:new Float32Array(20*64),d:null};
+const _skW=new Float32Array(3*6000),_skL=new Float32Array(3*6000),_skN=new Float32Array(3*6000);
+function skInit(){SK.v=new Float32Array(SK.cap*10);SK.ix=new Uint32Array(SK.cap*6);
+ SK.vbo=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,SK.vbo);gl.bufferData(gl.ARRAY_BUFFER,SK.v.byteLength,gl.DYNAMIC_DRAW);
+ SK.vao=vaoFor(SK.vbo);gl.bindVertexArray(SK.vao);SK.ebo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,SK.ebo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,SK.ix.byteLength,gl.DYNAMIC_DRAW);gl.bindVertexArray(null);
+ SK.ibuf=gl.createBuffer()}
+function skReset(){SK.nv=0;SK.ni=0;SK.draws.length=0}
+function skBegin(O,yaw){SK.O=O;SK.ax=[Math.cos(yaw),0,-Math.sin(yaw)];SK.az=[Math.sin(yaw),0,Math.cos(yaw)];SK.d={first:SK.ni,O,ax:SK.ax,az:SK.az,count:0};
+ const d=V.dist(O,VIEW.eye);SK.lod=d<16?1:d<45?.72:.5}
+function skEnd(){const d=SK.d;if(!d)return;d.count=SK.ni-d.first;if(d.count)SK.draws.push(d);SK.d=null}
+function skN(n){return Math.max(6,Math.round(n*SK.lod))}
+// a grid of R rows by C points (world xyz in W), smooth normals by differences; colors per row or per point
+function skGrid(W,R,C,wrap,col,mat,sh){
+ const n=R*C;if(n>6000||SK.nv+n>SK.cap||SK.ni+R*C*6>SK.ix.length)return;
+ const O=SK.O,ax=SK.ax,az=SK.az,L=_skL,N=_skN;
+ for(let k=0;k<n;k++){const x=W[k*3]-O[0],y=W[k*3+1]-O[1],z=W[k*3+2]-O[2];L[k*3]=x*ax[0]+z*ax[2];L[k*3+1]=y;L[k*3+2]=x*az[0]+z*az[2]}
+ for(let i=0;i<R;i++){const im=Math.max(0,i-1),ip=Math.min(R-1,i+1);
+  for(let j=0;j<C;j++){let jm=j-1,jp=j+1;if(wrap){jm=(jm+C)%C;jp=jp%C}else{jm=Math.max(0,jm);jp=Math.min(C-1,jp)}
+   const a=(i*C+jp)*3,b=(i*C+jm)*3,c=(ip*C+j)*3,d=(im*C+j)*3;
+   const ux=L[a]-L[b],uy=L[a+1]-L[b+1],uz=L[a+2]-L[b+2],vx=L[c]-L[d],vy=L[c+1]-L[d+1],vz=L[c+2]-L[d+2];
+   const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz);const k=(i*C+j)*3;
+   if(l>1e-14){N[k]=nx/l;N[k+1]=ny/l;N[k+2]=nz/l}else N[k]=NaN}}
+ for(let i=0;i<R;i++)for(let j=0;j<C;j++){const k=(i*C+j)*3;if(N[k]===N[k])continue;// a collapsed ring borrows its neighbor's normal
+  const q=((i<R-1?i+1:i-1)*C+j)*3;if(N[q]===N[q]){N[k]=N[q];N[k+1]=N[q+1];N[k+2]=N[q+2]}else{N[k]=0;N[k+1]=1;N[k+2]=0}}
+ const v=SK.v,base=SK.nv;let o=base*10;const fn=typeof col==='function';
+ for(let i=0;i<R;i++)for(let j=0;j<C;j++){const k=(i*C+j)*3;const cc=fn?col(i,j):col;
+  v[o]=L[k];v[o+1]=L[k+1];v[o+2]=L[k+2];v[o+3]=N[k];v[o+4]=N[k+1];v[o+5]=N[k+2];v[o+6]=cc[0]*sh;v[o+7]=cc[1]*sh;v[o+8]=cc[2]*sh;v[o+9]=mat;o+=10}
+ const ix=SK.ix;let q=SK.ni;const J=wrap?C:C-1;
+ for(let i=0;i<R-1;i++)for(let j=0;j<J;j++){const a=base+i*C+j,b=base+i*C+(j+1)%C,c=a+C,d=b+C;ix[q++]=a;ix[q++]=c;ix[q++]=b;ix[q++]=b;ix[q++]=c;ix[q++]=d}
+ SK.nv+=n;SK.ni=q;
+}
+// rings {c,X,Y,rx,ry,[rx2,ry2,e]} lofted into a tube; o.a0/a1 for an open sheet, o.def(i,j,ca,sa,W,k) to push points
+function loft(rings,C,col,mat,sh,o={}){
+ const R=rings.length,W=_skW;const open=o.a0!==undefined;const a0=open?o.a0:0,a1=open?o.a1:TAU;
+ for(let i=0;i<R;i++){const r=rings[i];const e=r.e||1,c=r.c,X=r.X,Y=r.Y;
+  for(let j=0;j<C;j++){const a=open?a0+(a1-a0)*j/(C-1):a0+TAU*j/C;let ca=Math.cos(a),sa=Math.sin(a);
+   if(e!==1){ca=Math.sign(ca)*Math.pow(Math.abs(ca),e);sa=Math.sign(sa)*Math.pow(Math.abs(sa),e)}
+   const px=ca*(ca>0?r.rx:(r.rx2??r.rx)),py=sa*(sa>0?r.ry:(r.ry2??r.ry));const k=(i*C+j)*3;
+   W[k]=c[0]+X[0]*px+Y[0]*py;W[k+1]=c[1]+X[1]*px+Y[1]*py;W[k+2]=c[2]+X[2]*px+Y[2]*py;
+   if(o.def)o.def(i,j,ca,sa,W,k)}}
+ skGrid(W,R,C,!open,col||((i)=>rings[i].col),mat,sh);
+}
+// a chain of points with radii, rings square to the chain; hint is the sideways direction
+function chain(pts,rx,ry,hint,cols,C,mat,sh,o){
+ const rings=[];const n=pts.length;
+ for(let i=0;i<n;i++){const T=V.norm(V.sub(pts[Math.min(n-1,i+1)],pts[Math.max(0,i-1)]));let X=V.sub(hint,V.sc(T,V.dot(hint,T)));const xl=V.len(X);X=xl>1e-5?V.sc(X,1/xl):V.norm(V.cross(T,[0,1,0]));
+  rings.push({c:pts[i],X,Y:V.cross(T,X),rx:rx[i],ry:ry[i],col:Array.isArray(cols[0])?cols[i]:cols})}
+ loft(rings,C,null,mat,sh,o);return rings;
+}
+// a flat strip along points (hair, straps, cloth edges); w is the half-width per point, side the width direction (one vector or per point)
+function strip(pts,side,w,col,mat,sh){const n=pts.length,W=_skW;
+ for(let i=0;i<n;i++){const s=Array.isArray(side[0])?side[i]:side;const ww=Array.isArray(w)?w[i]:w;const p=pts[i];
+  for(let k=0;k<3;k++){W[i*6+k]=p[k]-s[k]*ww;W[i*6+3+k]=p[k]+s[k]*ww}}
+ skGrid(W,n,2,false,Array.isArray(col[0])?((i)=>col[i]):col,mat,sh)}
+function drawSk(){if(!SK.draws.length)return;
+ for(const d of SK.draws){bindInst(SK,SK.ibuf,d.slot);gl.drawElementsInstanced(gl.TRIANGLES,d.count,gl.UNSIGNED_INT,d.first*4,1)}}
+function skUpload(){if(!SK.nv)return;const n=SK.draws.length;if(SK.idata.length<n*20)SK.idata=new Float32Array(n*40);
+ SK.draws.forEach((d,i)=>{const o=i*20,m=SK.idata;m.set([d.ax[0],0,d.ax[2],0, 0,1,0,0, d.az[0],0,d.az[2],0, d.O[0],d.O[1],d.O[2],1, 1,1,1,0],o);d.slot=i});
+ gl.bindBuffer(gl.ARRAY_BUFFER,SK.ibuf);gl.bufferData(gl.ARRAY_BUFFER,SK.idata.subarray(0,n*20),gl.STREAM_DRAW);
+ gl.bindBuffer(gl.ARRAY_BUFFER,SK.vbo);gl.bufferSubData(gl.ARRAY_BUFFER,0,SK.v,0,SK.nv*10);
+ gl.bindVertexArray(SK.vao);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,SK.ix,0,SK.ni);gl.bindVertexArray(null)}
+function ik3(S,H,l1,l2,pole){// a two-bone limb in 3D: the elbow (or knee) toward the pole
+ let d=V.sub(H,S);let dl=V.len(d)||1e-4;const dn=V.sc(d,1/dl);dl=clamp(dl,Math.abs(l1-l2)+.01,l1+l2-.003);
+ const a=(l1*l1-l2*l2+dl*dl)/(2*dl),hh=Math.sqrt(Math.max(0,l1*l1-a*a));let p=V.sub(pole,V.sc(dn,V.dot(pole,dn)));const pl=V.len(p);p=pl>1e-5?V.sc(p,1/pl):V.norm(V.cross(dn,[1,0,0]));
+ return{E:V.add(V.add(S,V.sc(dn,a)),V.sc(p,hh)),H:V.add(S,V.sc(dn,dl))}}
+
+/* ---------- the horse ---------- */
+// the body in profile: z (forward), top line, bottom line, half width
+const HBODY=[[-1.19,1.37,1.25,.05],[-1.16,1.46,1.14,.13],[-1.1,1.535,1.07,.2],[-1.0,1.595,1.03,.25],[-.86,1.632,1.05,.275],[-.7,1.645,1.07,.286],[-.52,1.637,1.06,.29],
+ [-.32,1.615,1.015,.3],[-.12,1.6,.972,.313],[.08,1.603,.952,.32],[.28,1.622,.936,.316],[.44,1.66,.945,.296],[.58,1.69,.99,.262],[.7,1.63,1.05,.226],[.8,1.52,1.11,.19],[.88,1.4,1.17,.14],[.93,1.31,1.22,.075],[.95,1.27,1.24,.03]];
+// the head along its axis: s, center offset (toward the forehead), half width, depth over, depth under
+const HHEAD=[[-.075,-.02,.035,.035,.035],[-.06,-.02,.07,.07,.075],[-.02,-.03,.1,.1,.125],[.05,-.05,.112,.12,.16],[.13,-.045,.106,.112,.15],[.2,-.03,.094,.1,.11],[.28,-.025,.081,.09,.085],
+ [.37,-.025,.071,.08,.07],[.45,-.03,.07,.075,.07],[.52,-.035,.073,.07,.077],[.57,-.04,.063,.056,.066],[.6,-.045,.042,.036,.046],[.615,-.045,.012,.01,.012]];
+function horseHeadRing(s){let i=0;while(i<HHEAD.length-2&&HHEAD[i+1][0]<s)i++;const a=HHEAD[i],b=HHEAD[i+1];const t=clamp((s-a[0])/(b[0]-a[0]),0,1);return a.map((v,k)=>lerp(v,b[k],t))}
 function drawHorse(h,opt={}){
  const C=COATS[h.coat]||COATS.bay,sh=opt.shade??1;const g=clamp(h.gait,0,3),gi=Math.min(2,Math.floor(g)),gf=g-gi;const A=GAITS[gi],B=GAITS[gi+1];
- const ph=h.ph,tph=ph*TAU;const v=h.v;
- const bob=lerp(A.bob,B.bob,gf)*clamp(v/3,0,1)*(1+0*0),bobF=gf<.5?A.bobF:B.bobF;
+ const ph=h.ph,tph=ph*TAU;const v=h.v;const sf=clamp(v/16,0,1);
+ const bob=lerp(A.bob,B.bob,gf)*clamp(v/3,0,1),bobF=gf<.5?A.bobF:B.bobF;
  const pitch=lerp(A.pitch,B.pitch,gf)*Math.sin(tph+.9)*clamp(v/4,0,1);
- const yb=-Math.abs(Math.sin(tph*bobF*.5*2*PI/TAU*PI/PI))*0+Math.sin(tph*bobF)*bob;h.bob=yb;
+ const yb=Math.sin(tph*bobF)*bob;h.bob=yb;
  const f=[Math.sin(h.hd),0,Math.cos(h.hd)],r=[Math.cos(h.hd),0,-Math.sin(h.hd)];
- // the body frame, pitched
  const cp=Math.cos(pitch),sp=Math.sin(pitch);const F=V.add(V.sc(f,cp),[0,sp,0]),U=V.add(V.sc(f,-sp),[0,cp,0]),Rr=r;
  const O=[h.x,h.y+yb,h.z];
- const P_=(x,y,z)=>V.add(O,V.add(V.add(V.sc(Rr,x),V.sc(U,y)),V.sc(F,z)));
- const lvl=(x,y,z)=>V.add([h.x,h.y,h.z],V.add(V.add(V.sc(r,x),[0,y,0]),V.sc(f,z)));
- const cb=C.b,mat=4;
- sphAt(P_(0,1.3,-.02),Rr,U,F,.32,.37,.84,cb,mat,sh);sphAt(P_(0,1.3,.56),Rr,U,F,.29,.39,.42,cb,mat,sh);
- sphAt(P_(0,1.37,-.66),Rr,U,F,.33,.38,.47,cb,mat,sh);sphAt(P_(0,1.51,-.6),Rr,U,F,.27,.17,.4,cb,mat,sh);
- sphAt(P_(0,1.53,.45),Rr,U,F,.16,.17,.36,cb,mat,sh);sphAt(P_(0,1.06,0),Rr,U,F,.29,.24,.6,cb,mat,sh);
+ const P_=(x,y,z)=>[O[0]+Rr[0]*x+U[0]*y+F[0]*z,O[1]+Rr[1]*x+U[1]*y+F[1]*z,O[2]+Rr[2]*x+U[2]*y+F[2]*z];
+ const dors=d=>{const c=V.dot(d,F),s=V.dot(d,U);return V.add(V.sc(F,-s),V.sc(U,c))};// the upper side of a direction in the horse's midline
+ const cb=C.b,mat=18,gal=clamp(g-1.6,0,1.4);
+ skBegin([h.x,h.y,h.z],h.hd);
+ // the back flexes with the gallop: the loins coil as the hind legs reach under, and stretch as they push off
+ const flex=Math.sin(tph+1.1)*.05*gal*clamp(v/8,0,1);
+ const NB=HBODY.length,rings=[];
+ for(let i=0;i<NB;i++){const [z,t,b,w]=HBODY[i];const fy=z<-.3?flex*(z+.3)*.9:0;
+  rings.push({c:P_(0,(t+b)/2+fy,z),X:Rr,Y:U,rx:w,ry:(t-b)/2,e:.88})}
+ const belly=mix3(cb,[cb[0]*1.12,cb[1]*1.08,cb[2]*1.02],.5);
+ const BC=skN(26);loft(rings,BC,(i,j)=>{const a=j/BC*TAU;return Math.sin(a)<-.55?belly:cb},mat,sh,{def:(i,j,ca,sa,W,k)=>{
+  // a groove down the croup, the spine sunk a little between the muscles of the back
+  const z=HBODY[i][0];if(sa>.6){const dip=(z<-.4?.018:z<.45?.008:0)*Math.exp(-ca*ca*30);W[k]-=U[0]*dip;W[k+1]-=U[1]*dip;W[k+2]-=U[2]*dip}}});
+ // girth and belly: a slight bulge of the ribs behind the elbow
  // legs
  const off=[0,1,2,3].map(i=>{let a=A.off[i],b=B.off[i];let d=b-a;d-=Math.round(d);return(a+d*gf+1)%1});
  const duty=lerp(A.duty,B.duty,gf);const S=clamp(v*duty/Math.max(.5,h.fq||1),0,1.35);
- const legs=[[-1,1],[1,1],[-1,-1],[1,-1]];
+ const legs=[[-1,1],[1,1],[-1,-1],[1,-1]];const legC=C.l;const hoofC=[.06,.05,.042];const LC=skN(12);
  for(let i=0;i<4;i++){const [sd,fore]=legs[i];const lf=fore>0;
   const rootL=lf?[sd*.19,1.1,.62]:[sd*.19,1.12,-.7];const rootW=P_(...rootL);
   const p=(ph+off[i])%1;let hz,hy;const lift=(lf?lerp(A.lift[0],B.lift[0],gf):lerp(A.lift[1],B.lift[1],gf))*clamp(v/3,.25,1.2);
   if(v<.15){hz=0;hy=0}else if(p<duty){const s=p/duty;hz=S/2-S*s;hy=0}else{const s=(p-duty)/(1-duty);hz=-S/2+S*(.5-.5*Math.cos(PI*s));hy=lift*Math.pow(Math.sin(PI*s),.8)}
-  // in the level frame: z forward, y up from the ground under the horse
   const rl=[V.dot(V.sub(rootW,[h.x,h.y,h.z]),f),rootW[1]-h.y];
   const gz=rootL[2]+(lf?.06:-.06)+hz,gy=hy;
   const swing=p>=duty&&v>.15?Math.sin(PI*(p-duty)/(1-duty)):0;
-  const fet=[gz-.06-swing*(lf?.16:.08),gy+.2+swing*.04];
-  const l1=lf?.56:.56,l2=lf?.38:.43;const J=ik2(rl,fet,l1,l2,lf?1:-1);
-  const W=(zz,yy)=>V.add([h.x,h.y,h.z],V.add(V.add(V.sc(r,rootL[0]*(1-.02)),[0,yy,0]),V.sc(f,zz)));
-  const jw=W(J[0],J[1]),fw=W(fet[0],fet[1]),hw=W(gz,gy+.02);
-  const lc=lerp(0,1,1);const legC=C.l,upC=lf?mix3(cb,legC,.25):mix3(cb,legC,.15);
-  if(lf){sphAt(V.lerp(rootW,jw,.3),Rr,V.norm(V.sub(rootW,jw)),F,.12,.26,.14,cb,mat,sh);limbAt2(rootW,jw,.1,.11,.065,.07,f,upC,mat,sh)}
-  else{sphAt(V.add(rootW,V.sc(U,.1)),Rr,V.norm(V.sub(rootW,jw)),F,.17,.38,.3,cb,mat,sh);limbAt2(rootW,jw,.12,.14,.06,.075,f,upC,mat,sh)}
-  sphAt(jw,Rr,U,F,.06,.075,.07,legC,mat,sh);limbAt2(jw,fw,.048,.055,.04,.045,f,legC,mat,sh);sphAt(fw,Rr,U,F,.055,.06,.065,legC,mat,sh);
-  limbAt2(fw,hw,.042,.045,.05,.055,f,legC,mat,sh);M4.basis(_m,V.add(hw,[0,-.03,0]),V.sc(r,.15),[0,.1,0],V.sc(f,.16));inst(MESH.cyl,_m,.08*sh,.07*sh,.06*sh,2);
+  // in stance the fetlock sinks under the weight; in flight the hoof folds up behind
+  const load=p<duty&&v>.15?Math.sin(PI*p/duty)*.05*(1+gal*.6):0;
+  const fet=[gz-.06-swing*(lf?.18:.09),gy+.2+swing*.05-load];
+  const l1=.56,l2=lf?.38:.43;const Jn=ik2(rl,fet,l1,l2,lf?1:-1);
+  const W=(zz,yy)=>[h.x+r[0]*rootL[0]*.98+f[0]*zz,h.y+yy,h.z+r[2]*rootL[0]*.98+f[2]*zz];
+  const jw=W(Jn[0],Jn[1]),fw=W(fet[0],fet[1]);
+  // the hoof: flat on the ground in stance, tipped back as it leaves, curled under in flight
+  const tip=swing*(lf?1.25:.9)+(p<duty&&v>.15?Math.max(0,p/duty-.75)*2.4:0);
+  const hb=W(gz,gy+.0);const pd0=V.norm(V.sub(hb,fw));
+  const pd=V.norm(V.add(V.sc(pd0,Math.cos(tip*.6)),V.sc(f,-Math.sin(tip*.6))));
+  const cor=V.add(fw,V.sc(pd,.13)),toe=V.add(cor,V.sc(pd,.085));
+  const sfw=V.norm(V.sub(fw,jw));
+  let pts,rx,ry,cols;
+  if(lf){const el=V.add(V.lerp(rootW,jw,.1),V.sc(f,-.06));
+   pts=[P_(sd*.1,1.47,.69),P_(sd*.15,1.3,.68),el,V.lerp(rootW,jw,.42),V.lerp(rootW,jw,.8),jw,V.lerp(jw,fw,.2),V.lerp(jw,fw,.62),V.add(fw,V.sc(f,-.012)),V.lerp(fw,cor,.5),cor];
+   rx=[.05,.105,.1,.078,.056,.058,.044,.04,.049,.038,.046];ry=[.08,.17,.13,.09,.066,.07,.054,.05,.06,.041,.05]}
+  else{const st=V.add(V.lerp(rootW,jw,.24),V.sc(f,.07));
+   pts=[P_(sd*.08,1.58,-.8),P_(sd*.15,1.38,-.78),st,V.lerp(rootW,jw,.55),V.lerp(rootW,jw,.84),jw,V.lerp(jw,fw,.16),V.lerp(jw,fw,.62),V.add(fw,V.sc(f,-.012)),V.lerp(fw,cor,.5),cor];
+   rx=[.06,.15,.13,.088,.062,.056,.045,.042,.049,.038,.046];ry=[.1,.25,.2,.12,.088,.088,.062,.054,.06,.041,.05]}
+  cols=pts.map((_,k)=>k<4?cb:k===4?mix3(cb,legC,.35):k===5?mix3(cb,legC,.7):legC);
+  chain(pts,rx,ry,Rr,cols,LC,mat,sh);
+  // the point of the hock, the chestnut and the ergot
+  if(!lf)sphAt(V.add(jw,V.add(V.sc(f,-.06),V.sc(sfw,-.02))),Rr,sfw,f,.03,.05,.03,mix3(cb,legC,.6),mat,sh);
+  // the hoof: a horn cup, flared to the ground
+  const hx=V.norm(V.sub(Rr,V.sc(pd,V.dot(Rr,pd))));const hy2=V.cross(pd,hx);
+  const sole=V.norm(V.add(V.sc(f,Math.cos(tip)),[0,-Math.sin(tip)*.0,0]));
+  loft([{c:V.add(cor,V.sc(pd,-.012)),X:hx,Y:hy2,rx:.047,ry:.05},{c:cor,X:hx,Y:hy2,rx:.05,ry:.054},{c:V.lerp(cor,toe,.55),X:hx,Y:hy2,rx:.056,ry:.062},
+   {c:V.add(toe,V.sc(sole,.004)),X:hx,Y:V.norm(V.cross(pd,hx)),rx:.062,ry:.07},{c:V.add(toe,V.sc(pd,.006)),X:hx,Y:hy2,rx:.03,ry:.035}],skN(10),
+   (ii)=>ii<1?mix3(legC,hoofC,.5):hoofC,12,sh);
  }
- // neck and head
+ // neck: an arched crest over a straight throat, from deep in the chest up to the poll
  const gN=lerp(A.neck,B.neck,gf)*Math.sin(tph+2.2)*clamp(v/4,0,1);const lean=g>2?.3:g>1?.14:0;
- const n0=P_(0,1.5,.74),ny=Math.cos(.62+lean+gN),nz=Math.sin(.62+lean+gN);const NL=.64;
- const nd=V.norm(V.add(V.sc(U,ny),V.sc(F,nz)));const n1=V.add(n0,V.sc(nd,NL));
- {const side=V.norm(V.cross(nd,Rr));const S=V.sc(side,-1);// a deep, arched neck: one long smooth ellipsoid, wide at the chest
-  sphAt(V.add(V.lerp(n0,n1,.45),V.sc(S,.02)),Rr,nd,S,.135,NL*.68,.21,cb,mat,sh);
-  sphAt(V.add(n0,V.add(V.sc(nd,-.05),V.sc(S,.05))),Rr,nd,S,.22,.3,.3,cb,mat,sh)}
- const hd=V.norm(V.add(V.sc(nd,.2),V.add(V.sc(F,.62),V.sc(U,-.5))));const hside=V.norm(V.cross(hd,Rr));
- const hc=V.add(n1,V.sc(hd,.26));sphAt(hc,Rr,V.sc(hside,-1),hd,.11,.13,.33,cb,mat,sh);
- sphAt(V.add(n1,V.sc(hd,.05)),Rr,V.sc(hside,-1),hd,.125,.15,.15,cb,mat,sh);
- sphAt(V.add(n1,V.sc(hd,.5)),Rr,V.sc(hside,-1),hd,.085,.1,.14,mix3(cb,C.mz,.6),mat,sh);
- for(const s of [-1,1]){const e=V.add(V.add(n1,V.sc(Rr,s*.07)),V.add(V.sc(hside,-.12),V.sc(hd,-.04)));limbAt(e,V.add(e,V.add(V.sc(hside,-.15),V.sc(hd,-.06))),.03,f,cb,mat,sh,MESH.cone);
-  sphAt(V.add(V.add(n1,V.sc(Rr,s*.1)),V.add(V.sc(hd,.15),V.sc(hside,-.05))),Rr,U,F,.02,.02,.02,[.01,.01,.01],2,sh)}
- // mane and tail
- const mc=C.m;const fl=Math.sin(G.t*9+h.x)*.02*clamp(v/10,0,1);
- for(let i=0;i<5;i++){const t=.05+i*.2;const c=V.add(V.lerp(n0,n1,t),V.add(V.sc(V.norm(V.cross(nd,Rr)),-.2+t*.07),V.sc(Rr,.04+fl)));sphAt(c,Rr,V.sc(V.norm(V.cross(nd,Rr)),-1),nd,.04,.09,.17,mc,16,sh)}
- const dock=P_(0,1.48,-1.1);const ta=lerp(.25,.85,clamp(v/15,0,1))+Math.sin(G.t*5+h.z)*.08;const sw=Math.sin(tph*2)*.12*clamp(v/6,0,1);
- let tp=dock;const tdir=V.norm(V.add(V.add(V.sc(F,-Math.sin(ta)),V.sc(U,-Math.cos(ta))),V.sc(Rr,sw)));
- for(let i=0;i<4;i++){const d2=V.norm(V.add(tdir,V.sc(U,-i*.12*(1-clamp(v/15,0,1)))));const n=V.add(tp,V.sc(d2,.2));limbAt2(tp,n,.035+i*.008,.045+i*.01,.04+i*.009,.05+i*.011,f,mc,16,sh);tp=n}
- sphAt(V.add(tp,[0,-.05,0]),Rr,U,F,.055,.12,.06,mc,16,sh);
+ const na=.7+lean+gN;const nd=V.norm(V.add(V.sc(U,Math.cos(na)),V.sc(F,Math.sin(na))));const NL=.8;
+ const n0=P_(0,1.36,.6),n1=V.add(n0,V.sc(nd,NL));const nUp=dors(nd);const ctrl=V.add(V.lerp(n0,n1,.5),V.sc(nUp,.07));
+ const bez=t=>V.add(V.add(V.sc(n0,(1-t)*(1-t)),V.sc(ctrl,2*t*(1-t))),V.sc(n1,t*t));
+ const NR=9,nrs=[];
+ for(let i=0;i<NR;i++){const t=i/(NR-1);const c=bez(t),T=V.norm(V.sub(bez(Math.min(1,t+.02)),bez(Math.max(0,t-.02))));const Y=dors(T);
+  const rx=lerp(.25,.095,Math.pow(t,.75)),ryU=lerp(.3,.13,Math.pow(t,.9)),ryD=lerp(.34,.12,Math.pow(t,.7));
+  nrs.push({c,X:Rr,Y,rx,ry:ryU,ry2:ryD,T,col:cb})}
+ loft(nrs,skN(20),null,mat,sh);
+ // the head
+ const hdA=-.85+lean*.7-gN*.8+(g<.5?.12:0);// below level: the face slopes down from the poll
+ let hd=V.norm(V.add(V.sc(F,Math.cos(hdA)),V.sc(U,Math.sin(hdA))));const hY=dors(hd);
+ const hp0=V.add(n1,V.sc(hY,-.02));const hrs=[];
+ for(const [s,oc,rx,ru,rdn] of HHEAD){const c=V.add(V.add(hp0,V.sc(hd,s)),V.sc(hY,oc));const m=s>.42?mix3(cb,C.mz,clamp((s-.42)/.1,0,1)):cb;hrs.push({c,X:Rr,Y:hY,rx,ry:ru,ry2:rdn,col:m})}
+ loft(hrs,skN(20),null,mat,sh,{def:(i,j,ca,sa,W,k)=>{// a flat face and the cheekbone's edge; the nostrils flare
+  const s=HHEAD[i][0];if(s>.15&&s<.5&&sa>.2){const fl=.012*sa;W[k]-=hY[0]*fl;W[k+1]-=hY[1]*fl;W[k+2]-=hY[2]*fl}}});
+ const at=s=>{const q=horseHeadRing(s);return[V.add(V.add(hp0,V.sc(hd,s)),V.sc(hY,q[1])),q]};
+ // eyes, nostrils, the mouth's line
+ for(const s of [-1,1]){
+  {const [c,q]=at(.15);const e=V.add(V.add(c,V.sc(Rr,s*q[2]*.86)),V.sc(hY,q[3]*.42));sphAt(e,Rr,hY,hd,.022,.026,.032,[.012,.01,.01],6,sh);
+   sphAt(V.add(e,V.add(V.sc(hY,.016),V.sc(Rr,s*.004))),Rr,hY,hd,.026,.012,.04,cb,mat,sh)}
+  {const [c,q]=at(.555);const nn=V.add(V.add(c,V.sc(Rr,s*q[2]*.6)),V.sc(hY,q[3]*.35));sphAt(V.add(nn,V.sc(hd,.012)),Rr,hY,hd,.016,.024,.02,[.02,.012,.01],0,sh)}
+  {const [c,q]=at(.56);const m=V.add(V.add(c,V.sc(Rr,s*q[2]*.55)),V.sc(hY,-q[4]*.55));sphAt(m,Rr,hY,hd,.006,.008,.05,[.03,.02,.018],0,sh)}}
+ // ears: up from the poll, pricked forward at an easy pace, laid back at the run, and never quite still
+ const earA=lerp(.35,-.55,clamp(g-1.5,0,1.5)/1.5);
+ for(const s of [-1,1]){const tw=Math.sin(G.t*(1.3+s*.2)+h.x*.7+s)*.18;
+  const eb=V.add(V.add(n1,V.sc(Rr,s*.055)),V.add(V.sc(hY,.06),V.sc(hd,.01)));
+  const ed=V.norm(V.add(V.add(V.sc(U,1),V.sc(F,earA+tw)),V.sc(Rr,s*.32)));
+  const ex=V.norm(V.cross(ed,U));const ey=V.cross(ed,ex);
+  const ep=k=>V.add(eb,V.sc(ed,k));
+  loft([{c:ep(-.02),X:ex,Y:ey,rx:.035,ry:.028},{c:ep(.03),X:ex,Y:ey,rx:.04,ry:.03},{c:ep(.09),X:ex,Y:ey,rx:.032,ry:.022},{c:ep(.14),X:ex,Y:ey,rx:.016,ry:.012},{c:ep(.165),X:ex,Y:ey,rx:.003,ry:.003}],skN(8),cb,mat,sh,
+   {def:(i,j,ca,sa,W,k)=>{if(sa>0&&i>0&&i<4){const cup=-.018*sa;W[k]+=ey[0]*cup;W[k+1]+=ey[1]*cup;W[k+2]+=ey[2]*cup}}})}
+ // the mane: a curtain of locks off the crest, combed to the off side; it lifts and streams back with speed and jumps with each stride
+ const mc=C.m;const mside=V.sc(Rr,-1);const bounce=Math.sin(tph*bobF-.8)*clamp(v/6,0,1);
+ const MS=Math.round(16*SK.lod);const MP=4;
+ for(let i=0;i<MS;i++){const t=.04+i/(MS-1)*.9;const q=nrs[Math.min(NR-1,Math.floor(t*(NR-1)))],q2=nrs[Math.min(NR-1,Math.floor(t*(NR-1))+1)];const u=t*(NR-1)-Math.floor(t*(NR-1));
+  const c=V.lerp(q.c,q2.c,u),Y=V.norm(V.lerp(q.Y,q2.Y,u)),ry=lerp(q.ry,q2.ry,u),T=V.norm(V.lerp(q.T,q2.T,u));
+  let p0=V.add(V.add(c,V.sc(Y,ry*.97)),V.sc(mside,.012));const len=(.2+.12*Math.sin(PI*t))*(1-.08*(i%3));
+  const pts=[p0],sides=[T];let d=V.norm(V.add(V.add(V.sc(mside,.7),V.sc(U,-.8+sf*.3+bounce*.15)),V.sc(F,-sf*.75)));
+  for(let k=1;k<MP;k++){const fl=Math.sin(G.t*(11+sf*8)+i*1.7+k*1.3+h.x)*.25*sf;
+   d=V.norm(V.add(V.add(d,V.sc(U,-.22*(1-sf))),V.add(V.sc(Rr,fl*.4),V.sc(U,fl*.3))));p0=V.add(p0,V.sc(d,len/(MP-1)));pts.push(p0);sides.push(T)}
+  strip(pts,sides,[.045,.04,.03,.012],mc,16,sh)}
+ // the forelock, over the brow
+ for(const s of [-1,0,1]){const b=V.add(V.add(n1,V.sc(hY,.08)),V.sc(Rr,s*.025));const pts=[b];let d=V.norm(V.add(hd,V.sc(hY,.25)));let pp=b;
+  for(let k=1;k<4;k++){d=V.norm(V.add(d,V.sc(hY,-.18)));pp=V.add(pp,V.sc(d,.055));pts.push(pp)}
+  strip(pts,Rr,[.025,.022,.016,.008],mc,16,sh)}
+ // the tail: a dock, then a fall of hair that lifts behind a running horse and swings with its stride
+ const ta=lerp(.3,.95,sf)+Math.sin(G.t*5+h.z)*.08;const sw=Math.sin(tph*2)*.12*clamp(v/6,0,1);
+ const tdir=V.norm(V.add(V.add(V.sc(F,-Math.sin(ta)),V.sc(U,-Math.cos(ta))),V.sc(Rr,sw)));
+ const d0=P_(0,1.5,-1.1);const dk=[V.add(d0,V.sc(F,.05)),d0];let dp=d0,dd=V.norm(V.add(V.sc(F,-1),V.sc(U,.15)));
+ for(let k=0;k<3;k++){dd=V.norm(V.lerp(dd,tdir,.5));dp=V.add(dp,V.sc(dd,.09));dk.push(dp)}
+ chain(dk,[.07,.065,.055,.045,.035],[.07,.065,.055,.045,.035],Rr,[cb,cb,mix3(cb,mc,.4),mc,mc],skN(10),mat,sh);
+ const TS=Math.round(14*SK.lod),TP=7;
+ for(let i=0;i<TS;i++){const u=i/(TS-1);const root=V.lerp(dk[2],dk[4],u*.9);const sp=(i%2?1:-1)*(.2+.5*((i*7%5)/5));
+  const wd=V.norm(V.add(V.sc(Rr,Math.cos(sp)),V.sc(U,Math.sin(sp)*.6)));
+  let p0=V.add(root,V.sc(wd,.02));const pts=[p0],sides=[];const len=.62+.18*((i*3%4)/4);
+  let d=V.norm(V.add(tdir,V.sc(wd,.12)));
+  for(let k=1;k<TP;k++){const kk=k/(TP-1);const wave=Math.sin(G.t*(6+sf*6)+kk*3.2+i*.9)*(.05+.12*sf)*kk;
+   d=V.norm(V.add(V.add(d,V.sc(U,-.16*(1-sf*.85))),V.add(V.sc(Rr,wave),V.sc(wd,.02))));p0=V.add(p0,V.sc(d,len/(TP-1)));pts.push(p0)}
+  for(let k=0;k<TP;k++)sides.push(wd);
+  strip(pts,sides,[.03,.034,.036,.036,.032,.024,.01],mc,16,sh)}
  // tack
- if(opt.tack!==false){const sc=V.add(P_(0,1.7,.02),[0,0,0]);M4.basis(_m,sc,Rr,U,F);inst(MESH.saddle,_m,.32*sh,.18*sh,.1*sh,0);
-  M4.basis(_m,P_(0,1.64,.02),V.sc(Rr,.74),V.sc(U,.05),V.sc(F,.72));const bl=opt.blanket||[.42,.06,.04];inst(MESH.blanket,_m,bl[0]*sh,bl[1]*sh,bl[2]*sh,0);
-  M4.basis(_m,V.add(P_(0,1.76,-.5),V.sc(Rr,-.3)),V.sc(U,.17),V.sc(Rr,.6),V.sc(F,.17));inst(MESH.cyl,_m,.3*sh,.22*sh,.14*sh,0);
+ let bitP=null;
+ if(opt.tack!==false){
+  // the bridle: crownpiece, browband, noseband, throatlatch, cheekpieces and a bit
+  const lc=[.1,.055,.03];const band=(s,sc,w,col)=>{const [c,q]=at(s);const c0=V.add(c,V.sc(hd,-w)),c1=V.add(c,V.sc(hd,w));
+   loft([{c:c0,X:Rr,Y:hY,rx:q[2]*sc,ry:q[3]*sc,ry2:q[4]*sc},{c:c1,X:Rr,Y:hY,rx:q[2]*sc,ry:q[3]*sc,ry2:q[4]*sc}],skN(14),col,12,sh)};
+  band(.0,1.08,.012,lc);band(.4,1.1,.014,lc);
+  const thr=[];for(let k=0;k<7;k++){const a=-PI/2+PI*k/6;const [c,q]=at(.07-.06*Math.sin(Math.abs(a)));thr.push(V.add(V.add(c,V.sc(Rr,Math.sin(a)*q[2]*1.07)),V.sc(hY,-Math.cos(a)*q[4]*1.04-.01)))}
+  strip(thr,hd,.008,lc,12,sh);
+  for(const s of [-1,1]){const pts=[];for(let k=0;k<6;k++){const ss=lerp(-.0,.55,k/5);const [c,q]=at(ss);const a=lerp(.15,-.35,k/5);pts.push(V.add(V.add(c,V.sc(Rr,s*q[2]*1.07*Math.cos(a))),V.sc(hY,Math.sin(a)*(a>0?q[3]:q[4]))))}
+   strip(pts,hY,.011,lc,12,sh);
+   const [c,q]=at(.565);const b=V.add(V.add(c,V.sc(Rr,s*q[2]*1.02)),V.sc(hY,-q[4]*.45));sphAt(b,Rr,hY,hd,.005,.02,.02,[.2,.2,.21],2,sh);(bitP=bitP||[]).push(b)}
+  // a stock saddle shaped to the back: wool blanket, leather skirts, a dished seat between the cantle and the swell, the horn, fenders
+  const bodyAt=(z,a,out)=>{let i=0;while(i<NB-2&&HBODY[i+1][0]<z)i++;const q=HBODY[i],q2=HBODY[i+1];const t=clamp((z-q[0])/(q2[0]-q[0]),0,1);
+   const top=lerp(q[1],q2[1],t),bot=lerp(q[2],q2[2],t),w=lerp(q[3],q2[3],t);const fy=z<-.3?flex*(z+.3)*.9:0;
+   let ca=Math.cos(a),sa=Math.sin(a);ca=Math.sign(ca)*Math.pow(Math.abs(ca),.88);sa=Math.sign(sa)*Math.pow(Math.abs(sa),.88);
+   return P_((w+out)*ca,(top+bot)/2+fy+((top-bot)/2+out)*sa,z)};
+  const sheet=(zs,as,out,col,mt)=>{const W=_skW,R=zs.length,Cn=as.length;for(let i=0;i<R;i++)for(let j=0;j<Cn;j++){const a=typeof as[j]==='function'?as[j](zs[i]):as[j];const p=bodyAt(zs[i],a,out(zs[i],a,i,j));W.set(p,(i*Cn+j)*3)}
+   skGrid(W,R,Cn,false,col,mt,sh)};
+  const span=(n,f)=>Array.from({length:n},(_,k)=>f(k/(n-1)));
+  const bl=opt.blanket||[.42,.06,.04],cream=[.62,.52,.36];const lea=[.3,.17,.09],lea2=[.22,.12,.06];
+  const bz=span(9,t=>lerp(-.42,.44,t)),ba=span(skN(14),t=>PI/2+lerp(-1.22,1.22,t));
+  sheet(bz,ba,(z,a)=>.016,(i,j)=>{const e=Math.abs(j/(ba.length-1)-.5)*2;return e>.86&&e<.93||i===1||i===7?cream:bl},0);
+  const sk=z=>.98-.3*Math.pow(Math.abs(z+.01)/.31,4);const sz=span(8,t=>lerp(-.32,.3,t));
+  sheet(sz,span(skN(14),t=>z=>PI/2+lerp(-sk(z),sk(z),t)),()=>.036,lea,12);
+  const seat=[[-.33,.03],[-.31,.15],[-.26,.11],[-.15,.055],[-.02,.045],[.1,.06],[.18,.09],[.24,.125],[.28,.115],[.3,.035]];
+  sheet(seat.map(q=>q[0]),span(skN(12),t=>PI/2+lerp(-.6,.6,t)),(z,a,i)=>{const u=(a-PI/2)/.6;return .04+seat[i][1]*(1-u*u)},(i,j)=>i<2||i>7?lea2:lea,12);
+  {const hb=bodyAt(.255,PI/2,.15);const hu=V.norm(V.add(U,V.sc(F,.35)));
+   chain([V.add(hb,V.sc(hu,-.03)),hb,V.add(hb,V.sc(hu,.045)),V.add(hb,V.sc(hu,.07)),V.add(hb,V.sc(hu,.085)),V.add(hb,V.sc(hu,.09))],[.024,.022,.017,.036,.03,.004],[.024,.022,.017,.036,.03,.004],Rr,lea2,skN(10),12,sh)}
+  for(const s of [-1,1]){const a0=s>0?.95:PI-.95,a1=s>0?-.3:PI+.3;
+   sheet(span(4,t=>lerp(-.08,.12,t)),span(6,t=>lerp(a0,a1,t)),(z,a,i,j)=>.05+j*.004,lea,12)}
+  M4.basis(_m,bodyAt(-.47,PI/2,.07),V.sc(U,.15),V.sc(Rr,.56),V.sc(F,.15));M4.basis(_m,V.add(bodyAt(-.47,PI/2,.07),V.sc(Rr,-.28)),V.sc(U,.15),V.sc(Rr,.56),V.sc(F,.15));inst(MESH.cyl,_m,.3*sh,.22*sh,.14*sh,0);
+  // the cinch, around the barrel at the girth
+  {const z=.3,i=9;const q=HBODY[i],q2=HBODY[i+1];const tt=(z-q[0])/(q2[0]-q[0]);const top=lerp(q[1],q2[1],tt),bot=lerp(q[2],q2[2],tt),w=lerp(q[3],q2[3],tt)*1.035;
+   loft([z-.035,z+.035].map(zz=>({c:P_(0,(top+bot)/2,zz),X:Rr,Y:U,rx:w,ry:(top-bot)/2*1.03,e:.88})),skN(22),[.16,.11,.07],12,sh,{a0:-PI*1.05,a1:PI*.05})}
   for(const s of [-1,1]){sphAt(P_(s*.33,1.47,-.45),Rr,U,F,.06,.12,.14,[.1,.06,.035],12,sh);
-   const st=P_(s*.36,1.02+(opt.stirrupY||0),.12);if(!opt.rider)sphAt(st,Rr,U,F,.04,.05,.05,[.1,.1,.1],2,sh)}
-  // reins from the bit to the rider's hand
-  if(opt.hand){const bit=V.add(n1,V.sc(hd,.5));for(const s of [-1,1])limbAt(V.add(bit,V.sc(Rr,s*.08)),opt.hand,.008,f,[.1,.06,.03],12,sh)}}
- return{n0,n1,hd,F,U,R:Rr,P_};
+   if(!opt.rider){const top=P_(s*.31,1.6,.08),st=P_(s*.34,1.0+(opt.stirrupY||0)+Math.sin(tph*2+s)*.02*clamp(v/5,0,1),.1);strip([top,V.lerp(top,st,.5),st],F,.022,[.14,.09,.05],12,sh);
+    M4.basis(_m,st,V.sc(Rr,.045),V.sc(U,.012),V.sc(F,.07));inst(MESH.box,_m,.25*sh,.25*sh,.26*sh,2)}}
+  // reins: from the bit to the rider's hand, or knotted and lying on the neck
+  const hand=opt.hand||(opt.rider?null:V.add(nrs[3].c,V.sc(nrs[3].Y,nrs[3].ry)));
+  if(hand&&bitP)for(const b of bitP){const pts=[];for(let k=0;k<=7;k++){const t=k/7;const pp=V.lerp(b,hand,t);pp[1]-=Math.sin(PI*t)*(opt.hand?.05:.1);pts.push(pp)}
+   const sd=V.norm(V.cross(V.sub(hand,b),[0,1,0]));strip(pts,V.cross(sd,V.norm(V.sub(hand,b))).map(x=>x),.008,[.09,.055,.03],12,sh)}
+ }
+ skEnd();
+ return{n0,n1,hd,F,U,R:Rr,P_,bit:bitP};
 }
+
 /* ---------- people ---------- */
 const SKIN=[lin('#c69072'),lin('#a87052'),lin('#8a5a40'),lin('#d8a888')];
+const HAIR=[lin('#2a1c12'),lin('#4a3220'),lin('#151110'),lin('#6a5a48')];
+// the torso: s up the spine, half width, half depth, forward offset, what covers it
+const TORSO=[[-.11,.12,.095,0,'p'],[-.05,.158,.108,-.006,'p'],[.03,.168,.114,-.012,'p'],[.1,.153,.1,-.004,'t'],[.19,.158,.102,.004,'t'],[.28,.172,.11,.012,'t'],
+ [.36,.185,.116,.017,'t'],[.43,.19,.104,.006,'t'],[.48,.165,.088,-.008,'t'],[.52,.095,.07,-.004,'c'],[.55,.058,.058,.004,'n'],[.6,.054,.056,.01,'n'],[.64,.05,.05,.014,'n']];
+// the head: s up from its center, half width, half depth, forward offset
+const HEAD=[[-.115,.012,.012,.012,.07],[-.105,.03,.03,.02,.065],[-.09,.048,.05,.035,.045],[-.07,.062,.07,.055,.03],[-.045,.07,.085,.075,.02],[-.01,.074,.092,.095,.012],[.025,.077,.096,.104,.006],
+ [.06,.078,.096,.106,0],[.09,.074,.09,.1,-.004],[.115,.062,.075,.085,-.008],[.135,.04,.05,.055,-.008],[.148,.01,.012,.012,-.008]];
 function drawPerson(o){
- // o: base (feet or seat) world, fwd yaw, pose, aim dir (world), colors, gun, crouch, ride {horse frame}, phase, shade
  const sh=o.shade??1;const yaw=o.yaw;const f=[Math.sin(yaw),0,Math.cos(yaw)],r=[-Math.cos(yaw),0,Math.sin(yaw)],up=[0,1,0];
- const B=o.base;const L=(x,y,z)=>V.add(B,V.add(V.add(V.sc(r,x),[0,y,0]),V.sc(f,z)));
- const col=o.col,skin=o.skin||SKIN[0],pose=o.pose;
- let pelvis,chestUp,hips,knees,feet,lean=0,lift=0;
- if(pose==='ride'){pelvis=L(0,.02+o.rise,-.02);lean=o.lean;hips=[L(-.11,.02+o.rise,0),L(.11,.02+o.rise,0)];knees=[L(-.33,-.18,.32),L(.33,-.18,.32)];feet=[L(-.36,-.62,.18),L(.36,-.62,.18)]}
+ const B=o.base;const L=(x,y,z)=>[B[0]+r[0]*x+f[0]*z,B[1]+y,B[2]+r[2]*x+f[2]*z];
+ const col=o.col,skin=o.skin||SKIN[0],pose=o.pose;const hair=HAIR[Math.abs(Math.round((skin[0]+skin[1])*37))%4];
+ let pelvis,hips,knees,feet,lean=0;
+ if(pose==='ride'){pelvis=L(0,.02+o.rise,-.02);lean=o.lean;hips=[L(-.1,.0+o.rise,0),L(.1,.0+o.rise,0)];knees=[L(-.33,-.21,.24),L(.33,-.21,.24)];feet=[L(-.4,-.63,.12),L(.4,-.63,.12)]}
  else if(pose==='kneel'){pelvis=L(0,.58,-.05);lean=.15;hips=[L(-.1,.58,-.05),L(.1,.58,-.05)];knees=[L(-.12,.08,-.12),L(.12,.5,.36)];feet=[L(-.12,.06,-.5),L(.13,.05,.38)]}
  else if(pose==='crouch'){pelvis=L(0,.62,-.08);lean=.55;hips=[L(-.1,.62,-.08),L(.1,.62,-.08)];knees=[L(-.13,.48,.3),L(.13,.48,.3)];feet=[L(-.14,.05,.05),L(.14,.05,.05)]}
  else if(pose==='run'||pose==='walk'){const p=o.ph*TAU,a=pose==='run'?.55:.3;pelvis=L(0,.95+Math.abs(Math.sin(p))*.04,0);lean=pose==='run'?.12:.03;
@@ -2418,32 +2622,107 @@ function drawPerson(o){
  let ad=o.aim||f;const ay=Math.atan2(ad[0],ad[2]);let tw=angWrap(ay-yaw);const twc=clamp(tw,-1.3,1.3);
  const cy=yaw+twc*.75;const cf=[Math.sin(cy),0,Math.cos(cy)],cr=[-Math.cos(cy),0,Math.sin(cy)];
  const tl=lean+(o.extraLean||0);const tu=V.norm(V.add(V.sc(up,Math.cos(tl)),V.sc(cf,Math.sin(tl))));
- const chest=V.add(pelvis,V.sc(tu,.42)),neck=V.add(pelvis,V.sc(tu,.56)),headC=V.add(neck,V.add(V.sc(tu,.13),V.sc(cf,.02)));
- const shoulders=[V.add(V.add(pelvis,V.sc(tu,.47)),V.sc(cr,-.19)),V.add(V.add(pelvis,V.sc(tu,.47)),V.sc(cr,.19))];
- const ctop=o.coat?col.coat:col.vest;
- sphAt(pelvis,r,up,f,.165,.12,.11,col.pants,0,sh);
- limbAt(pelvis,chest,.15,cf,col.shirt,0,sh);sphAt(V.add(pelvis,V.sc(tu,.36)),cr,tu,cf,.18,.19,.115,ctop,o.coat?0:0,sh);
- if(o.coat){if(pose!=='ride'){M4.basis(_m,V.add(pelvis,V.sc(tu,.12)),cr,tu,cf);inst(MESH.coat,_m,col.coat[0]*sh,col.coat[1]*sh,col.coat[2]*sh,0)}
-  else{// in the saddle the duster's skirts fall back over the horse's flanks
-   const ty=V.norm(V.add(tu,V.sc(f,.55)));M4.basis(_m,V.add(pelvis,V.add(V.sc(tu,.16),V.sc(f,-.06))),V.sc(cr,1.35),V.sc(ty,.62),V.sc(V.cross(cr,ty),1.2));inst(MESH.coat,_m,col.coat[0]*sh,col.coat[1]*sh,col.coat[2]*sh,0)}}
- limbAt(neck,V.add(neck,V.sc(tu,.08)),.05,cf,skin,5,sh);
- const hy=V.norm(V.add(tu,V.sc(cf,o.hp||0)));sphAt(headC,cr,hy,cf,.095,.115,.105,skin,5,sh);sphAt(V.add(headC,V.add(V.sc(cf,.1),V.sc(hy,-.01))),cr,hy,cf,.022,.03,.03,skin,5,sh);
- if(o.mask)sphAt(V.add(headC,V.add(V.sc(cf,.02),V.sc(hy,-.045))),cr,hy,cf,.1,.065,.1,o.mask,0,sh);
- else if(o.stache)sphAt(V.add(headC,V.add(V.sc(cf,.09),V.sc(hy,-.04))),cr,hy,cf,.045,.012,.02,col.hat,0,sh);
- const hatM=MESH[o.hat||'hat'];M4.basis(_m,V.add(headC,V.sc(hy,.075)),cr,hy,cf);inst(hatM,_m,col.hat[0]*sh,col.hat[1]*sh,col.hat[2]*sh,0);
- // legs
- for(let i=0;i<2;i++){limbAt(hips[i],knees[i],.075,f,col.pants,0,sh);sphAt(knees[i],r,up,f,.065,.065,.065,col.pants,0,sh);limbAt(knees[i],feet[i],.058,f,[.12,.08,.05],12,sh);
-  sphAt(V.add(feet[i],V.sc(f,.06)),r,up,f,.055,.045,.12,[.1,.065,.04],12,sh)}
+ const ty=V.norm(V.sub(cf,V.sc(tu,V.dot(cf,tu))));
+ const chest=V.add(pelvis,V.sc(tu,.42)),neck=V.add(pelvis,V.sc(tu,.56)),headC=V.add(neck,V.add(V.sc(tu,.145),V.sc(ty,.012)));
+ const shoulders=[V.add(V.add(pelvis,V.sc(tu,.455)),V.sc(cr,-.185)),V.add(V.add(pelvis,V.sc(tu,.455)),V.sc(cr,.185))];
+ skBegin(B,yaw);
+ const top=o.coat?col.coat:col.vest,sleeve=o.coat?col.coat:col.shirt;const bootC=[.085,.055,.035],beltC=[.075,.05,.03];
+ const neckC=o.mask||(o.stache?mix3(col.shirt,[.5,.08,.05],.6):skin);
+ const TC=skN(18);
+ // the wind on the cloth: the horse's speed, or the train's
+ const wind=o.wind||[0,0,0];const ws=V.len(wind);const wd=ws>.1?V.sc(wind,1/ws):[0,0,0];const wk=clamp(ws/14,0,1);
+ {const rs=TORSO.map(([s,rx,rz,fo,k])=>({c:V.add(V.add(pelvis,V.sc(tu,s)),V.sc(ty,fo)),X:cr,Y:ty,rx,ry:rz,ry2:rz*.92,k}));
+  loft(rs,TC,(i,j)=>{const k=rs[i].k;if(k==='p')return col.pants;if(k==='n')return i===10?neckC:skin;if(k==='c')return o.coat?col.coat:col.shirt;
+   const a=j/TC*TAU,fr=Math.sin(a);if(i>3&&fr>.93){if(!o.coat||fr>.985)return col.shirt;return col.vest}if(o.coat&&i>3&&fr>.9)return mix3(top,[0,0,0],.3);return top},0,sh)}
+ // the gunbelt, slung low on the gun side, its holster and buckle
+ {const bx=V.norm(V.add(cr,V.sc(tu,-.13)));const bc=V.add(pelvis,V.sc(tu,.035));
+  loft([-.025,.025].map(w=>({c:V.add(bc,V.sc(tu,w)),X:bx,Y:ty,rx:.178,ry:.124,ry2:.118})),TC,beltC,12,sh);
+  sphAt(V.add(bc,V.sc(ty,.124)),cr,tu,ty,.028,.022,.008,[.55,.42,.2],3,sh);
+  const hp=V.add(V.add(pelvis,V.sc(cr,.19)),V.sc(tu,-.03));const hd=V.norm(V.add(V.sc(tu,-1),V.sc(ty,.18)));
+  chain([hp,V.add(hp,V.sc(hd,.1)),V.add(hp,V.sc(hd,.2)),V.add(hp,V.sc(hd,.23))],[.03,.032,.026,.012],[.05,.045,.03,.012],cr,beltC,8,12,sh);
+  if(o.gun!=='revolver'){M4.basis(_m,V.add(hp,V.sc(hd,-.02)),cr,V.sc(ty,-1),V.sc(hd,-1));inst(MESH.revolver,_m,sh,sh,sh,0)}}
+ // the duster's skirts: hung from the waist, flaring, open at the front; in the saddle they part at the vent and fall over the horse's flanks
+ if(o.coat){const W=_skW;const RW=6;const CW=skN(16);const wc=V.add(pelvis,V.sc(tu,.1));
+  const flap=(a,t)=>Math.sin(G.t*(7+ws*.5)+a*3.1+t*4.2)*.045*t*(.25+wk);
+  if(pose!=='ride'){const len=.78;const hang=V.norm(V.add(V.sc(tu,-.4),V.sc(up,-.6)));const a0=.48,a1=TAU-.48;
+   for(let i=0;i<RW;i++){const t=i/(RW-1);for(let j=0;j<CW;j++){const a=a0+(a1-a0)*j/(CW-1);const ca=Math.cos(a),sa=Math.sin(a);
+    const rx=lerp(.178,.29,t),rz=lerp(.124,.22,t);let p=V.add(V.add(V.add(wc,V.sc(hang,len*t)),V.sc(cr,sa*rx)),V.sc(ty,ca*rz));
+    p=V.add(p,V.add(V.sc(wd,(.32*t*t)*wk),V.sc(up,(.12*t*t)*wk+flap(a,t))));if(p[1]<B[1]+.04)p[1]=B[1]+.04;
+    const k=(i*CW+j)*3;W[k]=p[0];W[k+1]=p[1];W[k+2]=p[2]}}
+   skGrid(W,RW,CW,false,col.coat,0,sh)}
+  else{const gy=o.horseY??(B[1]-1.72);
+   for(const sd of [-1,1]){const a0=sd>0?PI*.38:PI*1.06,a1=sd>0?PI*.94:PI*1.62;
+    for(let i=0;i<RW;i++){const t=i/(RW-1);for(let j=0;j<CW;j++){const a=a0+(a1-a0)*j/(CW-1);const sa=Math.sin(a),ca=Math.cos(a);
+     let p=V.add(V.add(wc,V.sc(cr,sa*lerp(.18,.2,t))),V.sc(ty,ca*lerp(.125,.16,t)));
+     p=V.add(p,V.add(V.sc(up,-.7*t),V.sc(f,-.28*t*Math.max(0,-ca))));p=V.add(p,V.add(V.sc(wd,(.35*t*t)*wk),V.sc(up,(.16*t*t)*wk+flap(a,t))));
+     // keep clear of the horse: its barrel is about .33 to a side at the saddle
+     const rel=V.sub(p,B);const lx=V.dot(rel,r),yy=p[1]-gy;const half=.335*Math.sqrt(Math.max(0,1-((yy-1.28)/.38)**2))+.035;
+     if(Math.abs(lx)<half&&yy<1.68){const want=(Math.sign(lx)||sd)*half;p=V.add(p,V.sc(r,want-lx))}
+     const k=(i*CW+j)*3;W[k]=p[0];W[k+1]=p[1];W[k+2]=p[2]}}
+    skGrid(W,RW,CW,false,col.coat,0,sh)}}
+  // the collar, turned up
+  loft([.49,.545,.6].map((s,i)=>({c:V.add(V.add(pelvis,V.sc(tu,s)),V.sc(ty,-.01-i*.006)),X:cr,Y:ty,rx:.11-i*.017,ry:.088-i*.012})),TC,col.coat,0,sh,{a0:-PI*.18,a1:PI*1.18})}
+ // the head: jaw, cheekbones, the back of the skull; hair under the hat at the back and sides
+ const hy=V.norm(V.add(tu,V.sc(ty,o.hp||0)));const hz=V.norm(V.sub(ty,V.sc(hy,V.dot(ty,hy))));const HC=skN(16);
+ {const rs=HEAD.map(([s,rx,rz,rb,fo])=>({c:V.add(V.add(headC,V.sc(hy,s)),V.sc(hz,fo)),X:cr,Y:hz,rx,ry:rz,ry2:rb,s}));
+  loft(rs,HC,(i,j)=>{const a=j/HC*TAU;const fr=Math.sin(a);const s=rs[i].s;
+   if(o.mask&&s<-.012&&fr>-.25)return o.mask;
+   if(s>.035&&fr<.5)return hair;// hair under the hat: the temples, the back and sides down to the nape
+   if(s>-.075+Math.max(0,fr+.3)*.12&&fr<.12)return hair;
+   return skin},5,sh,{def:(i,j,ca,sa,W,k)=>{// the jaw's angle and the brow
+    const s=HEAD[i][0];if(s<-.03&&s>-.1&&sa<.2&&sa>-.6){const p=.008*(1-Math.abs(sa+.2));W[k]+=cr[0]*ca*p;W[k+2]+=cr[2]*ca*p}
+    if(s>.02&&s<.07&&sa>.75){const p=.006;W[k]+=hz[0]*p;W[k+1]+=hz[1]*p;W[k+2]+=hz[2]*p}}});
+  const fw=k=>{const q=HEAD.reduce((a,b)=>Math.abs(b[0]-k)<Math.abs(a[0]-k)?b:a);return V.add(V.add(headC,V.sc(hy,k)),V.sc(hz,q[4]+q[2]))};
+  // nose, eyes and brows, ears
+  if(!o.mask)sphAt(V.add(fw(-.03),V.sc(hz,-.004)),cr,hy,hz,.017,.03,.022,skin,5,sh);
+  for(const s of [-1,1]){const e=V.add(V.add(fw(.012),V.sc(hz,-.018)),V.sc(cr,s*.033));sphAt(e,cr,hy,hz,.014,.008,.008,[.02,.016,.014],0,sh);
+   sphAt(V.add(V.add(e,V.sc(hy,.018)),V.sc(hz,.006)),cr,hy,hz,.019,.006,.01,hair,0,sh);
+   const ea=V.add(V.add(headC,V.sc(cr,s*.079)),V.add(V.sc(hy,.005),V.sc(hz,-.01)));sphAt(ea,V.sc(cr,s),hy,hz,.011,.028,.018,skin,5,sh)}
+  if(o.mask){// the bandana's point, hanging under the chin
+   const c0=fw(-.06),c1=V.add(V.add(headC,V.sc(hy,-.15)),V.sc(hz,.07+wk*.0));const tip=V.add(V.add(c1,V.sc(hy,-.06)),V.add(V.sc(wd,.06*wk),V.sc(hz,.01)));
+   strip([V.add(c0,V.sc(hz,.004)),c1,tip],cr,[.07,.05,.006],o.mask,0,sh)}
+  else if(o.stache)sphAt(V.add(fw(-.055),V.sc(hz,.002)),cr,hy,hz,.034,.009,.014,hair,0,sh)}
+ // the hat: a cattleman's crease (or a derby, or a cap) at the angle of the head
+ {const hn=o.hat||'hat';const hatM=MESH[hn];const sc=hn==='hat'?1:hn==='derby'?.58:.64;
+  M4.basis(_m,V.add(headC,V.add(V.sc(hy,.072),V.sc(hz,-.004))),V.sc(cr,sc),V.sc(hy,sc),V.sc(hz,sc));inst(hatM,_m,col.hat[0]*sh,col.hat[1]*sh,col.hat[2]*sh,0)}
+ // legs: thigh, knee, a boot to the calf, heel and spur
+ const LC=skN(12);
+ for(let i=0;i<2;i++){const sd=i?1:-1;const hip=hips[i],kn=knees[i],ft=feet[i];
+  const ank=V.add(ft,[0,.05,0]);const shin=V.norm(V.sub(ank,kn));const bt=V.lerp(kn,ank,.32);
+  chain([V.add(hip,V.sc(tu,.06)),hip,V.lerp(hip,kn,.45),V.lerp(hip,kn,.85),kn,V.lerp(kn,ank,.2),V.add(bt,V.sc(shin,-.012)),bt,V.lerp(kn,ank,.7),ank],
+   [.09,.088,.078,.06,.056,.052,.054,.06,.05,.044],[.1,.095,.082,.062,.06,.058,.058,.064,.052,.046],r,
+   [col.pants,col.pants,col.pants,col.pants,col.pants,col.pants,col.pants,bootC,bootC,bootC],LC,0,sh);
+  // the foot, toe and heel
+  let fd=V.norm([f[0]+r[0]*sd*(pose==='ride'?.25:.08),0,f[2]+r[2]*sd*(pose==='ride'?.25:.08)]);const fx=V.norm(V.cross(up,fd));
+  const fy=V.cross(fd,fx);const fp=k=>V.add(V.add(ank,V.sc(fd,k[0])),V.sc(up,k[1]));
+  loft([[-.065,-.025,.035,.04],[-.04,-.01,.044,.05],[.02,-.03,.046,.04],[.11,-.045,.04,.03],[.18,-.055,.025,.02],[.205,-.058,.008,.008]].map(([z,y,rx,ry])=>({c:fp([z,y]),X:fx,Y:fy,rx,ry})),LC,bootC,12,sh);
+  const hl=fp([-.045,-.075]);M4.basis(_m,hl,V.sc(fx,.055),V.sc(up,.045),V.sc(fd,.05));inst(MESH.box,_m,bootC[0]*.6*sh,bootC[1]*.6*sh,bootC[2]*.6*sh,12);
+  const sp=fp([-.09,-.05]);M4.basis(_m,sp,V.sc(fx,.006),V.sc(up,.028),V.sc(fd,.028));inst(MESH.sph,_m,.5*sh,.48*sh,.45*sh,2);
+  limbAt(fp([-.06,-.045]),sp,.005,fx,[.45,.44,.42],2,sh);
+  // in the saddle: the stirrup under the ball of the foot, its leather up to the tree
+  if(pose==='ride'){const st=fp([.06,-.085]);const top=L(sd*.25,-.06,-.02);
+   strip([top,V.lerp(top,V.add(st,[0,.13,0]),.5),V.add(st,[0,.13,0])],f,.026,[.13,.085,.05],12,sh);
+   M4.basis(_m,st,V.sc(r,.06),V.sc(up,.012),V.sc(f,.05));inst(MESH.box,_m,.28*sh,.27*sh,.26*sh,2);
+   for(const s2 of [-1,1])limbAt(V.add(st,V.sc(r,s2*.058)),V.add(st,[r[0]*s2*.03,.13,r[2]*s2*.03]),.007,f,[.3,.3,.3],2,sh)}}
  // arms: the gun hand on the aim, the other on the reins, the fore-end, or the sky
  const S0=shoulders[0],S1=shoulders[1];let H0,H1,gunM=null;
  const aimD=o.aim||cf;const g=o.gun;
- if(o.hands==='up'){H0=V.add(S0,[-.05,.5,.05]);H1=V.add(S1,[.05,.5,.05])}
+ if(o.hands==='up'){H0=V.add(S0,[-.05,.52,.05]);H1=V.add(S1,[.05,.52,.05])}
  else if(g==='rifle'||g==='shotgun'){H1=V.add(V.add(S1,V.sc(aimD,.18)),V.sc(cr,-.12));H0=V.add(V.add(S1,V.sc(aimD,.5)),V.sc(cr,-.16));H0[1]-=.04;H1[1]-=.04;gunM={p:V.add(V.add(S1,V.sc(aimD,.12)),[0,-.05,0]),d:aimD}}
- else if(g==='revolver'){H1=V.add(S1,V.sc(aimD,.55));gunM={p:H1,d:aimD};H0=o.rein||V.add(V.add(pelvis,V.sc(cf,.3)),V.add(V.sc(cr,-.12),V.sc(tu,.25)))}
- else{H0=o.rein||V.add(pelvis,V.add(V.sc(cr,-.24),V.sc(tu,.05)));H1=o.rein?V.add(o.rein,V.sc(cr,.08)):V.add(pelvis,V.add(V.sc(cr,.24),V.sc(tu,.05)))}
- for(const [S,H,s] of [[S0,H0,-1],[S1,H1,1]]){const dv=V.sub(H,S);const dl=Math.min(V.len(dv),.54);const mid=V.add(V.lerp(S,V.add(S,V.sc(V.norm(dv),dl)),.5),V.add([0,-Math.sqrt(Math.max(0,.29*.29-dl*dl/4))*.85,0],V.sc(cr,s*Math.sqrt(Math.max(0,.29*.29-dl*dl/4))*.5)));
-  const Hc=V.add(S,V.sc(V.norm(dv),dl));sphAt(S,cr,tu,cf,.075,.075,.075,o.coat?col.coat:col.shirt,0,sh);limbAt(S,mid,.055,cf,o.coat?col.coat:col.shirt,0,sh);limbAt(mid,Hc,.047,cf,o.coat?col.coat:col.shirt,0,sh);sphAt(Hc,cr,tu,cf,.045,.045,.05,skin,5,sh)}
+ else if(g==='revolver'){H1=V.add(S1,V.sc(aimD,.56));gunM={p:H1,d:aimD};H0=o.rein||V.add(V.add(pelvis,V.sc(cf,.3)),V.add(V.sc(cr,-.12),V.sc(tu,.25)))}
+ else{H0=o.rein||V.add(pelvis,V.add(V.sc(cr,-.22),V.sc(tu,.02)));H1=o.rein?V.add(o.rein,V.sc(cr,.08)):V.add(pelvis,V.add(V.sc(cr,.22),V.sc(tu,.02)))}
+ const AC=skN(10);
+ for(const [S,H,s] of [[S0,H0,-1],[S1,H1,1]]){const pole=V.add(V.add([0,-1,0],V.sc(cr,s*.6)),V.sc(cf,-.4));const k=ik3(S,H,.3,.29,pole);const E=k.E,Wr=k.H;
+  const fa=V.norm(V.sub(Wr,E));
+  const ua=V.norm(V.sub(E,S));sphAt(V.add(V.add(S,V.sc(ua,.03)),V.sc(tu,.008)),V.sc(cr,s),tu,cf,.064,.072,.066,sleeve,0,sh);
+  chain([V.add(S,V.sc(ua,-.03)),V.add(S,V.sc(ua,.02)),V.lerp(S,E,.45),V.lerp(S,E,.88),E,V.lerp(E,Wr,.35),V.lerp(E,Wr,.86),Wr],
+   [.03,.068,.058,.05,.047,.05,.04,.034],[.03,.066,.06,.052,.05,.046,.036,.03],cf,[sleeve,sleeve,sleeve,sleeve,sleeve,sleeve,o.coat?mix3(sleeve,[0,0,0],.25):sleeve,skin],AC,0,sh);
+  // a closed hand around the grip or the reins
+  const hc=V.add(Wr,V.sc(fa,.055));const hx=V.norm(V.cross(fa,up));const hyy=V.cross(hx,fa);
+  sphAt(hc,hx,hyy,fa,.03,.04,.052,skin,5,sh);sphAt(V.add(V.add(hc,V.sc(hyy,.026)),V.sc(fa,-.012)),hx,hyy,fa,.013,.014,.03,skin,5,sh);
+  if(s>0&&gunM&&g==='revolver')gunM.p=V.add(hc,V.sc(hyy,-.01))}
  if(gunM&&g){const d=gunM.d;const xr=V.norm(V.cross(up,d)),yu=V.cross(d,xr);M4.basis(_m,gunM.p,xr,yu,d);inst(MESH[g],_m,sh,sh,sh,0)}
+ skEnd();
  return{headC,chest,pelvis};
 }
 function personCol(e){return e.col||PEOPLE[0]}
@@ -2452,7 +2731,7 @@ function personCol(e){return e.col||PEOPLE[0]}
 const DYN=['sph','limb','cyl','box','cone','hat','derby','cap','coat','revolver','rifle','shotgun','saddle','blanket','wheelD','wheelC','rod'];
 const OUTLAW={shirt:lin('#8a7a62'),vest:lin('#2a1e16'),pants:lin('#4a3e32'),hat:lin('#2e2620'),coat:lin('#4e3e2c')};
 function collect(){
- for(const k of DYN)MESH[k].ni=0;
+ for(const k of DYN)MESH[k].ni=0;skReset();
  const TR=J.train;
  // the train
  for(const c of TR.cars){const s=c.shade;for(const w of c.wheels){const ang=c.wa/w.r*(w.t==='drv'?1:1)+(w.x>0?PI/2:0);
@@ -2463,8 +2742,8 @@ function collect(){
  if(P&&!R.attract||R.attract)drawPlayer();
  // guards and riders
  for(const e of J.enemies){
-  if(e.post==='horse'||e.falling&&e.horse){const h=e.horse;const hs=1;drawHorse(h,{shade:hs,rider:!e.dead,blanket:[.12,.14,.2],hand:e.dead?null:undefined});
-   if(!e.dead){const fr=horseSeat(h);drawPerson({base:fr.seat,yaw:h.hd,pose:'ride',rise:fr.rise,lean:fr.lean,aim:e.aim,col:e.col,coat:true,gun:e.w,hat:'hat',stache:true})}}
+  if(e.post==='horse'||e.falling&&e.horse){const h=e.horse;const hs=1;const fr=horseSeat(h);const rn=V.add(fr.seat,V.add(V.sc(fr.f,.42),[0,.2-fr.lean*.2,0]));drawHorse(h,{shade:hs,rider:!e.dead,blanket:[.12,.14,.2],hand:e.dead?null:rn});
+   if(!e.dead){drawPerson({base:fr.seat,yaw:h.hd,pose:'ride',rise:fr.rise,lean:fr.lean,aim:e.aim,col:e.col,coat:true,gun:e.w,hat:'hat',stache:true,rein:rn,wind:V.sc(fr.f,-h.v),horseY:h.y})}}
   if(e.dead&&e.falling){const f=e.falling;const k=clamp(f.t*1.4,0,1);drawPerson({base:f.p,yaw:f.yaw,pose:'stand',col:personCol(e),hat:e.hat,coat:e.coat,extraLean:f.ground?-PI/2*.98:f.rot,shade:1});continue}
   if(e.post==='horse'||e.post==='fallen')continue;
   const c=TR.cars[e.carI];const s=c.shade;
@@ -2474,7 +2753,7 @@ function collect(){
   let lean=0;if(e.post==='win'){base=carPt(c,e.side*1.15,e.y,e.z);lean=.32;pose='stand'}
   const yaw=e.surr?Math.atan2(e.aim[0],e.aim[2]):Math.atan2(e.aim[0],e.aim[2]);
   const hitLean=e.hurtT>0?Math.sin(e.hurtT*20)*.2:0;
-  drawPerson({base,yaw:e.post==='win'?Math.atan2(c.r[0]*e.side,c.r[2]*e.side):yaw,pose,ph:G.t*1.5,aim:e.surr?null:e.aim,col:personCol(e),coat:e.coat,gun:e.surr?null:e.w,hat:e.hat,stache:true,extraLean:lean+hitLean,hands:e.surr?'up':null,shade:s,skin:SKIN[(e.ph*4)|0]});
+  drawPerson({base,wind:V.sc(c.f,-TR.segs[c.seg].v),yaw:e.post==='win'?Math.atan2(c.r[0]*e.side,c.r[2]*e.side):yaw,pose,ph:G.t*1.5,aim:e.surr?null:e.aim,col:personCol(e),coat:e.coat,gun:e.surr?null:e.w,hat:e.hat,stache:true,extraLean:lean+hitLean,hands:e.surr?'up':null,shade:s,skin:SKIN[(e.ph*4)|0]});
  }
 }
 function rodBox(c,a,b,w,hh,s){const pa=carPt(c,...a),pb=carPt(c,...b);const d=V.sub(pb,pa);const L=V.len(d);M4.basis(_m,V.lerp(pa,pb,.5),V.sc(c.r,w),V.sc(c.u,hh),V.sc(V.norm(d),L));inst(MESH.rod,_m,s,s,s,0)}
@@ -2498,11 +2777,11 @@ function drawPlayer(){
  if(p.mode==='ride'){
   const fr=horseSeat(h);const ln=fr.lean;
   const aimD=p.cam.dir;const hp=drawHorse(h,{blanket,rider:true,hand:V.add(fr.seat,V.add(V.sc(fr.f,.42),[0,.2-ln*.2,0]))});
-  drawPerson({base:fr.seat,yaw:h.hd,pose:'ride',rise:fr.rise,lean:ln,aim:p.bandT>0?null:aimD,col:OUTLAW,coat:true,gun:p.bandT>0?null:p.gun,hat:'hat',mask:lin('#8a1c14'),rein:V.add(fr.seat,V.add(V.sc(fr.f,.42),[0,.2-ln*.2,0]))});
+  drawPerson({base:fr.seat,yaw:h.hd,pose:'ride',rise:fr.rise,lean:ln,aim:p.bandT>0?null:aimD,col:OUTLAW,coat:true,wind:V.sc(fr.f,-h.v),horseY:h.y,gun:p.bandT>0?null:p.gun,hat:'hat',mask:lin('#8a1c14'),rein:V.add(fr.seat,V.add(V.sc(fr.f,.42),[0,.2-ln*.2,0]))});
  }else if(p.mode==='foot'||p.mode==='jump'){
   const c=J.train.cars[p.mode==='foot'?p.carI:p.jump.car];const yaw=c?Math.atan2(c.f[0],c.f[2])+(p.mode==='foot'?p.face:0):0;const base=playerWorld();
   const mv=Math.hypot(p.va,p.vx);const pose=p.mode==='jump'?'crouch':p.crouch?'crouch':mv>.5?'run':'stand';
-  drawPerson({base,yaw,pose,ph:p.walkPh,aim:p.cam.dir,col:OUTLAW,coat:true,gun:p.bandT>0?null:p.gun,hat:'hat',mask:lin('#8a1c14'),shade:c?c.shade:1});
+  drawPerson({base,yaw,pose,ph:p.walkPh,aim:p.cam.dir,wind:c?V.sc(c.f,-J.train.segs[c.seg].v):null,col:OUTLAW,coat:true,gun:p.bandT>0?null:p.gun,hat:'hat',mask:lin('#8a1c14'),shade:c?c.shade:1});
  }else if(p.mode==='fall'||p.mode==='down'||p.mode==='dead'){
   const base=playerWorld();const f=p.fall;const rl=p.mode==='fall'&&f&&!f.landed?f.t*6:-PI/2*.95;
   drawPerson({base:V.add(base,[0,-.25,0]),yaw:Math.atan2(p.vel[0]||0,p.vel[2]||1),pose:'stand',col:OUTLAW,coat:true,hat:'hat',mask:lin('#8a1c14'),extraLean:rl});
@@ -2515,7 +2794,7 @@ function initPrograms(){
  PRG.lut=program(FULL_VS,SKYLUT_FS);PRG.sky=program(FULL_VS,SKY_FS);PRG.mesh=program(MESH_VS,MESH_FS);PRG.depth=program(DEPTH_VS,DEPTH_FS);
  PRG.part=program(PART_VS,PART_FS);PRG.down=program(FULL_VS,DOWN_FS);PRG.up=program(FULL_VS,UP_FS);PRG.rays=program(FULL_VS,RAYS_FS);PRG.comp=program(FULL_VS,COMP_FS);
  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);const d=new Float32Array(20);d.set(M4.id());d[16]=d[17]=d[18]=1;gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);ISTATIC1=b;
- PART.vao=gl.createVertexArray();PART.buf=gl.createBuffer();gl.bindVertexArray(PART.vao);gl.bindBuffer(gl.ARRAY_BUFFER,PART.buf);
+ skInit();PART.vao=gl.createVertexArray();PART.buf=gl.createBuffer();gl.bindVertexArray(PART.vao);gl.bindBuffer(gl.ARRAY_BUFFER,PART.buf);
  for(let i=0;i<4;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i===3?3:4,gl.FLOAT,false,60,i*16);gl.vertexAttribDivisor(i,1)}gl.bindVertexArray(null);
 }
 const PART={vao:null,buf:null,data:new Float32Array(MAXP*15)};
@@ -2569,14 +2848,14 @@ function shadowSetup(){
 const DBG={};
 function render(){
  const TR=J.train;
- collect();uploadDyn();gatherLights();
+ collect();uploadDyn();skUpload();gatherLights();
  const zc=VIEW.eye[2];
  // shadows
  shadowSetup();
  gl.bindFramebuffer(gl.FRAMEBUFFER,SH.f);gl.viewport(0,0,SHS,SHS);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
  gl.colorMask(false,false,false,false);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2.5,4);
  gl.useProgram(PRG.depth.p);gl.uniformMatrix4fv(PRG.depth.u('uVP'),false,SH.vp);
- if(!DBG.sh){drawCars();drawDyn();drawScenery(SH.ctr[2]-SH.half-30,SH.ctr[2]+SH.half+30,true);
+ if(!DBG.sh){drawCars();drawDyn();drawSk();drawScenery(SH.ctr[2]-SH.half-30,SH.ctr[2]+SH.half+30,true);
  for(const [k,c] of CH.near){if(Math.abs(k*CL+CL/2-SH.ctr[2])<SH.half+CL)drawStatic(c.mesh)}
  for(const [k,a] of CH.feat){if(Math.abs(k*CL+CL/2-SH.ctr[2])<SH.half+CL)for(const m of a)drawStatic(m)}}
  gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
@@ -2589,7 +2868,7 @@ function render(){
  gl.useProgram(PRG.mesh.p);setCommon(PRG.mesh,VIEW.vp);u=PRG.mesh.u;gl.uniform3fv(u('uAmbT'),ENV.ambT);gl.uniform3fv(u('uAmbB'),ENV.ambB);gl.uniformMatrix4fv(u('uSVP'),false,SH.vp);
  gl.uniform1f(u('uShT'),1/SHS);gl.uniform1f(u('uWet'),ENV.wet);gl.uniform4fv(u('uPL'),PLD);gl.uniform4fv(u('uPC'),PCD);
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,SH.t);gl.uniform1i(u('uSh'),2);
- drawCars();drawDyn();
+ drawCars();drawDyn();drawSk();
  if(!DBG.scen)drawScenery(zc-260,zc+1700,false);
  if(!DBG.near)for(const c of CH.near.values())drawStatic(c.mesh);
  for(const a of CH.feat.values())for(const m of a)drawStatic(m);
