@@ -16,10 +16,14 @@ import * as WL from './webcamlayout.js';
 const MAX_WAITING = 2;
 
 export function run() {
-  let stopRequested = false, stopDone = null, webcam = null;
+  let stopRequested = false, stopDone = null, webcam = null, live = null;
   onmessage = async e => {
     const m = e.data;
-    if (m.type === 'stop') { stopRequested = true; stopDone?.(); return; }
+    if (m.type === 'stop') {
+      // (when Stop was pressed: the last picture held until then, and the sound cut where it ends)
+      if (!stopRequested) live?.stopAt((performance.timeOrigin + performance.now()) * 1000);
+      stopRequested = true; stopDone?.(); return;
+    }
     if (m.type === 'webcam') { webcam?.move(m.corner); return; }
     if (m.type !== 'start') return;
     let coverer = null;
@@ -29,7 +33,7 @@ export function run() {
       webcam = m.webcam ? webcamDrawer({ ...m.webcam, W: config.width, H: config.height }) : null;
       // (sized for a minute's frames: beyond, the oldest frames' small copies are let go)
       coverer = cover ? coverWorker({ config, W: config.width, H: config.height, off: cover.off, own: cover.own, frames: fps * 60 }) : null;
-      const live = await startLiveFile({ config, fps, sound, coverer, webcam, onProgress: p => postMessage({ type: 'progress', value: p }) });
+      live = await startLiveFile({ config, fps, sound, coverer, webcam, onProgress: p => postMessage({ type: 'progress', value: p }) });
       postMessage({ type: 'ready' });
       // ---- the frames: at most fps a second, the area marked on each (no copy), skipped while the encoder's full
       const thumbs = [], THUMB_MAX = 120;
@@ -412,6 +416,12 @@ async function startLiveFile({ config, fps, sound, coverer, webcam = null, onPro
     x.encoder.configure(x.cfg);
   }
 
+  // ---- the end: at Stop the last frame is held until Stop was pressed (as the desktop apps do: the screen may not have
+  // changed for a while), and no sound goes past where that picture ends (the file's picture ends at its last frame's
+  // time: measured 2026-12-30, the track's end at the last frame's timestamp)
+  const frameUs = 1e6 / fps;
+  let lastT = null, lastIn = null, holdTo = null, soundEnd = null;
+
   // ---- sound: the samples as they come from the audio thread (1024 at a time), into each track's encoder
   let soundOpen = false;
   for (const t of tracks) {
@@ -427,11 +437,14 @@ async function startLiveFile({ config, fps, sound, coverer, webcam = null, onPro
       const data = Array.isArray(e.data.data) ? e.data.data : [e.data.data];
       const at = (sound.zeroMs + frame / sound.sampleRate * 1000) * 1000;
       if (at < base) return;
-      const n = data[0].length;
+      // (after Stop: none past where the picture ends, or the file runs on past it and players stop short of the
+      // end: HANDOFF, 2026-12-28)
+      if (soundEnd !== null && at - base >= soundEnd) { stats.soundCutMs = (stats.soundCutMs ?? 0) + data[0].length / sound.sampleRate * 1000; return; }
+      const n = soundEnd === null ? data[0].length : Math.min(data[0].length, Math.ceil((soundEnd - (at - base)) * sound.sampleRate / 1e6));
       for (const t of tracks) {
         const planes = t.take(data);
         const buf = new Float32Array(n * planes.length);
-        planes.forEach((p, c) => buf.set(p, c * n));
+        planes.forEach((p, c) => buf.set(n === p.length ? p : p.subarray(0, n), c * n));
         const ad = new AudioData({ format: 'f32-planar', sampleRate: sound.sampleRate, numberOfFrames: n, numberOfChannels: planes.length, timestamp: at - base, data: buf });
         t.encoder.encode(ad);
         ad.close();
@@ -448,74 +461,100 @@ async function startLiveFile({ config, fps, sound, coverer, webcam = null, onPro
      *  and `cam`, covering: where it was drawn and the screen under it (postcover.js coverWorker's webcam). */
     add(frame, timestamp, more = [], cam = null) {
       if (failed) throw failed;
+      if (soundEnd !== null) return;   // (after Stop)
       const at = onClock(timestamp);
       base ??= at;
       const t = Math.max(0, at - base);
-      const keyFrame = t >= nextKey;   // a keyframe every second (seeking in the editor decodes from the one before)
-      if (keyFrame) nextKey = t + 1e6;
-      // (the screen's frames' colour description, for frames made again with boxes: the encoder writes it into the
-      // file's parameter sets, so a stretch made again must carry the same, or it won't fit the file)
-      // (not with the webcam: its frames are drawn on a canvas, so theirs is RGB's, not what the encoder wrote; a stretch
-      // made again then takes the decoded frames' own)
-      if (!webcam) colorSpace ??= frame.colorSpace?.toJSON?.() ?? null;
-      const f = new VideoFrame(frame, { timestamp: t });
-      if (coverer) camsIn.push(cam);
-      encoder.encode(f, { keyFrame });
-      f.close();
-      more.forEach((m, i) => {
-        if (!extras[i]) return;
-        const g = new VideoFrame(m, { timestamp: t });
-        extras[i].encoder.encode(g, { keyFrame });
-        g.close();
-      });
-      stats.framesIn++;
+      put(frame, t, more, cam);
+      // (kept, to be held until Stop)
+      if (lastIn) { lastIn.frame.close(); for (const m of lastIn.more) m.close(); }
+      lastIn = { frame: frame.clone(), more: more.map(m => m.clone()), cam };
+      lastT = t;
+    },
+    /** Stop was pressed at `absUs` (the absolute clock): where the picture ends, and so the sound. */
+    stopAt(absUs) {
+      if (soundEnd !== null || base === null || lastT === null) return;
+      const tStop = absUs - base;
+      holdTo = tStop - lastT >= frameUs ? tStop : null;
+      soundEnd = holdTo ?? lastT;
+      stats.end = { lastMs: lastT / 1000, stopMs: tStop / 1000, heldToMs: holdTo === null ? null : holdTo / 1000, soundToMs: soundEnd / 1000 };
     },
     /** Stop: the frames still in the encoder, the sound so far, covered if asked, and the file. */
     async finish() {
-      // (how long each part takes, in stats.stopMs: Stop is to be quick)
-      const t = [performance.now()], mark = () => t.push(performance.now());
-      soundOpen = false;   // (the sound up to now; then no more)
-      mark();
-      await encoder.flush();
-      for (const x of extras) await x.encoder.flush();
-      mark();
-      for (const t of tracks) if (t.encoder.state === 'configured') await t.encoder.flush();
-      mark();
-      let spans = [], needsCover = false, boxes = null, times = null, cams = null;
-      if (coverer && held.length) {
-        onProgress(0);
-        const c = await coverer.finish(onProgress);
-        Object.assign(stats, c.stats);
-        performance.mark?.('ga:stop:covered');
-        needsCover = !c.ok;
-        boxes = c.boxes; times = held.map(f => f.t);
-        spans = c.spans.map(s => ({ kind: s.kind, text: s.text, r: s.r, start: s.start / 1e6, end: s.end / 1e6 }));
-        for (const f of held) write(video, f.chunk, f.meta);
-        // the webcam (issue #42): its boxes under it on track 1 (the cover worker did that), and on track 2, the screen
-        // under it, wherever they're over its box, so moved or hidden in the editor, what's under it is covered too
-        if (webcam) {
-          cams = held.map(f => f.webcam && { shape: f.webcam.shape, x: f.webcam.x, y: f.webcam.y, width: f.webcam.width, height: f.webcam.height });
-          if (!c.ok || !(await coverPatches(held2, boxes, cams, { decoderConfig: decoderConfig2, config: extras[0].cfg }, stats))) needsCover = true;
-          for (const f of held2) write(extras[0].source, f.chunk, f.meta);
-        }
-      } else if (held2) for (const f of held2) write(extras[0].source, f.chunk, f.meta);
-      mark();
-      await writing; mark();
-      if (failed) throw failed;
-      video.close();
-      for (const x of extras) x.source.close();
-      for (const t of tracks) t.source.close();
-      await output.finalize(); mark();
-      const ms = i => Math.round(t[i + 1] - t[i]);
-      stats.stopMs = { sound: ms(0), video: ms(1), soundEncoder: ms(2), cover: ms(3), writing: ms(4), file: ms(5) };
-      encoder.close();
-      for (const x of extras) x.encoder.close();
-      for (const t of tracks) t.encoder.close();
-      let bytes = new Uint8Array(output.target.buffer);
-      if (tracks.length === 3) mixGetsTopId(bytes);   // (the mix gets the highest track ID: Windows' players play that one)
-      // the webcam: where it was, added to the finished file (moov ▸ udta ▸ gawc)
-      if (webcam?.placement.places.length) bytes = webcam.placement.writeTo(bytes) ?? bytes;
-      return { blob: new Blob([bytes], { type: 'video/mp4' }), spans, needsCover, boxes, times, cams };
+      // (Stop's time not given, as when the recording ends on its own: the picture ends with the last frame)
+      if (soundEnd === null && lastT !== null) soundEnd = lastT;
+      if (holdTo !== null && lastIn && !failed) { put(lastIn.frame, holdTo, lastIn.more, lastIn.cam); lastT = holdTo; }
+      if (lastIn) { lastIn.frame.close(); for (const m of lastIn.more) m.close(); lastIn = null; }
+      return finishFile();
     },
   };
+
+  /** A frame into the file at `t` (µs from its start). */
+  function put(frame, t, more, cam) {
+    const keyFrame = t >= nextKey;   // a keyframe every second (seeking in the editor decodes from the one before)
+    if (keyFrame) nextKey = t + 1e6;
+    // (the screen's frames' colour description, for frames made again with boxes: the encoder writes it into the
+    // file's parameter sets, so a stretch made again must carry the same, or it won't fit the file)
+    // (not with the webcam: its frames are drawn on a canvas, so theirs is RGB's, not what the encoder wrote; a stretch
+    // made again then takes the decoded frames' own)
+    if (!webcam) colorSpace ??= frame.colorSpace?.toJSON?.() ?? null;
+    const f = new VideoFrame(frame, { timestamp: t });
+    if (coverer) camsIn.push(cam);
+    encoder.encode(f, { keyFrame });
+    f.close();
+    more.forEach((m, i) => {
+      if (!extras[i]) return;
+      const g = new VideoFrame(m, { timestamp: t });
+      extras[i].encoder.encode(g, { keyFrame });
+      g.close();
+    });
+    stats.framesIn++;
+  }
+
+  async function finishFile() {
+    // (how long each part takes, in stats.stopMs: Stop is to be quick)
+    const t = [performance.now()], mark = () => t.push(performance.now());
+    soundOpen = false;   // (the sound up to now; then no more)
+    mark();
+    await encoder.flush();
+    for (const x of extras) await x.encoder.flush();
+    mark();
+    for (const t of tracks) if (t.encoder.state === 'configured') await t.encoder.flush();
+    mark();
+    let spans = [], needsCover = false, boxes = null, times = null, cams = null;
+    if (coverer && held.length) {
+      onProgress(0);
+      const c = await coverer.finish(onProgress);
+      Object.assign(stats, c.stats);
+      performance.mark?.('ga:stop:covered');
+      needsCover = !c.ok;
+      boxes = c.boxes; times = held.map(f => f.t);
+      spans = c.spans.map(s => ({ kind: s.kind, text: s.text, r: s.r, start: s.start / 1e6, end: s.end / 1e6 }));
+      for (const f of held) write(video, f.chunk, f.meta);
+      // the webcam (issue #42): its boxes under it on track 1 (the cover worker did that), and on track 2, the screen
+      // under it, wherever they're over its box, so moved or hidden in the editor, what's under it is covered too
+      if (webcam) {
+        cams = held.map(f => f.webcam && { shape: f.webcam.shape, x: f.webcam.x, y: f.webcam.y, width: f.webcam.width, height: f.webcam.height });
+        if (!c.ok || !(await coverPatches(held2, boxes, cams, { decoderConfig: decoderConfig2, config: extras[0].cfg }, stats))) needsCover = true;
+        for (const f of held2) write(extras[0].source, f.chunk, f.meta);
+      }
+    } else if (held2) for (const f of held2) write(extras[0].source, f.chunk, f.meta);
+    mark();
+    await writing; mark();
+    if (failed) throw failed;
+    video.close();
+    for (const x of extras) x.source.close();
+    for (const t of tracks) t.source.close();
+    await output.finalize(); mark();
+    const ms = i => Math.round(t[i + 1] - t[i]);
+    stats.stopMs = { sound: ms(0), video: ms(1), soundEncoder: ms(2), cover: ms(3), writing: ms(4), file: ms(5) };
+    encoder.close();
+    for (const x of extras) x.encoder.close();
+    for (const t of tracks) t.encoder.close();
+    let bytes = new Uint8Array(output.target.buffer);
+    if (tracks.length === 3) mixGetsTopId(bytes);   // (the mix gets the highest track ID: Windows' players play that one)
+    // the webcam: where it was, added to the finished file (moov ▸ udta ▸ gawc)
+    if (webcam?.placement.places.length) bytes = webcam.placement.writeTo(bytes) ?? bytes;
+    return { blob: new Blob([bytes], { type: 'video/mp4' }), spans, needsCover, boxes, times, cams };
+  }
 }
